@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Artist Application Form - Artreva</title>
+    <link rel="stylesheet" href="../styles/artist-application.css">
+</head>
+<body>
+    <div class="application-container">
+        <!-- Header -->
+        <div class="form-header-text">Artist Application Form</div>
+
+        <!-- Main Title -->
+        <h1 class="main-title">ARTREVA</h1>
+
+        <!-- Form Title -->
+        <h2 class="form-title">Artist Application Form</h2>
+
+        <!-- Introduction -->
+        <p class="intro-text">
+            Thank you for applying to sell on <strong>Artreva.</strong> Please complete every section. We review quality, originality, and communication, and we will reply within [2] working days. Approval is at our discretion, and we may decline an application without detailed reasons.
+        </p>
+
+        <!-- Application Form -->
+        <form id="artist-application-form">
+            <!-- Section 1: Personal Details -->
+            <section class="form-section">
+                <h3 class="section-title">Section 1: Personal details</h3>
+                
+                <table class="form-table">
+                    <thead>
+                        <tr>
+                            <th>Field</th>
+                            <th>Your answer</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Full legal name</td>
+                            <td><input type="text" name="fullLegalName" required></td>
+                        </tr>
+                        <tr>
+                            <td>Artist or brand name (as it will appear on the platform)</td>
+                            <td><input type="text" name="artistName" required></td>
+                        </tr>
+                        <tr>
+                            <td>Date of birth (you must be 18 or older)</td>
+                            <td><input type="date" name="dateOfBirth" required></td>
+                        </tr>
+                        <tr>
+                            <td>Phone number (WhatsApp preferred)</td>
+                            <td><input type="tel" name="phoneNumber" required></td>
+                        </tr>
+                        <tr>
+                            <td>Email address</td>
+                            <td><input type="email" name="emailAddress" required></td>
+                        </tr>
+                        <tr>
+                            <td>City and State</td>
+                            <td>
+                                <select name="cityState" required>
+                                    <option value="">Select State</option>
+                                    <option value="Abia">Abia</option>
+                                    <option value="Adamawa">Adamawa</option>
+                                    <option value="Akwa Ibom">Akwa Ibom</option>
+                                    <option value="Anambra">Anambra</option>
+                                    <option value="Bauchi">Bauchi</option>
+                                    <option value="Bayelsa">Bayelsa</option>
+                                    <option value="Benue">Benue</option>
+                                    <option value="Borno">Borno</option>
+                                    <option value="Cross River">Cross River</option>
+                                    <option value="Delta">Delta</option>
+                                    <option value="Ebonyi">Ebonyi</option>
+                                    <option value="Edo">Edo</option>
+                                    <option value="Ekiti">Ekiti</option>
+                                    <option value="Enugu">Enugu</option>
+                                    <option value="FCT">Federal Capital Territory</option>
+                                    <option value="Gombe">Gombe</option>
+                                    <option value="Imo">Imo</option>
+                                    <option value="Jigawa">Jigawa</option>
+                                    <option value="Kaduna">Kaduna</option>
+                                    <option value="Kano">Kano</option>
+                                    <option value="Katsina">Katsina</option>
+                                    <option value="Kebbi">Kebbi</option>
+                                    <option value="Kogi">Kogi</option>
+                                    <option value="Kwara">Kwara</option>
+                                    <option value="Lagos">Lagos</option>
+                                    <option value="Nasarawa">Nasarawa</option>
+                                    <option value="Niger">Niger</option>
+                                    <option value="Ogun">Ogun</option>
+                                    <option value="Ondo">Ondo</option>
+                                    <option value="Osun">Osun</option>
+                                    <option value="Oyo">Oyo</option>
+                                    <option value="Plateau">Plateau</option>
+                                    <option value="Rivers">Rivers</option>
+                                    <option value="Sokoto">Sokoto</option>
+                                    <option value="Taraba">Taraba</option>
+                                    <option value="Yobe">Yobe</option>
+                                    <option value="Zamfara">Zamfara</option>
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Full address</td>
+                            <td><input type="text" name="fullAddress" required></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Section 2: Payout Details -->
+            <section class="form-section">
+                <h3 class="section-title">Section 2: Payout details</h3>
+                <p class="section-note">Payouts go only to a bank account in your own name.</p>
+                
+                <table class="form-table small-table">
+                    <thead>
+                        <tr>
+                            <th>Field</th>
+                            <th>Your answer</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td>Bank name</td>
+                            <td>
+                                <select name="bankName" required>
+                                    <option value="">Select Bank</option>
+                                    <optgroup label="Commercial Banks">
+                                        <option value="Access Bank">Access Bank</option>
+                                        <option value="Citibank">Citibank</option>
+                                        <option value="Ecobank">Ecobank Nigeria</option>
+                                        <option value="Fidelity Bank">Fidelity Bank</option>
+                                        <option value="First Bank">First Bank of Nigeria</option>
+                                        <option value="First City Monument Bank">First City Monument Bank (FCMB)</option>
+                                        <option value="Globus Bank">Globus Bank</option>
+                                        <option value="Guaranty Trust Bank">Guaranty Trust Bank (GTBank)</option>
+                                        <option value="Heritage Bank">Heritage Bank</option>
+                                        <option value="Keystone Bank">Keystone Bank</option>
+                                        <option value="Polaris Bank">Polaris Bank</option>
+                                        <option value="Providus Bank">Providus Bank</option>
+                                        <option value="Stanbic IBTC Bank">Stanbic IBTC Bank</option>
+                                        <option value="Standard Chartered">Standard Chartered Bank</option>
+                                        <option value="Sterling Bank">Sterling Bank</option>
+                                        <option value="SunTrust Bank">SunTrust Bank</option>
+                                        <option value="Titan Trust Bank">Titan Trust Bank</option>
+                                        <option value="Union Bank">Union Bank of Nigeria</option>
+                                        <option value="United Bank for Africa">United Bank for Africa (UBA)</option>
+                                        <option value="Unity Bank">Unity Bank</option>
+                                        <option value="Wema Bank">Wema Bank</option>
+                                        <option value="Zenith Bank">Zenith Bank</option>
+                                    </optgroup>
+                                    <optgroup label="Microfinance Banks">
+                                        <option value="LAPO Microfinance Bank">LAPO Microfinance Bank</option>
+                                        <option value="NPF Microfinance Bank">NPF Microfinance Bank</option>
+                                        <option value="Accion Microfinance Bank">Accion Microfinance Bank</option>
+                                        <option value="AB Microfinance Bank">AB Microfinance Bank</option>
+                                        <option value="Advans La Fayette Microfinance Bank">Advans La Fayette Microfinance Bank</option>
+                                        <option value="Auchi Microfinance Bank">Auchi Microfinance Bank</option>
+                                        <option value="Boctrust Microfinance Bank">Boctrust Microfinance Bank</option>
+                                        <option value="Bowen Microfinance Bank">Bowen Microfinance Bank</option>
+                                        <option value="CIT Microfinance Bank">CIT Microfinance Bank</option>
+                                        <option value="Cellulant Microfinance Bank">Cellulant Microfinance Bank</option>
+                                        <option value="Covenant Microfinance Bank">Covenant Microfinance Bank</option>
+                                        <option value="Ekondo Microfinance Bank">Ekondo Microfinance Bank</option>
+                                        <option value="Evangel Microfinance Bank">Evangel Microfinance Bank</option>
+                                        <option value="FBNQUEST Merchant Bank">FBNQUEST Merchant Bank</option>
+                                        <option value="FSDH Merchant Bank">FSDH Merchant Bank</option>
+                                        <option value="Finatrust Microfinance Bank">Finatrust Microfinance Bank</option>
+                                        <option value="Fortis Microfinance Bank">Fortis Microfinance Bank</option>
+                                        <option value="Girei Microfinance Bank">Girei Microfinance Bank</option>
+                                        <option value="GoMoney Microfinance Bank">GoMoney Microfinance Bank</option>
+                                        <option value="Hackman Microfinance Bank">Hackman Microfinance Bank</option>
+                                        <option value="Hasal Microfinance Bank">Hasal Microfinance Bank</option>
+                                        <option value="Ibile Microfinance Bank">Ibile Microfinance Bank</option>
+                                        <option value="Ilaro Poly Microfinance Bank">Ilaro Poly Microfinance Bank</option>
+                                        <option value="Infinity Microfinance Bank">Infinity Microfinance Bank</option>
+                                        <option value="Isorobo Microfinance Bank">Isorobo Microfinance Bank</option>
+                                        <option value="Kuda Microfinance Bank">Kuda Microfinance Bank</option>
+                                        <option value="Lagos Building Investment Company">Lagos Building Investment Company (LBIC)</option>
+                                        <option value="Mint Microfinance Bank">Mint Microfinance Bank</option>
+                                        <option value="Moniepoint Microfinance Bank">Moniepoint Microfinance Bank</option>
+                                        <option value="Mutual Trust Microfinance Bank">Mutual Trust Microfinance Bank</option>
+                                        <option value="Opay">Opay (Digital Bank)</option>
+                                        <option value="Page Microfinance Bank">Page Microfinance Bank</option>
+                                        <option value="PalmPay">PalmPay</option>
+                                        <option value="Parallex Microfinance Bank">Parallex Microfinance Bank</option>
+                                        <option value="Parkway Microfinance Bank">Parkway Microfinance Bank</option>
+                                        <option value="Petra Microfinance Bank">Petra Microfinance Bank</option>
+                                        <option value="Rephidim Microfinance Bank">Rephidim Microfinance Bank</option>
+                                        <option value="Rubies Microfinance Bank">Rubies Microfinance Bank</option>
+                                        <option value="Sparkle Microfinance Bank">Sparkle Microfinance Bank</option>
+                                        <option value="Stellas Microfinance Bank">Stellas Microfinance Bank</option>
+                                        <option value="VFD Microfinance Bank">VFD Microfinance Bank</option>
+                                        <option value="Xslnce Microfinance Bank">Xslnce Microfinance Bank</option>
+                                    </optgroup>
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td>Account number</td>
+                            <td><input type="text" name="accountNumber" required></td>
+                        </tr>
+                        <tr>
+                            <td>Account name</td>
+                            <td><input type="text" name="accountName" required></td>
+                        </tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <!-- Section 3: About Your Art -->
+            <section class="form-section">
+                <h3 class="section-title">Section 3: About your art</h3>
+                
+                <div class="form-question">
+                    <label class="question-label"><strong>4.1 What do you make?</strong> Tick all that apply.</label>
+                    <div class="checkbox-list">
+                        <label><input type="checkbox" name="artType" value="customPortraits"> Custom portraits</label>
+                        <label><input type="checkbox" name="artType" value="homeDecor"> Home decor and finished works</label>
+                        <label><input type="checkbox" name="artType" value="other"> Other: <input type="text" name="artTypeOther" class="inline-input"></label>
+                    </div>
+                </div>
+
+                <div class="form-question">
+                    <label class="question-label"><strong>4.2 Main medium or style</strong> (for example pencil, charcoal, oil, acrylic, watercolour, digital hand-drawn):</label>
+                    <input type="text" name="mainMedium" class="full-width-input" required>
+                </div>
+
+                <div class="form-question">
+                    <label class="question-label"><strong>4.3 Years of experience:</strong></label>
+                    <input type="number" name="yearsExperience" class="small-input" min="0" max="100" required>
+                </div>
+
+                <div class="form-question">
+                    <label class="question-label"><strong>4.4 Tell us about yourself and your work</strong> (a short paragraph):</label>
+                    <textarea name="aboutWork" rows="4" class="full-width-input" required></textarea>
+                </div>
+
+                <div class="form-question">
+                    <label class="question-label"><strong>4.5 Typical sizes you offer, starting price, and usual turnaround time:</strong></label>
+                    <textarea name="sizingPricing" rows="3" class="full-width-input" required></textarea>
+                </div>
+
+                <div class="form-question">
+                    <label class="question-label"><strong>4.6 How many orders can you comfortably handle at one time?</strong></label>
+                    <input type="number" name="orderCapacity" class="small-input" min="1" max="50" required>
+                </div>
+            </section>
+
+            <!-- Section 4: Portfolio and Proof of Originality -->
+            <section class="form-section">
+                <h3 class="section-title">Section 4: Portfolio and proof of originality</h3>
+                <p class="section-note">We need to see that your work is your own and made by hand.</p>
+                
+                <div class="file-upload-section">
+                    <label class="question-label"><strong>Upload Portfolio Images and Process Proof (Videos/Images)</strong></label>
+                    <p class="upload-instructions">
+                        • Images: Maximum 2MB per file (JPEG, PNG)<br>
+                        • Videos: Maximum 10MB per file (MP4, MOV)<br>
+                        • Upload at least 6 portfolio works with process proof for at least 2 of them
+                    </p>
+                    <input type="file" name="portfolioFiles" id="portfolioFiles" multiple 
+                           accept="image/jpeg,image/png,video/mp4,video/quicktime" 
+                           class="file-input">
+                    <div id="filePreview" class="file-preview"></div>
+                </div>
+                
+                <div class="checkbox-list">
+                    <label><input type="checkbox" name="portfolioConfirm1" required> I am attaching at least [6] portfolio works.</label>
+                    <label><input type="checkbox" name="portfolioConfirm2" required> I am attaching process videos, photos, or a live demonstration link for at least [2] of them.</label>
+                    <label><input type="checkbox" name="portfolioConfirm3" required> I understand that I must keep process photos or videos for my work and provide them when asked.</label>
+                </div>
+
+                <div class="form-question">
+                    <label class="question-label"><strong>Links to your work online</strong> (Instagram, TikTok, website, or other):</label>
+                    <table class="links-table">
+                        <thead>
+                            <tr>
+                                <th>Platform</th>
+                                <th>Link</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>Instagram</td>
+                                <td><input type="url" name="instagramLink"></td>
+                            </tr>
+                            <tr>
+                                <td>TikTok</td>
+                                <td><input type="url" name="tiktokLink"></td>
+                            </tr>
+                            <tr>
+                                <td>Website or other</td>
+                                <td><input type="url" name="websiteLink"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Section 5: Declarations -->
+            <section class="form-section">
+                <h3 class="section-title">Section 5: Declarations</h3>
+                <p class="section-note">Please tick every box.</p>
+                
+                <div class="checkbox-list declarations">
+                    <label><input type="checkbox" name="declaration1" required> I am at least 18 years old and the details above are true and complete.</label>
+                    <label><input type="checkbox" name="declaration2" required> Every work I submit is my own, created by hand.</label>
+                    <label><input type="checkbox" name="declaration3" required> I do not submit work made fully or mainly by generative AI, traced or copied from another artist, or based on material I have no permission to use.</label>
+                    <label><input type="checkbox" name="declaration4" required> I understand I keep the copyright in my work, and that customers own the physical piece once it is paid for.</label>
+                    <label><input type="checkbox" name="declaration5" required> I have read the <strong>Artreva's</strong> Terms and Conditions for Artists and I agree to be bound by them if I am approved.</label>
+                    <label><input type="checkbox" name="declaration6" required> I understand that new artists start on a trial of [14] days with a maximum of [2] open orders at a time.</label>
+                    <label><input type="checkbox" name="declaration7" required> I understand that commission is [10]% on custom portraits and [12]% on home decorations and finished works, calculated as set out in the Artist Agreement.</label>
+                    <label><input type="checkbox" name="declaration8" required> I consent to <strong>Artreva</strong> using my details to verify my identity, review my application, and process payouts, as described in the privacy notice.</label>
+                </div>
+            </section>
+
+            <!-- Section 6: Signature -->
+            <section class="form-section">
+                <h3 class="section-title">Section 6: Signature</h3>
+                
+                <div class="signature-section">
+                    <div class="signature-row">
+                        <label>Applicant name: <input type="text" name="applicantName" class="signature-input" required></label>
+                        <label>Signature (write full name): <input type="text" name="signature" class="signature-input" required></label>
+                        <label>Date: <input type="date" name="signatureDate" class="signature-input" required></label>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Submit Button -->
+            <div class="submit-section">
+                <button type="submit" class="submit-btn">Submit Application</button>
+            </div>
+
+            <!-- Page Number -->
+            <div class="page-number">Page 1 of 4</div>
+        </form>
+    </div>
+
+    <script src="../scripts/artist-application.js"></script>
+</body>
+</html>

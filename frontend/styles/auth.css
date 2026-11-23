@@ -1,0 +1,411 @@
+/* Color Variables */
+:root {
+    --navy: #2B2D42;
+    --cream: #F5E6D3;
+    --orange: #D94F30;
+    --yellow: #F4C430;
+    --purple-light: #E6E6FA;
+    --white: #FFFFFF;
+    --text-dark: #2B2D42;
+    --text-gray: #6B6B7B;
+    --border-color: #4A5568;
+}
+
+/* Reset and Base Styles */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+    background-color: var(--cream);
+    color: var(--text-dark);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* Auth Container */
+.auth-container {
+    width: 100%;
+    max-width: 520px;
+    padding: 2rem;
+    position: relative;
+}
+
+/* Logo */
+.auth-logo {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--orange);
+    margin-bottom: 2rem;
+}
+
+/* Back Button */
+.back-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--navy);
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 2rem;
+    text-decoration: none;
+    transition: opacity 0.3s;
+}
+
+.back-button:hover {
+    opacity: 0.7;
+}
+
+.back-button svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* Top Link (Sign in link on signup page) */
+.top-link {
+    position: absolute;
+    top: 2rem;
+    right: 2rem;
+    color: var(--orange);
+    font-size: 1rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: opacity 0.3s;
+}
+
+.top-link:hover {
+    opacity: 0.7;
+}
+
+/* Auth Card */
+.auth-card {
+    background-color: var(--cream);
+    padding: 2rem 0;
+}
+
+/* Titles */
+.auth-title {
+    font-size: 3rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 1rem;
+    line-height: 1.1;
+}
+
+.auth-subtitle {
+    font-size: 1.15rem;
+    color: var(--text-dark);
+    margin-bottom: 2rem;
+    line-height: 1.5;
+}
+
+/* Form Progress */
+.form-progress {
+    font-size: 0.95rem;
+    color: var(--text-gray);
+    margin-bottom: 2rem;
+}
+
+/* Form Styles */
+.auth-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.form-group label {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--navy);
+}
+
+.form-group input[type="text"],
+.form-group input[type="email"],
+.form-group input[type="password"] {
+    padding: 1rem 1.25rem;
+    font-size: 1rem;
+    border: 2px solid var(--border-color);
+    border-radius: 12px;
+    background-color: transparent;
+    color: var(--text-dark);
+    transition: border-color 0.3s;
+}
+
+.form-group input:focus {
+    outline: none;
+    border-color: var(--navy);
+}
+
+.form-group input::placeholder {
+    color: #A0AEC0;
+}
+
+/* Password Input with Toggle */
+.password-input {
+    position: relative;
+}
+
+.password-input input {
+    width: 100%;
+    padding-right: 3.5rem;
+}
+
+.toggle-password {
+    position: absolute;
+    right: 1rem;
+    top: 50%;
+    transform: translateY(-50%);
+    background: none;
+    border: none;
+    color: var(--navy);
+    cursor: pointer;
+    padding: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.3s;
+}
+
+.toggle-password:hover {
+    opacity: 0.6;
+}
+
+.toggle-password svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* Field Hint */
+.field-hint {
+    font-size: 0.9rem;
+    color: var(--text-gray);
+}
+
+/* Checkbox Group */
+.checkbox-group {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+
+.checkbox-group input[type="checkbox"] {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+    border: 2px solid var(--orange);
+    border-radius: 4px;
+    cursor: pointer;
+    accent-color: var(--orange);
+}
+
+.checkbox-group label {
+    font-size: 0.95rem;
+    color: var(--text-dark);
+    cursor: pointer;
+    line-height: 1.5;
+}
+
+/* Forgot Password Link */
+.forgot-password {
+    color: var(--orange);
+    font-size: 0.95rem;
+    font-weight: 600;
+    text-decoration: none;
+    text-align: right;
+    margin-top: -0.5rem;
+    transition: opacity 0.3s;
+}
+
+.forgot-password:hover {
+    opacity: 0.7;
+}
+
+/* Buttons */
+.btn {
+    padding: 1rem 2rem;
+    border-radius: 12px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: transform 0.2s, opacity 0.3s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+}
+
+.btn:hover {
+    transform: translateY(-2px);
+    opacity: 0.9;
+}
+
+.btn-primary {
+    background-color: var(--orange);
+    color: var(--white);
+}
+
+.btn-full {
+    width: 100%;
+}
+
+.btn-google {
+    background-color: var(--white);
+    color: var(--text-dark);
+    border: 2px solid var(--border-color);
+}
+
+.btn-google svg {
+    width: 24px;
+    height: 24px;
+}
+
+/* Divider */
+.divider {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    margin: 1rem 0;
+}
+
+.divider::before,
+.divider::after {
+    content: '';
+    flex: 1;
+    border-bottom: 1px solid #CBD5E0;
+}
+
+.divider span {
+    padding: 0 1rem;
+    color: var(--text-gray);
+    font-size: 0.95rem;
+}
+
+/* Auth Footer */
+.auth-footer {
+    text-align: center;
+    font-size: 0.95rem;
+    color: var(--text-dark);
+}
+
+.link-primary {
+    color: var(--orange);
+    font-weight: 600;
+    text-decoration: none;
+    transition: opacity 0.3s;
+}
+
+.link-primary:hover {
+    opacity: 0.7;
+}
+
+/* Email Verification Specific Styles */
+.email-icon {
+    text-align: center;
+    margin-bottom: 2rem;
+}
+
+.code-input-group {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    margin: 2rem 0;
+}
+
+.code-input {
+    width: 60px;
+    height: 60px;
+    text-align: center;
+    font-size: 1.5rem;
+    font-weight: 700;
+    border: 2px solid var(--border-color);
+    border-radius: 12px;
+    background-color: transparent;
+    color: var(--navy);
+    transition: border-color 0.3s;
+}
+
+.code-input:focus {
+    outline: none;
+    border-color: var(--orange);
+}
+
+.code-input:first-child {
+    border-color: var(--orange);
+}
+
+.verification-hint {
+    text-align: center;
+    font-size: 0.95rem;
+    color: var(--text-gray);
+    margin-bottom: 1rem;
+}
+
+.resend-section {
+    text-align: center;
+    margin: 1.5rem 0;
+}
+
+.resend-section p {
+    font-size: 0.95rem;
+    color: var(--text-dark);
+    margin-bottom: 0.5rem;
+}
+
+.resend-timer {
+    font-size: 0.9rem;
+    color: var(--text-gray);
+}
+
+.security-notice {
+    background-color: var(--purple-light);
+    padding: 1.25rem;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.security-notice svg {
+    width: 24px;
+    height: 24px;
+    min-width: 24px;
+}
+
+.security-notice p {
+    font-size: 0.95rem;
+    color: var(--text-dark);
+    line-height: 1.5;
+}
+
+/* Responsive Design */
+@media (max-width: 640px) {
+    .auth-container {
+        padding: 1.5rem;
+    }
+
+    .auth-title {
+        font-size: 2.25rem;
+    }
+
+    .code-input {
+        width: 48px;
+        height: 48px;
+        font-size: 1.25rem;
+    }
+
+    .code-input-group {
+        gap: 0.5rem;
+    }
+}

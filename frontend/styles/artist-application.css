@@ -1,0 +1,598 @@
+/* Artist Application Form - Document Style with Artreva Branding */
+
+/* Color Variables */
+:root {
+    --navy: #2B2D42;
+    --cream: #F5E6D3;
+    --orange: #D94F30;
+    --yellow: #F4C430;
+    --text-dark: #2B2D42;
+    --text-gray: #6B6B7B;
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+    background-color: var(--cream);
+    color: var(--text-dark);
+    line-height: 1.6;
+    padding: 2rem 1rem;
+}
+
+.application-container {
+    max-width: 850px;
+    margin: 0 auto;
+    background-color: #ffffff;
+    padding: 3rem 4rem;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+    border-radius: 8px;
+}
+
+/* Header */
+.form-header-text {
+    font-size: 0.75rem;
+    color: var(--text-gray);
+    margin-bottom: 2rem;
+    text-transform: none;
+}
+
+.main-title {
+    font-size: 2.5rem;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    margin-bottom: 2.5rem;
+    color: var(--orange);
+}
+
+.form-title {
+    font-size: 1.75rem;
+    font-weight: 400;
+    margin-bottom: 1.5rem;
+    color: var(--navy);
+}
+
+.intro-text {
+    font-size: 0.95rem;
+    line-height: 1.7;
+    margin-bottom: 3rem;
+    color: var(--text-dark);
+}
+
+/* Form Sections */
+.form-section {
+    margin-bottom: 3rem;
+    padding: 2rem;
+    background-color: #fafafa;
+    border-radius: 8px;
+    border-left: 4px solid var(--yellow);
+}
+
+.section-title {
+    font-size: 1.35rem;
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+    color: var(--navy);
+}
+
+.section-note {
+    font-size: 0.9rem;
+    margin-bottom: 1.5rem;
+    color: var(--text-gray);
+}
+
+/* Tables */
+.form-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 2rem;
+    background-color: #ffffff;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.form-table thead th {
+    background-color: var(--navy);
+    color: #ffffff;
+    padding: 0.75rem 1rem;
+    text-align: left;
+    font-weight: 600;
+    font-size: 0.9rem;
+    border: 1px solid var(--navy);
+}
+
+.form-table tbody td {
+    padding: 0.75rem 1rem;
+    border: 1px solid #e0e0e0;
+    vertical-align: middle;
+    font-size: 0.9rem;
+}
+
+.form-table tbody td:first-child {
+    background-color: var(--cream);
+    width: 45%;
+    font-weight: 500;
+    color: var(--navy);
+}
+
+.form-table input[type="text"],
+.form-table input[type="email"],
+.form-table input[type="tel"],
+.form-table input[type="date"],
+.form-table input[type="url"] {
+    width: 100%;
+    padding: 0.5rem;
+    border: none;
+    background: transparent;
+    font-size: 0.9rem;
+    font-family: inherit;
+    color: var(--text-dark);
+}
+
+.form-table input:focus {
+    outline: none;
+    background-color: #fffbf0;
+    border-bottom: 2px solid var(--orange);
+}
+
+.small-table {
+    max-width: 400px;
+}
+
+/* Portfolio Table */
+.portfolio-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.5rem 0;
+    font-size: 0.85rem;
+    background-color: #ffffff;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.portfolio-table thead th {
+    background-color: var(--yellow);
+    color: var(--navy);
+    padding: 0.6rem 0.75rem;
+    text-align: left;
+    font-weight: 600;
+    border: 1px solid var(--yellow);
+    font-size: 0.85rem;
+}
+
+.portfolio-table tbody td {
+    padding: 0.6rem 0.75rem;
+    border: 1px solid #e0e0e0;
+    vertical-align: middle;
+}
+
+.portfolio-table tbody td:first-child {
+    background-color: var(--cream);
+    text-align: center;
+    width: 80px;
+    font-weight: 600;
+    color: var(--orange);
+}
+
+.portfolio-table input[type="text"],
+.portfolio-table input[type="url"] {
+    width: 100%;
+    padding: 0.4rem;
+    border: none;
+    background: transparent;
+    font-size: 0.85rem;
+    font-family: inherit;
+}
+
+.portfolio-table input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    cursor: pointer;
+}
+
+.portfolio-table tbody td:last-child {
+    text-align: center;
+}
+
+/* Links Table */
+.links-table {
+    width: 100%;
+    max-width: 500px;
+    border-collapse: collapse;
+    margin-top: 1rem;
+    background-color: #ffffff;
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.links-table thead th {
+    background-color: var(--navy);
+    color: #ffffff;
+    padding: 0.6rem 1rem;
+    text-align: left;
+    font-weight: 600;
+    border: 1px solid var(--navy);
+    font-size: 0.85rem;
+}
+
+.links-table tbody td {
+    padding: 0.6rem 1rem;
+    border: 1px solid #e0e0e0;
+}
+
+.links-table tbody td:first-child {
+    background-color: var(--cream);
+    width: 150px;
+    font-weight: 500;
+    color: var(--navy);
+}
+
+.links-table input[type="url"] {
+    width: 100%;
+    padding: 0.4rem;
+    border: none;
+    background: transparent;
+    font-size: 0.85rem;
+    font-family: inherit;
+}
+
+/* Form Questions */
+.form-question {
+    margin-bottom: 2rem;
+}
+
+.question-label {
+    display: block;
+    font-size: 0.95rem;
+    margin-bottom: 0.75rem;
+    line-height: 1.6;
+    color: var(--navy);
+}
+
+.full-width-input {
+    width: 100%;
+    padding: 0.75rem;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    background-color: #ffffff;
+    transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.full-width-input:focus {
+    outline: none;
+    border-color: var(--orange);
+    background-color: #fff;
+    box-shadow: 0 0 0 3px rgba(217, 79, 48, 0.1);
+}
+
+textarea.full-width-input {
+    resize: vertical;
+    min-height: 100px;
+}
+
+.inline-input {
+    display: inline-block;
+    width: 300px;
+    padding: 0.4rem 0.6rem;
+    border: none;
+    border-bottom: 2px solid var(--navy);
+    font-size: 0.9rem;
+    font-family: inherit;
+    background: transparent;
+    margin-left: 0.5rem;
+}
+
+.inline-input:focus {
+    outline: none;
+    border-bottom-color: var(--orange);
+}
+
+/* Small Input Fields */
+.small-input {
+    width: 120px;
+    padding: 0.5rem 0.75rem;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    background-color: #ffffff;
+    transition: border-color 0.3s, box-shadow 0.3s;
+}
+
+.small-input:focus {
+    outline: none;
+    border-color: var(--orange);
+    box-shadow: 0 0 0 3px rgba(217, 79, 48, 0.1);
+}
+
+/* Select Dropdown Styles */
+select {
+    width: 100%;
+    padding: 0.5rem;
+    border: none;
+    background: transparent;
+    font-size: 0.9rem;
+    font-family: inherit;
+    color: var(--text-dark);
+    cursor: pointer;
+}
+
+select:focus {
+    outline: none;
+    background-color: #fffbf0;
+    border-bottom: 2px solid var(--orange);
+}
+
+.form-table select {
+    appearance: none;
+    background-image: url('data:image/svg+xml;utf8,<svg fill="%232B2D42" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5z"/></svg>');
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 20px;
+    padding-right: 2rem;
+}
+
+/* File Upload Section */
+.file-upload-section {
+    margin: 2rem 0;
+    padding: 2rem;
+    background-color: #ffffff;
+    border: 2px dashed var(--yellow);
+    border-radius: 12px;
+}
+
+.upload-instructions {
+    font-size: 0.85rem;
+    color: var(--text-gray);
+    margin-bottom: 1rem;
+    line-height: 1.7;
+}
+
+.file-input {
+    display: block;
+    width: 100%;
+    padding: 0.75rem;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    background-color: #fafafa;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.file-input:hover {
+    border-color: var(--orange);
+    background-color: #fff;
+}
+
+.file-input:focus {
+    outline: none;
+    border-color: var(--orange);
+    box-shadow: 0 0 0 3px rgba(217, 79, 48, 0.1);
+}
+
+.file-preview {
+    margin-top: 1rem;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 1rem;
+}
+
+.file-preview-item {
+    position: relative;
+    padding: 0.75rem;
+    background-color: var(--cream);
+    border-radius: 8px;
+    font-size: 0.8rem;
+    word-break: break-word;
+}
+
+.file-preview-item.error {
+    background-color: #ffe0e0;
+    color: #d32f2f;
+}
+
+.file-preview-item.success {
+    background-color: #e8f5e9;
+    color: #2e7d32;
+}
+
+.file-size {
+    font-size: 0.75rem;
+    color: var(--text-gray);
+    margin-top: 0.25rem;
+}
+
+/* Checkbox Lists */
+.checkbox-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+}
+
+.checkbox-list label {
+    display: flex;
+    align-items: flex-start;
+    font-size: 0.9rem;
+    line-height: 1.6;
+    cursor: pointer;
+    color: var(--text-dark);
+}
+
+.checkbox-list input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    margin-right: 0.75rem;
+    margin-top: 2px;
+    cursor: pointer;
+    flex-shrink: 0;
+    accent-color: var(--orange);
+}
+
+.declarations label {
+    line-height: 1.7;
+}
+
+/* Signature Section */
+.signature-section {
+    margin-top: 2rem;
+    padding: 2rem;
+    background-color: #fafafa;
+    border-radius: 8px;
+    border: 2px dashed var(--yellow);
+}
+
+.signature-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 1.5rem;
+    align-items: center;
+}
+
+.signature-row label {
+    display: flex;
+    flex-direction: column;
+    font-size: 0.9rem;
+    gap: 0.5rem;
+    color: var(--navy);
+    font-weight: 500;
+}
+
+.signature-input {
+    padding: 0.6rem;
+    border: none;
+    border-bottom: 2px solid var(--navy);
+    font-size: 0.9rem;
+    font-family: inherit;
+    background: transparent;
+}
+
+.signature-input:focus {
+    outline: none;
+    border-bottom-color: var(--orange);
+}
+
+/* Submit Section */
+.submit-section {
+    margin: 3rem 0 2rem;
+    text-align: center;
+}
+
+.submit-btn {
+    padding: 1.25rem 4rem;
+    background-color: var(--orange);
+    color: #fff;
+    border: none;
+    border-radius: 12px;
+    font-size: 1.1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 12px rgba(217, 79, 48, 0.3);
+}
+
+.submit-btn:hover {
+    background-color: #c04428;
+    transform: translateY(-3px);
+    box-shadow: 0 6px 20px rgba(217, 79, 48, 0.4);
+}
+
+.submit-btn:active {
+    transform: translateY(0);
+    box-shadow: 0 2px 8px rgba(217, 79, 48, 0.3);
+}
+
+/* Page Number */
+.page-number {
+    text-align: right;
+    font-size: 0.85rem;
+    color: var(--text-gray);
+    margin-top: 3rem;
+    padding-top: 1rem;
+    border-top: 2px solid var(--cream);
+}
+
+/* Print Styles */
+@media print {
+    body {
+        background-color: #fff;
+        padding: 0;
+    }
+
+    .application-container {
+        box-shadow: none;
+        padding: 1.5rem;
+    }
+
+    .submit-section {
+        display: none;
+    }
+
+    .page-number {
+        page-break-after: always;
+    }
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+    .application-container {
+        padding: 2rem 1.5rem;
+    }
+
+    .main-title {
+        font-size: 2rem;
+    }
+
+    .form-title {
+        font-size: 1.5rem;
+    }
+
+    .signature-row {
+        grid-template-columns: 1fr;
+        gap: 1.5rem;
+    }
+
+    .portfolio-table {
+        font-size: 0.75rem;
+    }
+
+    .portfolio-table thead th,
+    .portfolio-table tbody td {
+        padding: 0.4rem 0.5rem;
+    }
+
+    .form-table thead th,
+    .form-table tbody td {
+        padding: 0.6rem 0.75rem;
+        font-size: 0.85rem;
+    }
+}
+
+@media (max-width: 640px) {
+    body {
+        padding: 1rem 0.5rem;
+    }
+
+    .application-container {
+        padding: 1.5rem 1rem;
+    }
+
+    /* Make tables scrollable on very small screens */
+    .table-wrapper {
+        overflow-x: auto;
+        margin: 1rem -1rem;
+    }
+
+    .portfolio-table,
+    .form-table {
+        min-width: 600px;
+    }
+}

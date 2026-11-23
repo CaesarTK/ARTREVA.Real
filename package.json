@@ -1,0 +1,23 @@
+{
+  "name": "artreva-platform",
+  "version": "1.0.0",
+  "description": "Artreva - Commission marketplace for Nigerian realistic pencil artists",
+  "scripts": {
+    "install-backend": "cd backend && npm install",
+    "dev": "cd backend && npm run dev",
+    "start": "cd backend && npm start",
+    "update-urls": "node update-api-urls.js"
+  },
+  "keywords": [
+    "art",
+    "commission",
+    "marketplace",
+    "nigeria",
+    "artists"
+  ],
+  "author": "Artreva Team",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

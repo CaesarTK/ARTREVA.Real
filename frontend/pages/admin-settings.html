@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings - Artreva Admin</title>
+    <link rel="stylesheet" href="../styles/admin-dashboard.css">
+    <link rel="stylesheet" href="../styles/admin-settings.css">
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-header"><h1 class="logo">Artreva</h1></div>
+        <nav class="sidebar-nav">
+            <a href="admin-dashboard.html" class="nav-item"><svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg><span>Overview</span></a>
+            <a href="admin-artists.html" class="nav-item"><svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle></svg><span>Artists</span></a>
+            <a href="admin-messages.html" class="nav-item"><svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><span>Messages</span></a>
+            <a href="admin-announcements.html" class="nav-item"><svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path></svg><span>Announcements</span></a>
+            <a href="admin-notifications.html" class="nav-item"><svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path></svg><span>Notifications</span></a>
+            <a href="admin-settings.html" class="nav-item active"><svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle></svg><span>Settings</span></a>
+        </nav>
+        <div class="sidebar-footer"><p class="tagline">Handmade art.<br>Brighter tomorrows.</p></div>
+    </aside>
+
+    <main class="main-content">
+        <header class="top-bar">
+            <h2 class="page-title">Settings</h2>
+            <div class="top-bar-actions">
+                <div class="search-box"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><path d="m21 21-4.35-4.35"></path></svg><input type="search" placeholder="Search artists, orders..."></div>
+                <button class="notification-btn"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path></svg><span class="notification-badge">1</span></button>
+                <div class="admin-profile"><div class="admin-avatar">A</div><span>Admin</span></div>
+            </div>
+        </header>
+
+        <div class="dashboard-content">
+            <div class="settings-header"><h1 class="page-main-title">Settings</h1><p class="page-subtitle">Manage your admin workspace and platform preferences.</p></div>
+            <div class="settings-tabs"><button class="settings-tab active">Profile</button><button class="settings-tab">Security</button><button class="settings-tab">Team access</button><button class="settings-tab">Platform</button></div>
+            <div class="settings-content-layout">
+                <div class="settings-form-section">
+                    <h3 class="section-title-sm">Profile</h3><p class="section-subtitle-sm">Update your admin details and preferences.</p>
+                    <form class="settings-form"><div class="form-group"><label>Admin name</label><input type="text" value="Amina Yusuf" /></div><div class="form-group"><label>Work email</label><input type="email" value="amina@artreva.com" /></div><div class="form-group"><label>Role</label><input type="text" value="Super admin" disabled /></div><div class="form-group"><label>Language</label><select><option>English</option></select></div><div class="form-group"><label>Time zone</label><select><option>Africa/Lagos (WAT)</option></select></div><button type="submit" class="btn-save-settings">Save changes</button></form>
+                </div>
+                <div class="settings-security-section">
+                    <h3 class="section-title-sm">Security</h3><p class="section-subtitle-sm">Keep your account secure.</p>
+                    <div class="security-card"><div class="security-icon">🔒</div><div class="security-info"><strong>Two-factor authentication</strong><p class="security-status enabled">● Enabled</p></div><button class="btn-manage">Manage</button></div>
+                    <div class="security-card"><div class="security-icon">🕐</div><div class="security-info"><strong>Last password change</strong><p class="security-date">Oct 18, 2026</p></div><button class="btn-update-password">Update password</button></div>
+                    <div class="security-notice">ℹ️ Changes to admin access are recorded in the audit log.</div>
+                </div>
+            </div>
+            <div class="page-tagline-bottom"><p>More art.<br>More good.</p></div>
+        </div>
+    </main>
+    <script src="../scripts/admin-settings.js"></script>
+</body>
+</html>

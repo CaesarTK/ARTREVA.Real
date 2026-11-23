@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Request Commission - Artreva</title>
+    <link rel="stylesheet" href="../styles/dashboard.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <!-- Header -->
+        <div class="form-header">
+            <h1 class="form-title">Request a commission</h1>
+            <p class="form-subtitle">To [Artist name]</p>
+        </div>
+
+        <!-- Commission Form -->
+        <form id="commission-form" class="commission-form">
+            <!-- Upload Reference Photo -->
+            <div class="upload-area">
+                <input type="file" id="reference-photo" accept="image/*" hidden>
+                <label for="reference-photo" class="upload-label">
+                    <div class="upload-placeholder">
+                        <svg width="48" height="48" viewBox="0 0 24 24" fill="none">
+                            <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
+                            <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/>
+                            <path d="M21 15L16 10L5 21" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <p>Upload reference photo</p>
+                    </div>
+                </label>
+            </div>
+
+            <!-- Size Selection -->
+            <div class="form-group">
+                <label for="size">Size</label>
+                <select id="size" name="size" class="form-select" required>
+                    <option value="A3">A3</option>
+                    <option value="A4">A4</option>
+                    <option value="A2">A2</option>
+                    <option value="custom">Custom size</option>
+                </select>
+            </div>
+
+            <!-- Budget -->
+            <div class="form-group">
+                <label for="budget">Budget</label>
+                <input 
+                    type="text" 
+                    id="budget" 
+                    name="budget" 
+                    placeholder="₦[min] to ₦[max]" 
+                    class="form-input"
+                    required
+                >
+            </div>
+
+            <!-- Deadline -->
+            <div class="form-group">
+                <label for="deadline">Needed by</label>
+                <input 
+                    type="date" 
+                    id="deadline" 
+                    name="deadline" 
+                    placeholder="[Date]" 
+                    class="form-input"
+                    required
+                >
+            </div>
+
+            <!-- Payment Breakdown -->
+            <div class="payment-info">
+                <div class="payment-row">
+                    <span>Deposit now</span>
+                    <span class="payment-amount">₦[amount]</span>
+                </div>
+                <div class="payment-row">
+                    <span>Balance after approval</span>
+                    <span class="payment-amount">₦[amount]</span>
+                </div>
+            </div>
+
+            <!-- Terms Checkbox -->
+            <div class="checkbox-group">
+                <input type="checkbox" id="commission-terms" name="terms" required>
+                <label for="commission-terms">I agree to the commission terms, including [N] revisions.</label>
+            </div>
+
+            <!-- Submit Button -->
+            <button type="submit" class="btn btn-primary btn-full">Send request</button>
+        </form>
+    </div>
+
+    <script src="../scripts/commission.js"></script>
+</body>
+</html>

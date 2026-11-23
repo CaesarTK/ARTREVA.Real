@@ -1,0 +1,348 @@
+/* Color Variables */
+:root {
+    --navy: #2B2D42;
+    --cream: #F5E6D3;
+    --orange: #D94F30;
+    --yellow: #F4C430;
+    --purple-light: #E6E6FA;
+    --white: #FFFFFF;
+    --text-dark: #2B2D42;
+    --text-gray: #6B6B7B;
+    --border-color: #CBD5E0;
+}
+
+/* Reset and Base Styles */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+}
+
+/* Admin Login Container */
+.admin-login-container {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    min-height: 100vh;
+}
+
+/* Left Side - Branding */
+.admin-brand-section {
+    background-color: var(--navy);
+    color: var(--white);
+    padding: 3rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+}
+
+.brand-content {
+    max-width: 500px;
+    position: relative;
+    z-index: 2;
+}
+
+.brand-logo {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--yellow);
+    margin-bottom: 1rem;
+}
+
+.brand-tagline {
+    font-size: 1rem;
+    line-height: 1.6;
+    margin-bottom: 3rem;
+    opacity: 0.9;
+}
+
+.brand-welcome {
+    font-size: 3.5rem;
+    font-weight: 700;
+    line-height: 1.1;
+    margin-bottom: 1.5rem;
+}
+
+.brand-welcome .highlight {
+    color: var(--yellow);
+}
+
+.brand-description {
+    font-size: 1.25rem;
+    opacity: 0.9;
+    margin-bottom: 4rem;
+}
+
+/* Decorative Art Element */
+.decorative-art {
+    position: relative;
+    width: 300px;
+    height: 300px;
+    margin: 3rem 0;
+}
+
+.art-brush {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(135deg, var(--yellow) 0%, var(--orange) 50%, var(--purple-light) 100%);
+    clip-path: polygon(20% 0%, 80% 10%, 100% 60%, 75% 100%, 25% 95%, 0% 40%);
+    opacity: 0.8;
+    animation: float 6s ease-in-out infinite;
+}
+
+@keyframes float {
+    0%, 100% {
+        transform: translateY(0px) rotate(0deg);
+    }
+    50% {
+        transform: translateY(-20px) rotate(5deg);
+    }
+}
+
+.brand-footer {
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    opacity: 0.7;
+    margin-top: 4rem;
+    line-height: 1.6;
+}
+
+/* Right Side - Login Form */
+.admin-form-section {
+    background-color: var(--cream);
+    padding: 3rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+/* Decorative Corner Art */
+.corner-art {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 300px;
+    height: 300px;
+    background: linear-gradient(225deg, var(--yellow) 0%, var(--orange) 50%, var(--purple-light) 100%);
+    clip-path: polygon(100% 0, 100% 70%, 30% 0);
+    opacity: 0.6;
+}
+
+/* Form Container */
+.form-container {
+    max-width: 450px;
+    width: 100%;
+    position: relative;
+    z-index: 2;
+}
+
+.form-title {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 0.75rem;
+}
+
+.form-subtitle {
+    font-size: 1.05rem;
+    color: var(--text-gray);
+    margin-bottom: 2.5rem;
+}
+
+/* Admin Form */
+.admin-form {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+}
+
+.form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.form-group label {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--navy);
+}
+
+/* Input with Icon */
+.input-with-icon {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.input-with-icon svg:first-child {
+    position: absolute;
+    left: 1.25rem;
+    color: var(--text-gray);
+}
+
+.input-with-icon input {
+    width: 100%;
+    padding: 1rem 1.25rem 1rem 3.5rem;
+    font-size: 1rem;
+    border: 2px solid var(--border-color);
+    border-radius: 12px;
+    background-color: var(--white);
+    color: var(--text-dark);
+    transition: border-color 0.3s;
+}
+
+.input-with-icon input:focus {
+    outline: none;
+    border-color: var(--navy);
+}
+
+.input-with-icon input::placeholder {
+    color: #A0AEC0;
+}
+
+/* Toggle Password */
+.toggle-password {
+    position: absolute;
+    right: 1rem;
+    background: none;
+    border: none;
+    color: var(--text-gray);
+    cursor: pointer;
+    padding: 0.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.3s;
+}
+
+.toggle-password:hover {
+    opacity: 0.6;
+}
+
+/* Form Options */
+.form-options {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: -0.5rem;
+}
+
+.checkbox-group {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.checkbox-group input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+    cursor: pointer;
+    accent-color: var(--orange);
+}
+
+.checkbox-group label {
+    font-size: 0.9rem;
+    color: var(--text-dark);
+    cursor: pointer;
+}
+
+.forgot-link {
+    font-size: 0.9rem;
+    color: var(--orange);
+    font-weight: 600;
+    text-decoration: none;
+    transition: opacity 0.3s;
+}
+
+.forgot-link:hover {
+    opacity: 0.7;
+}
+
+/* Buttons */
+.btn {
+    padding: 1.15rem 2rem;
+    border-radius: 12px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    transition: transform 0.2s, opacity 0.3s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+}
+
+.btn:hover {
+    transform: translateY(-2px);
+    opacity: 0.9;
+}
+
+.btn-primary {
+    background-color: var(--orange);
+    color: var(--white);
+}
+
+.btn-full {
+    width: 100%;
+}
+
+/* Security Notice */
+.security-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    color: var(--text-gray);
+    font-size: 0.9rem;
+    margin-top: 1rem;
+}
+
+.security-notice svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* Responsive Design */
+@media (max-width: 968px) {
+    .admin-login-container {
+        grid-template-columns: 1fr;
+    }
+
+    .admin-brand-section {
+        display: none;
+    }
+
+    .admin-form-section {
+        padding: 2rem 1.5rem;
+    }
+
+    .corner-art {
+        width: 200px;
+        height: 200px;
+    }
+
+    .form-title {
+        font-size: 2rem;
+    }
+}
+
+@media (max-width: 640px) {
+    .form-container {
+        max-width: 100%;
+    }
+
+    .form-title {
+        font-size: 1.75rem;
+    }
+}

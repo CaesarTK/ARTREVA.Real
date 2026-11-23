@@ -1,0 +1,86 @@
+const multer = require('multer');
+const path = require('path');
+
+// Use memory storage for Supabase upload
+const storage = multer.memoryStorage();
+
+// File filter
+const fileFilter = (req, file, cb) => {
+  // Allowed image extensions
+  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
+  // Allowed video extensions
+  const videoExtensions = ['.mp4', '.mov', '.avi', '.mkv'];
+
+  const ext = path.extname(file.originalname).toLowerCase();
+
+  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage') {
+    if (imageExtensions.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only image files are allowed for images'), false);
+    }
+  } else if (file.fieldname === 'portfolioVideos') {
+    if (videoExtensions.includes(ext)) {
+      cb(null, true);
+    } else {
+      cb(new Error('Only video files are allowed for videos'), false);
+    }
+  } else {
+    cb(null, true);
+  }
+};
+
+// Multer configuration
+const upload = multer({
+  storage: storage,
+  fileFilter: fileFilter,
+  limits: {
+    fileSize: 10 * 1024 * 1024 // 10MB max
+  }
+});
+
+// Custom middleware to handle file size limits per field
+const portfolioUpload = (req, res, next) => {
+  const uploadFields = upload.fields([
+    { name: 'portfolioImages', maxCount: 10 },
+    { name: 'portfolioVideos', maxCount: 5 }
+  ]);
+
+  uploadFields(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'File too large. Images must be under 2MB and videos under 10MB.'
+        });
+      }
+      return res.status(400).json({
+        success: false,
+        message: err.message
+      });
+    } else if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message
+      });
+    }
+
+    // Additional validation for image size (2MB)
+    if (req.files && req.files.portfolioImages) {
+      const oversizedImages = req.files.portfolioImages.filter(file => file.size > 2 * 1024 * 1024);
+      if (oversizedImages.length > 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'Portfolio images must be under 2MB each.'
+        });
+      }
+    }
+
+    next();
+  });
+};
+
+module.exports = {
+  upload,
+  portfolioUpload
+};
