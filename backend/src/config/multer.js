@@ -81,7 +81,37 @@ const portfolioUpload = (req, res, next) => {
   });
 };
 
+const artworkUpload = (req, res, next) => {
+  upload.single('media')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({
+        success: false,
+        message: err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 10MB).' : err.message
+      });
+    } else if (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    next();
+  });
+};
+
+const commissionUpload = (req, res, next) => {
+  upload.single('referencePhoto')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({
+        success: false,
+        message: err.code === 'LIMIT_FILE_SIZE' ? 'Reference photo must be under 10MB.' : err.message
+      });
+    } else if (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    next();
+  });
+};
+
 module.exports = {
   upload,
-  portfolioUpload
+  portfolioUpload,
+  artworkUpload,
+  commissionUpload
 };

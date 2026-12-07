@@ -8,6 +8,29 @@
 </head>
 <body>
     <div class="dashboard-container">
+        <!-- Small Top Pop Message After Sign Up -->
+        <div id="artist-apply-pop" class="top-pop-banner" style="display: none;">
+            <div class="top-pop-text">
+                <strong>Apply for an artist account?</strong>
+                <span>Get verified and start posting custom art & receiving commissions.</span>
+            </div>
+            <div class="top-pop-actions">
+                <a href="artist-application.html" id="top-pop-apply-btn" class="top-pop-btn-apply">Apply for an artist account</a>
+                <button type="button" id="top-pop-cancel-btn" class="top-pop-btn-cancel">Cancel</button>
+            </div>
+        </div>
+
+        <!-- Approval Notification Banner (if artist application was approved) -->
+        <div id="artist-approved-banner" class="top-pop-banner top-pop-approved" style="display: none;">
+            <div class="top-pop-text">
+                <strong>Your artist application was approved!</strong>
+                <span>Open Messages to accept the update and switch to your Artist Page.</span>
+            </div>
+            <div class="top-pop-actions">
+                <a href="messages.html" class="top-pop-btn-apply">Open Messages</a>
+            </div>
+        </div>
+
         <!-- Header Section -->
         <header class="dashboard-header">
             <div class="header-card">
@@ -19,11 +42,12 @@
         <!-- Search and Filter Section -->
         <section class="search-section">
             <div class="search-bar">
-                <input type="text" placeholder="Portraits, home decor, office art" class="search-input">
+                <input type="text" placeholder="Search artists, portraits, home decor, office art, sizes..." class="search-input">
             </div>
             
             <div class="filter-tabs">
-                <button class="tab-btn active">Portraits</button>
+                <button class="tab-btn active">All</button>
+                <button class="tab-btn">Portraits</button>
                 <button class="tab-btn">Home decor</button>
                 <button class="tab-btn">Office pieces</button>
             </div>
@@ -35,10 +59,9 @@
             
             <div class="artists-grid" id="artists-container">
                 <!-- Artist cards will be dynamically loaded here -->
-                <!-- Empty state - no artists yet as per your requirement -->
             </div>
 
-            <div class="empty-state">
+            <div class="empty-state" id="artists-empty-state" style="display: none;">
                 <p>No artists available yet. Check back soon!</p>
             </div>
         </section>

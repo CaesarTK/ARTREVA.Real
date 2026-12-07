@@ -25,6 +25,8 @@ if (isConfigured) {
     user_profiles: [],
     artists: [],
     portfolio_files: [],
+    artworks: [],
+    messages: [],
     admins: [],
     commissions: []
   };
@@ -154,10 +156,12 @@ if (isConfigured) {
         rows = rows.map(artist => {
           const profile = (tables.user_profiles || []).find(u => u.id === artist.user_id);
           const files = (tables.portfolio_files || []).filter(f => f.artist_id === artist.id);
+          const works = (tables.artworks || []).filter(w => w.artist_id === artist.id);
           return {
             ...artist,
             user_profiles: profile ? { full_name: profile.full_name, email: profile.email || '' } : null,
-            portfolio_files: files
+            portfolio_files: files,
+            artworks: works
           };
         });
       }

@@ -180,4 +180,15 @@ document.addEventListener('DOMContentLoaded', () => {
         registrationModal.style.display = 'none';
         document.body.style.overflow = 'auto';
     }
+
+    // Require sign up before artist application if not signed in
+    document.querySelectorAll('a[href="artist-application.html"]').forEach(link => {
+        link.addEventListener('click', (e) => {
+            const token = localStorage.getItem('token');
+            if (!token) {
+                e.preventDefault();
+                window.location.href = 'signup.html?redirect=artist-application.html';
+            }
+        });
+    });
 });

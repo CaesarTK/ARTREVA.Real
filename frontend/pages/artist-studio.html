@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Artist Studio - Artreva</title>
+    <link rel="stylesheet" href="../styles/dashboard.css">
+</head>
+<body>
+    <div class="dashboard-container">
+        <!-- Header Section -->
+        <header class="dashboard-header">
+            <div class="header-card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem;">
+                <div>
+                    <div class="logo">Artreva Artist Studio</div>
+                    <h1 class="header-title" id="studio-artist-name">Welcome, Artist</h1>
+                </div>
+                <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+                    <a href="artist-profile.html" id="preview-public-profile" class="top-pop-btn-cancel" style="text-decoration: none;">View Public Page</a>
+                    <a href="client-dashboard.html" class="top-pop-btn-apply" style="text-decoration: none;">Explore Marketplace</a>
+                </div>
+            </div>
+        </header>
+
+        <!-- Studio Tabs -->
+        <section class="search-section" style="padding-top: 0;">
+            <div class="filter-tabs">
+                <button type="button" class="tab-btn active" data-studio-tab="works">Post &amp; Manage Works</button>
+                <button type="button" class="tab-btn" data-studio-tab="requests">Commission Requests (<span id="requests-count">0</span>)</button>
+                <button type="button" class="tab-btn" data-studio-tab="messages">Client Messages (<span id="messages-count">0</span>)</button>
+                <button type="button" class="tab-btn" data-studio-tab="profile">Profile Settings</button>
+            </div>
+        </section>
+
+        <!-- TAB 1: Post & Manage Works -->
+        <section class="studio-section" id="studio-tab-works">
+            <div class="studio-card">
+                <h2 class="section-heading" style="margin-bottom: 1rem; font-size: 1.35rem;">Post a New Artwork</h2>
+                <form id="post-work-form">
+                    <div class="form-group">
+                        <label for="work-media">Artwork Photo or Process Video</label>
+                        <input type="file" id="work-media" name="media" accept="image/*,video/*" class="form-input" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="work-title">Title</label>
+                        <input type="text" id="work-title" name="title" placeholder="e.g., Hyper-realistic Charcoal Portrait" class="form-input" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="work-category">Category</label>
+                        <select id="work-category" name="category" class="form-select" required>
+                            <option value="Portraits">Portraits</option>
+                            <option value="Home decor">Home decor</option>
+                            <option value="Office pieces">Office pieces</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Available Sizes</label>
+                        <div class="sizes-checkboxes">
+                            <label class="size-pill-label"><input type="checkbox" name="work-sizes" value="A4" checked> A4</label>
+                            <label class="size-pill-label"><input type="checkbox" name="work-sizes" value="A3" checked> A3</label>
+                            <label class="size-pill-label"><input type="checkbox" name="work-sizes" value="A2"> A2</label>
+                            <label class="size-pill-label"><input type="checkbox" name="work-sizes" value="A1"> A1</label>
+                            <label class="size-pill-label"><input type="checkbox" name="work-sizes" value="Custom"> Custom</label>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="work-price">Starting Price (₦)</label>
+                        <input type="number" id="work-price" name="price" min="1000" placeholder="25000" class="form-input" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="work-turnaround">Turnaround Time</label>
+                        <input type="text" id="work-turnaround" name="turnaround" placeholder="e.g., 1-2 weeks" class="form-input" value="1-2 weeks" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="work-description">Description</label>
+                        <textarea id="work-description" name="description" rows="3" class="form-input" placeholder="Describe the medium, paper/canvas quality, framing options, and style..." required></textarea>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-full">Publish Artwork</button>
+                </form>
+            </div>
+
+            <div class="studio-card">
+                <h2 class="section-heading" style="margin-bottom: 1rem; font-size: 1.35rem;">My Published Works</h2>
+                <div id="studio-works-container" class="studio-works-grid"></div>
+                <p id="studio-works-empty" style="color: var(--text-gray); display: none;">You haven't posted any artworks yet. Use the form above to publish your first piece!</p>
+            </div>
+        </section>
+
+        <!-- TAB 2: Commission Requests -->
+        <section class="studio-section" id="studio-tab-requests" style="display: none;">
+            <div id="studio-requests-container" class="orders-list"></div>
+            <div id="studio-requests-empty" class="studio-card" style="display: none; text-align: center; color: var(--text-gray);">
+                No commission requests received yet.
+            </div>
+        </section>
+
+        <!-- TAB 3: Client Messages -->
+        <section class="studio-section" id="studio-tab-messages" style="display: none;">
+            <div id="studio-messages-container" class="messages-list"></div>
+            <div id="studio-messages-empty" class="studio-card" style="display: none; text-align: center; color: var(--text-gray);">
+                No messages yet.
+            </div>
+        </section>
+
+        <!-- TAB 4: Artist Profile Settings -->
+        <section class="studio-section" id="studio-tab-profile" style="display: none;">
+            <div class="studio-card">
+                <h2 class="section-heading" style="margin-bottom: 1rem; font-size: 1.35rem;">Artist Profile Details</h2>
+                <form id="artist-profile-form">
+                    <div class="form-group">
+                        <label for="prof-name">Artist / Brand Name</label>
+                        <input type="text" id="prof-name" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="prof-state">Location (State)</label>
+                        <input type="text" id="prof-state" class="form-input" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="prof-specialties">Medium / Specialties</label>
+                        <input type="text" id="prof-specialties" class="form-input" placeholder="e.g., Graphite, Charcoal, Portraits">
+                    </div>
+                    <div class="form-group">
+                        <label for="prof-price">Base Starting Price (₦)</label>
+                        <input type="number" id="prof-price" min="1000" class="form-input">
+                    </div>
+                    <div class="form-group">
+                        <label for="prof-turnaround">Typical Turnaround</label>
+                        <input type="text" id="prof-turnaround" class="form-input" placeholder="1-2 weeks">
+                    </div>
+                    <div class="form-group">
+                        <label for="prof-bio">Bio</label>
+                        <textarea id="prof-bio" rows="3" class="form-input"></textarea>
+                    </div>
+                    <div class="checkbox-group">
+                        <input type="checkbox" id="prof-available" checked>
+                        <label for="prof-available">Available for new commission requests</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-full">Save Artist Profile</button>
+                </form>
+            </div>
+        </section>
+
+        <!-- Bottom Navigation -->
+        <nav class="bottom-nav">
+            <a href="artist-studio.html" class="nav-item active">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="2"/>
+                    <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="2"/>
+                    <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="2"/>
+                </svg>
+                <span>Studio</span>
+            </a>
+            <a href="client-dashboard.html" class="nav-item">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+                    <path d="M21 21L16.5 16.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <span>Explore</span>
+            </a>
+            <a href="messages.html" class="nav-item">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2"/>
+                </svg>
+                <span>Messages</span>
+            </a>
+            <a href="account.html" class="nav-item">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
+                    <circle cx="12" cy="10" r="3" stroke="currentColor" stroke-width="2"/>
+                    <path d="M6.168 18.849A4 4 0 0 1 10 16h4a4 4 0 0 1 3.834 2.855" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <span>Account</span>
+            </a>
+        </nav>
+    </div>
+
+    <script src="../scripts/artist-studio.js"></script>
+</body>
+</html>

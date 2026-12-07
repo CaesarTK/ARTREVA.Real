@@ -711,3 +711,315 @@ body {
     margin-bottom: 1.5rem;
     max-width: 400px;
 }
+
+/* ==================== TOP POST-SIGNUP POP BANNER ==================== */
+.top-pop-banner {
+    background-color: var(--navy);
+    color: var(--white);
+    padding: 0.85rem 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    border-bottom: 3px solid var(--yellow);
+    position: sticky;
+    top: 0;
+    z-index: 150;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.top-pop-approved {
+    background-color: #1F3A2E;
+    border-bottom-color: #4ADE80;
+}
+
+.top-pop-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    font-size: 0.9rem;
+}
+
+.top-pop-text strong {
+    color: var(--yellow);
+    font-size: 0.98rem;
+}
+
+.top-pop-approved .top-pop-text strong {
+    color: #86EFAC;
+}
+
+.top-pop-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.top-pop-btn-apply {
+    background-color: var(--orange);
+    color: var(--white);
+    padding: 0.55rem 1rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+}
+
+.top-pop-btn-cancel {
+    background-color: transparent;
+    color: var(--white);
+    border: 1px solid rgba(255, 255, 255, 0.45);
+    padding: 0.5rem 0.9rem;
+    border-radius: 8px;
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+/* ==================== ARTIST CARDS & ARTWORK GALLERY ==================== */
+.artist-thumbnail {
+    overflow: hidden;
+}
+
+.artist-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.artist-card-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-top: 0.5rem;
+}
+
+.tag-chip {
+    background-color: var(--yellow-light);
+    color: var(--navy);
+    font-size: 0.75rem;
+    font-weight: 600;
+    padding: 0.2rem 0.6rem;
+    border-radius: 6px;
+}
+
+.work-card {
+    background-color: var(--white);
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+}
+
+.work-media {
+    width: 100%;
+    aspect-ratio: 1;
+    background-color: var(--yellow-light);
+    overflow: hidden;
+    cursor: pointer;
+}
+
+.work-media img,
+.work-media video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.work-info {
+    padding: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.work-title {
+    font-weight: 700;
+    color: var(--navy);
+    font-size: 1rem;
+}
+
+.work-meta {
+    font-size: 0.82rem;
+    color: var(--text-gray);
+}
+
+.work-price {
+    font-weight: 700;
+    color: var(--orange);
+    font-size: 0.95rem;
+}
+
+.work-desc {
+    font-size: 0.85rem;
+    color: var(--text-dark);
+    line-height: 1.4;
+}
+
+/* ==================== MESSAGES & ORDERS CARDS ==================== */
+.message-card,
+.order-card,
+.studio-card {
+    background: var(--white);
+    border-radius: 16px;
+    padding: 1.25rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+    border-left: 4px solid var(--navy);
+}
+
+.message-card.approval-card {
+    border-left-color: #16A34A;
+    background: #F0FDF4;
+}
+
+.message-card-header,
+.order-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+}
+
+.message-sender {
+    font-weight: 700;
+    color: var(--navy);
+}
+
+.message-time {
+    font-size: 0.8rem;
+    color: var(--text-gray);
+}
+
+.message-title {
+    font-weight: 600;
+    color: var(--text-dark);
+    margin-bottom: 0.35rem;
+}
+
+.message-body {
+    font-size: 0.95rem;
+    color: var(--text-dark);
+    line-height: 1.5;
+    margin-bottom: 0.75rem;
+}
+
+.status-badge {
+    display: inline-block;
+    padding: 0.25rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: capitalize;
+    background: var(--yellow-light);
+    color: var(--navy);
+}
+
+.status-badge.accepted,
+.status-badge.completed {
+    background: #DCFCE7;
+    color: #166534;
+}
+
+.status-badge.declined {
+    background: #FEE2E2;
+    color: #991B1B;
+}
+
+.inline-reply-form {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.inline-reply-form input {
+    flex: 1;
+    padding: 0.65rem 0.9rem;
+    border: 1.5px solid #CBD5E1;
+    border-radius: 8px;
+    font-size: 0.92rem;
+}
+
+.btn-sm {
+    padding: 0.6rem 1rem;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    border: none;
+    cursor: pointer;
+    background-color: var(--orange);
+    color: var(--white);
+}
+
+.btn-sm.btn-navy {
+    background-color: var(--navy);
+}
+
+.btn-sm.btn-green {
+    background-color: #16A34A;
+}
+
+.btn-sm.btn-outline {
+    background-color: transparent;
+    color: var(--navy);
+    border: 1.5px solid var(--navy);
+}
+
+/* ==================== ARTIST STUDIO ==================== */
+.studio-section {
+    padding: 0 1.5rem 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+}
+
+.sizes-checkboxes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
+
+.size-pill-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.85rem;
+    background: var(--white);
+    border: 1.5px solid var(--border-color);
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.studio-works-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 1rem;
+}
+
+.simple-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    z-index: 300;
+}
+
+.simple-modal-box {
+    background: var(--white);
+    border-radius: 16px;
+    max-width: 480px;
+    width: 100%;
+    padding: 1.5rem;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25);
+}

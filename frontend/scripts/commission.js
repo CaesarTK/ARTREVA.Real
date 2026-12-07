@@ -1,22 +1,35 @@
 // Commission Request JavaScript
-document.addEventListener('DOMContentLoaded', () => {
-    console.log('Commission request form loaded');
+document.addEventListener('DOMContentLoaded', async () => {
+    const token = localStorage.getItem('token');
+    if (!token) {
+        window.location.href = `signin.html?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
+        return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const artistId = params.get('artistId');
+    const subtitleEl = document.querySelector('.form-subtitle');
+
+    if (artistId && subtitleEl) {
+        try {
+            const res = await fetch(`/api/artists/${encodeURIComponent(artistId)}`);
+            const data = await res.json();
+            if (data.success && data.artist) {
+                const name = data.artist.artist_name || data.artist.user_profiles?.full_name || 'Artist';
+                subtitleEl.textContent = `To ${name}`;
+            }
+        } catch (_err) {}
+    }
 
     const commissionForm = document.getElementById('commission-form');
     const referencePhotoInput = document.getElementById('reference-photo');
-    const uploadLabel = document.querySelector('.upload-label');
     const sizeSelect = document.getElementById('size');
     const budgetInput = document.getElementById('budget');
     const deadlineInput = document.getElementById('deadline');
 
-    // Handle file upload preview
     referencePhotoInput.addEventListener('change', (e) => {
         const file = e.target.files[0];
-        
         if (file) {
-            console.log('Reference photo selected:', file.name);
-            
-            // Create preview
             const reader = new FileReader();
             reader.onload = (event) => {
                 const uploadPlaceholder = document.querySelector('.upload-placeholder');
@@ -28,18 +41,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Calculate payment breakdown based on budget
     budgetInput.addEventListener('input', () => {
-        const budgetValue = budgetInput.value;
-        // Extract numeric values from input
-        const numbers = budgetValue.match(/\d+/g);
-        
+        const numbers = budgetInput.value.match(/\d+/g);
         if (numbers && numbers.length > 0) {
-            const maxBudget = parseInt(numbers[numbers.length - 1]);
-            const deposit = Math.floor(maxBudget * 0.3); // 30% deposit
+            const maxBudget = parseInt(numbers[numbers.length - 1], 10);
+            const deposit = Math.floor(maxBudget * 0.3);
             const balance = maxBudget - deposit;
-            
-            // Update payment display
             const paymentAmounts = document.querySelectorAll('.payment-amount');
             if (paymentAmounts.length >= 2) {
                 paymentAmounts[0].textContent = `₦${deposit.toLocaleString()}`;
@@ -48,41 +55,66 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    // Set minimum date for deadline (today)
     const today = new Date().toISOString().split('T')[0];
     deadlineInput.setAttribute('min', today);
 
-    // Form submission
     commissionForm.addEventListener('submit', async (e) => {
         e.preventDefault();
 
-        // Validate file upload
-        if (!referencePhotoInput.files[0]) {
-            alert('Please upload a reference photo');
+        if (!artistId) {
+            alert('Please select an artist from Explore first.');
+            window.location.href = 'client-dashboard.html';
             return;
         }
 
-        // Validate terms checkbox
         const termsCheckbox = document.getElementById('commission-terms');
         if (!termsCheckbox.checked) {
             alert('Please agree to the commission terms');
             return;
         }
 
-        // Collect form data
+        const submitBtn = commissionForm.querySelector('button[type="submit"]');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Sending request...';
+        }
+
         const formData = new FormData();
-        formData.append('referencePhoto', referencePhotoInput.files[0]);
+        formData.append('artistId', artistId);
         formData.append('size', sizeSelect.value);
         formData.append('budget', budgetInput.value);
         formData.append('deadline', deadlineInput.value);
-        formData.append('terms', termsCheckbox.checked);
+        if (referencePhotoInput.files[0]) {
+            formData.append('referencePhoto', referencePhotoInput.files[0]);
+        }
 
-        console.log('Commission request submitted');
-        
-        // TODO: Send to backend API
-        alert('Commission request functionality will be connected to backend');
-        
-        // On success, redirect to orders page
-        // window.location.href = 'orders.html';
+        try {
+            const res = await fetch('/api/commissions', {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${token}`
+                },
+                body: formData
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                alert(data.message || 'Unable to submit commission request.');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Send request';
+                }
+                return;
+            }
+
+            alert('Commission request sent!');
+            window.location.href = 'orders.html';
+        } catch (err) {
+            console.error('Commission submit error:', err);
+            alert('Unable to connect to server.');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Send request';
+            }
+        }
     });
 });

@@ -149,11 +149,12 @@ exports.approveArtistApplication = async (req, res) => {
       });
     }
 
-    // Update artist status
+    // Update artist status (wait for user to accept update in Messages)
     const { data: updatedArtist, error: updateError } = await supabaseAdmin
       .from('artists')
       .update({
         application_status: 'approved',
+        artist_activated: false,
         approved_at: new Date().toISOString(),
         approved_by: req.admin.id
       })
@@ -168,15 +169,25 @@ exports.approveArtistApplication = async (req, res) => {
       });
     }
 
-    // Update user role to artist
-    await supabaseAdmin
-      .from('user_profiles')
-      .update({ role: 'artist' })
-      .eq('id', artist.user_id);
+    // Send approval message so user can accept the update to switch to their Artist Page
+    await supabaseAdmin.from('messages').insert({
+      recipient_id: artist.user_id,
+      recipient_name: artist.artist_name || artist.account_name || 'Artist',
+      sender_id: req.admin.id,
+      sender_name: 'Artreva Team',
+      type: 'artist_approval',
+      title: 'Artist Application Approved!',
+      body: 'Congratulations! Your artist application has been approved. Accept this update to switch your profile to your Artist Page, where you can post artworks (with categories, sizes, and descriptions) and view client messages and commission requests.',
+      metadata: {
+        artistId: artist.id
+      },
+      action_status: 'pending',
+      is_read: false
+    });
 
     res.status(200).json({
       success: true,
-      message: 'Artist application approved successfully',
+      message: 'Artist application approved! An approval message has been sent to the user.',
       artist: updatedArtist
     });
   } catch (error) {

@@ -9,52 +9,67 @@
 <body>
     <div class="dashboard-container">
         <!-- Back Button -->
-        <div class="page-header">
+        <div class="page-header" style="display: flex; justify-content: space-between; align-items: center;">
             <a href="client-dashboard.html" class="back-btn-simple">Back</a>
+            <button type="button" id="open-message-modal-btn" class="btn-sm btn-navy" style="display: none;">Message Artist</button>
         </div>
 
         <!-- Portfolio Grid -->
         <section class="portfolio-section">
-            <div class="portfolio-grid-large">
-                <div class="portfolio-item">Portfolio image</div>
-                <div class="portfolio-item">Portfolio image</div>
-                <div class="portfolio-item">Portfolio image</div>
-                <div class="portfolio-item">Process video</div>
+            <div class="portfolio-grid-large" id="artist-portfolio-grid">
+                <div class="portfolio-item">Loading works...</div>
             </div>
         </section>
 
         <!-- Artist Info -->
         <section class="artist-info">
-            <h1 class="artist-name">[Artist name]</h1>
-            <p class="artist-location">[City, State] · Graphite, charcoal</p>
+            <h1 class="artist-name" id="artist-name">Artist</h1>
+            <p class="artist-location" id="artist-location">Nigeria · Hand-drawn art</p>
 
             <div class="artist-stats">
                 <div class="stat-card">
                     <label>From</label>
-                    <div class="stat-value">₦[price]</div>
+                    <div class="stat-value" id="artist-price">₦25,000</div>
                 </div>
                 <div class="stat-card">
                     <label>Turnaround</label>
-                    <div class="stat-value">[X] weeks</div>
+                    <div class="stat-value" id="artist-turnaround">1-2 weeks</div>
                 </div>
                 <div class="stat-card">
                     <label>Completed</label>
-                    <div class="stat-value">[N]</div>
+                    <div class="stat-value" id="artist-completed">0</div>
                 </div>
             </div>
 
             <div class="artist-bio">
-                <p>[Short artist bio and the kind of work they take on.]</p>
+                <p id="artist-bio-text">Verified Artreva artist creating custom hand-drawn works.</p>
             </div>
 
             <div class="verification-badge">
-                <p class="badge-text">Hand-drawn, confirmed with process videos</p>
+                <p class="badge-text">Hand-drawn, verified by Artreva</p>
             </div>
         </section>
 
         <!-- Request Commission Button -->
-        <div class="fixed-bottom-btn">
-            <a href="request-commission.html" class="btn btn-primary btn-full">Request commission</a>
+        <div class="fixed-bottom-btn" style="display: flex; gap: 0.75rem;">
+            <a href="request-commission.html" id="request-commission-link" class="btn btn-primary btn-full">Request commission</a>
+        </div>
+    </div>
+
+    <!-- Message Artist Modal -->
+    <div id="message-artist-modal" class="simple-modal-backdrop">
+        <div class="simple-modal-box">
+            <h3 style="color: var(--navy); margin-bottom: 0.75rem;">Message <span id="modal-artist-name">Artist</span></h3>
+            <form id="message-artist-form">
+                <div class="form-group">
+                    <label for="client-message-text">Your message</label>
+                    <textarea id="client-message-text" rows="4" class="form-input" placeholder="Ask about sizes, availability, or custom requests..." required></textarea>
+                </div>
+                <div style="display: flex; gap: 0.75rem; justify-content: flex-end;">
+                    <button type="button" id="close-message-modal" class="btn-sm btn-outline">Cancel</button>
+                    <button type="submit" class="btn-sm">Send Message</button>
+                </div>
+            </form>
         </div>
     </div>
 

@@ -4,6 +4,17 @@ const API_URL = '/api';
 document.addEventListener('DOMContentLoaded', () => {
     console.log('Auth page loaded');
 
+    const params = new URLSearchParams(window.location.search);
+    const redirectTarget = params.get('redirect');
+
+    // Preserve redirect param between signin and signup links
+    if (redirectTarget) {
+        document.querySelectorAll('a[href="signin.html"], a[href="signup.html"]').forEach(link => {
+            const base = link.getAttribute('href');
+            link.setAttribute('href', `${base}?redirect=${encodeURIComponent(redirectTarget)}`);
+        });
+    }
+
     // Toggle password visibility
     const toggleButtons = document.querySelectorAll('.toggle-password');
     toggleButtons.forEach(button => {
@@ -19,12 +30,11 @@ document.addEventListener('DOMContentLoaded', () => {
     if (signInForm) {
         signInForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            
+
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
             const submitBtn = signInForm.querySelector('button[type="submit"]');
-            
-            // Disable button and show loading
+
             submitBtn.disabled = true;
             submitBtn.textContent = 'Signing in...';
 
@@ -40,21 +50,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = await response.json();
 
                 if (data.success) {
-                    // Store token and user info
                     localStorage.setItem('token', data.token);
                     localStorage.setItem('user', JSON.stringify(data.user));
-                    
-                    console.log('Sign in successful:', data.user);
-                    
-                    // Check if email is verified
-                    if (!data.user.isEmailVerified) {
-                        window.location.href = 'verify-email.html';
+
+                    if (redirectTarget) {
+                        window.location.href = redirectTarget;
                         return;
                     }
-                    
-                    // Redirect based on role
+
                     if (data.user.role === 'artist') {
-                        window.location.href = 'artist-profile.html';
+                        window.location.href = 'artist-studio.html';
                     } else {
                         window.location.href = 'client-dashboard.html';
                     }
@@ -77,7 +82,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (signUpForm) {
         signUpForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            
+
             const fullName = document.getElementById('fullname').value;
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
@@ -95,7 +100,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            // Disable button and show loading
             submitBtn.disabled = true;
             submitBtn.textContent = 'Creating account...';
 
@@ -116,46 +120,28 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = await response.json();
 
                 if (data.success) {
-                    // Store token and user info
                     localStorage.setItem('token', data.token);
                     localStorage.setItem('user', JSON.stringify(data.user));
-                    
-                    console.log('Sign up successful:', data.user);
-                    
-                    // Skip verification for now, go directly to dashboard
-                    alert('Account created successfully!');
+
+                    if (redirectTarget) {
+                        window.location.href = redirectTarget;
+                        return;
+                    }
+
+                    // Flag to show the small top prompt on client-dashboard ("Apply for an artist account" or "Cancel")
+                    localStorage.setItem('showArtistApplyPrompt', 'true');
                     window.location.href = 'client-dashboard.html';
                 } else {
                     alert(data.message || 'Sign up failed. Please try again.');
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Sign Up';
+                    submitBtn.textContent = 'Create account';
                 }
             } catch (error) {
                 console.error('Sign up error:', error);
-                alert('Unable to connect to server. Please make sure the backend is running on port 5000.');
+                alert('Unable to connect to server. Please try again.');
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Sign Up';
+                submitBtn.textContent = 'Create account';
             }
         });
     }
-
-    // Password strength indicator
-    const passwordInput = document.getElementById('password');
-    if (passwordInput && signUpForm) {
-        passwordInput.addEventListener('input', () => {
-            const strength = calculatePasswordStrength(passwordInput.value);
-            // Could add visual feedback here
-        });
-    }
 });
-
-// Helper function to calculate password strength
-function calculatePasswordStrength(password) {
-    let strength = 0;
-    if (password.length >= 8) strength++;
-    if (password.match(/[a-z]+/)) strength++;
-    if (password.match(/[A-Z]+/)) strength++;
-    if (password.match(/[0-9]+/)) strength++;
-    if (password.match(/[$@#&!]+/)) strength++;
-    return strength;
-}

@@ -1,11 +1,67 @@
 // Artist Application JavaScript
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     console.log('Artist application form loaded');
+
+    const token = localStorage.getItem('token');
+    const user = JSON.parse(localStorage.getItem('user') || '{}');
+
+    // Require user to sign up / sign in first before applying as an artist
+    if (!token) {
+        window.location.href = 'signup.html?redirect=artist-application.html';
+        return;
+    }
+
+    localStorage.removeItem('showArtistApplyPrompt');
 
     const applicationForm = document.getElementById('artist-application-form');
     const portfolioFilesInput = document.getElementById('portfolioFiles');
     const filePreview = document.getElementById('filePreview');
     let uploadedFiles = [];
+
+    // Prefill signed-in user's name and email
+    const nameInput = document.querySelector('input[name="fullLegalName"]');
+    const emailInput = document.querySelector('input[name="emailAddress"]');
+    if (nameInput && !nameInput.value && user.fullName) nameInput.value = user.fullName;
+    if (emailInput && !emailInput.value && user.email) emailInput.value = user.email;
+
+    // Check if user already submitted an application
+    try {
+        const statusRes = await fetch('/api/artists/application', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (statusRes.ok) {
+            const statusData = await statusRes.json();
+            if (statusData.success && statusData.application) {
+                const app = statusData.application;
+                const introText = document.querySelector('.intro-text');
+                const formTitle = document.querySelector('.form-title');
+                const successBox = document.getElementById('application-success');
+                if (applicationForm) applicationForm.style.display = 'none';
+                if (introText) introText.style.display = 'none';
+                if (formTitle) formTitle.style.display = 'none';
+                if (successBox) {
+                    const statusLabel = app.application_status === 'approved'
+                        ? (app.artist_activated ? 'Approved & Active' : 'Approved — Check Messages to Accept Update')
+                        : app.application_status === 'rejected'
+                            ? `Rejected${app.rejection_reason ? `: ${app.rejection_reason}` : ''}`
+                            : 'Pending Review';
+                    const ctaHref = app.application_status === 'approved'
+                        ? (app.artist_activated ? 'artist-studio.html' : 'messages.html')
+                        : 'client-dashboard.html';
+                    const ctaText = app.application_status === 'approved'
+                        ? (app.artist_activated ? 'Open Artist Studio' : 'Go to Messages to Accept')
+                        : 'Back to Dashboard';
+                    successBox.innerHTML = `
+                        <h3>Application Status: ${statusLabel}</h3>
+                        <p>Your artist application is tied to your signed-in account (${user.email || ''}).</p>
+                        <a href="${ctaHref}" class="home-tab-btn">${ctaText}</a>
+                    `;
+                    successBox.style.display = 'block';
+                }
+                return;
+            }
+        }
+    } catch (_err) {}
 
     // File Upload Handling
     if (portfolioFilesInput) {

@@ -1,17 +1,11 @@
 // Orders Page JavaScript
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('Orders page loaded');
-    
-    // Check authentication
     const token = localStorage.getItem('token');
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
-    
     if (!token) {
         window.location.href = 'signin.html';
         return;
     }
 
-    // Tab filtering
     const tabButtons = document.querySelectorAll('.tab-btn');
     tabButtons.forEach(btn => {
         btn.addEventListener('click', () => {
@@ -22,16 +16,51 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Load orders
     loadOrders('all');
 });
 
 async function loadOrders(status = 'all') {
-    // TODO: Fetch orders from backend
-    // For now, show empty state
+    const token = localStorage.getItem('token');
     const ordersContainer = document.getElementById('orders-container');
     const emptyState = document.getElementById('empty-orders');
-    
-    // Show empty state
-    emptyState.style.display = 'flex';
+
+    try {
+        const res = await fetch(`/api/commissions/my?status=${encodeURIComponent(status)}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        const orders = data.success && Array.isArray(data.commissions) ? data.commissions : [];
+
+        if (orders.length === 0) {
+            ordersContainer.innerHTML = '';
+            emptyState.style.display = 'flex';
+            return;
+        }
+
+        emptyState.style.display = 'none';
+        ordersContainer.innerHTML = orders.map(o => `
+            <div class="order-card">
+                <div class="order-card-header">
+                    <strong>${escapeHtml(o.artist_name || 'Artist')} · ${escapeHtml(o.size)}</strong>
+                    <span class="status-badge ${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
+                </div>
+                <p style="font-size: 0.92rem; color: var(--text-gray); margin-bottom: 0.4rem;">
+                    Budget: ${escapeHtml(o.budget)} · Needed by: ${escapeHtml(o.deadline)}
+                </p>
+                ${o.reference_photo_url ? `<img src="${escapeHtml(o.reference_photo_url)}" alt="Reference" style="max-width: 140px; border-radius: 8px; margin-top: 0.4rem;">` : ''}
+            </div>
+        `).join('');
+    } catch (error) {
+        console.error('Load orders error:', error);
+        ordersContainer.innerHTML = '';
+        emptyState.style.display = 'flex';
+    }
+}
+
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }

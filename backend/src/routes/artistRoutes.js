@@ -2,33 +2,21 @@ const express = require('express');
 const router = express.Router();
 const artistController = require('../controllers/artistController');
 const { protect, restrictTo } = require('../middleware/auth');
-const { portfolioUpload } = require('../config/multer');
-
-const { supabase } = require('../config/supabase');
-
-const optionalProtect = async (req, res, next) => {
-  try {
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      const token = req.headers.authorization.split(' ')[1];
-      const { data: { user } } = await supabase.auth.getUser(token);
-      if (user) req.user = user;
-    }
-  } catch (_err) {
-    // Ignore invalid optional token for testing flow
-  }
-  next();
-};
+const { portfolioUpload, artworkUpload } = require('../config/multer');
 
 // Public & specific routes
 router.get('/', artistController.getAllArtists);
-router.post('/apply', optionalProtect, portfolioUpload, artistController.applyAsArtist);
+
+// Authenticated routes (must be declared before /:id)
+router.post('/apply', protect, portfolioUpload, artistController.applyAsArtist);
+router.post('/accept-update', protect, artistController.acceptArtistUpdate);
 router.get('/application', protect, artistController.getApplicationStatus);
+router.get('/studio/me', protect, restrictTo('artist'), artistController.getMyArtistStudio);
+router.put('/profile', protect, restrictTo('artist'), artistController.updateProfile);
+router.post('/works', protect, restrictTo('artist'), artworkUpload, artistController.uploadArtwork);
+router.delete('/works/:workId', protect, restrictTo('artist'), artistController.deleteArtwork);
+
+// Public single artist route
 router.get('/:id', artistController.getArtistById);
-
-// Protected routes
-router.use(protect);
-
-// Artist profile (only for approved artists)
-router.put('/profile', restrictTo('artist'), artistController.updateProfile);
 
 module.exports = router;
