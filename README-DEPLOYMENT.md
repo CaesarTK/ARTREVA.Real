@@ -15,31 +15,7 @@ This guide will help you deploy Artreva to Vercel with automatic deployments and
 
 ## 🎯 Step-by-Step Deployment
 
-### Step 1: Push Code to GitHub
-
-1. **Initialize Git** (if not already done):
-```bash
-git init
-git add .
-git commit -m "Initial commit - Artreva platform"
-```
-
-2. **Create GitHub Repository:**
-   - Go to https://github.com/new
-   - Name: `artreva-platform` (or any name you prefer)
-   - Keep it Private or Public
-   - Don't add README/gitignore (we have them)
-
-3. **Push to GitHub:**
-```bash
-git remote add origin https://github.com/YOUR_USERNAME/artreva-platform.git
-git branch -M main
-git push -u origin main
-```
-
----
-
-### Step 2: Deploy to Vercel
+### Step 1: Import the GitHub Repository
 
 1. **Go to Vercel:**
    - Visit https://vercel.com
@@ -48,15 +24,16 @@ git push -u origin main
 2. **Import Project:**
    - Click "Add New Project"
    - Select "Import Git Repository"
-   - Choose your `artreva-platform` repository
+   - Choose `CaesarTK/ARTREVA.Real`
 
-3. **Configure Project:**
+### Step 2: Configure the Project
+
+1. **Configure Project:**
    - **Framework Preset:** Other
    - **Root Directory:** `./` (leave as is)
-   - **Build Command:** (leave empty)
-   - **Output Directory:** (leave empty)
+   - Leave build and output overrides empty; `vercel.json` configures the API and static frontend.
 
-4. **Add Environment Variables:**
+2. **Add Environment Variables:**
    Click "Environment Variables" and add these:
 
    ```
@@ -66,65 +43,17 @@ git push -u origin main
    NODE_ENV = production
    ```
 
-   ⚠️ **Get these from your Supabase Dashboard:**
-   - Settings → API
-   - Copy Project URL and API Keys
+   Get the Supabase URL and API keys from **Supabase → Project Settings → API**. Keep the service role key in Vercel environment variables only; never put it in frontend code.
 
-5. **Deploy:**
-   - Click "Deploy"
-   - Wait 2-3 minutes ⏱️
-   - You'll get a live URL! 🎉
+### Step 3: Deploy and Verify
 
----
+1. Click **Deploy** and wait for the first deployment to finish.
+2. Copy the production domain Vercel assigns to the project.
+3. In **Settings → Environment Variables**, add `FRONTEND_URL` with that domain, for example `https://your-project.vercel.app`.
+4. Redeploy so password-reset links use the production URL.
+5. Test `https://your-project.vercel.app/api/health`; it should return HTTP 200 and report Supabase as `connected`.
 
-### Step 3: Update Frontend API URL
-
-After deployment, Vercel gives you a URL like: `https://artreva-platform.vercel.app`
-
-**Update all frontend scripts to use this URL:**
-
-You need to change `const API_URL = 'http://localhost:5000/api'` to your Vercel URL in these files:
-
-1. `frontend/scripts/auth.js`
-2. `frontend/scripts/artist-auth.js`
-3. `frontend/scripts/admin-auth.js`
-4. `frontend/scripts/dashboard.js`
-5. `frontend/scripts/explore.js`
-6. `frontend/scripts/artist-application.js`
-7. `frontend/scripts/admin-dashboard.js`
-8. `frontend/scripts/admin-artists.js`
-9. `frontend/scripts/admin-users.js`
-10. All other scripts with API calls
-
-**Change to:**
-```javascript
-const API_URL = 'https://your-project-name.vercel.app/api';
-```
-
-**OR use this dynamic approach (better!):**
-```javascript
-const API_URL = window.location.hostname === 'localhost' 
-  ? 'http://localhost:5000/api' 
-  : 'https://your-project-name.vercel.app/api';
-```
-
----
-
-### Step 4: Push Changes & Auto-Deploy
-
-```bash
-git add .
-git commit -m "Update API URL for production"
-git push
-```
-
-**✨ Vercel will automatically:**
-- Detect the push
-- Rebuild the project
-- Deploy the new version
-- Update your live site
-
-**This takes about 1-2 minutes!**
+The frontend uses `/api` on the same domain in production. No manual API URL edits are needed.
 
 ---
 
@@ -164,7 +93,7 @@ git push origin feature/new-artist-page
 ```
 
 **Vercel creates a preview URL** like:
-`https://artreva-platform-git-feature-new-artist-page.vercel.app`
+`https://your-project-git-feature-new-artist-page.vercel.app`
 
 **Test your changes before merging to main!**
 

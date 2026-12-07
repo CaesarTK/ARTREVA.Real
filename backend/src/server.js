@@ -21,6 +21,7 @@ const adminRoutes = require('./routes/adminRoutes');
 // Initialize Express app
 const app = express();
 let supabaseStatus = 'checking';
+let supabaseCheck = Promise.resolve();
 
 // Security middleware
 app.use(helmet());
@@ -65,7 +66,11 @@ app.use('/api/artists', artistRoutes);
 app.use('/api/admin', adminRoutes);
 
 // Health check route
-app.get('/api/health', (req, res) => {
+app.get('/api/health', async (req, res) => {
+    if (supabaseStatus === 'checking') {
+        await supabaseCheck;
+    }
+
     const available = supabaseStatus === 'connected';
     const message = available
         ? 'Artreva API is running'
@@ -150,17 +155,12 @@ app.use((err, req, res, next) => {
     });
 });
 
-// Start the API independently of Supabase so a temporary outage does not stop local development.
 const PORT = process.env.PORT || 5000;
 
-async function startServer() {
-    app.listen(PORT, () => {
-        console.log(`Artreva API server listening on port ${PORT}`);
-    });
-
+async function checkSupabaseConnection() {
     try {
         const { error } = await supabase.from('user_profiles').select('count').limit(1);
-        
+
         if (error && error.code !== 'PGRST116') {  // PGRST116 is "no rows" which is fine
             throw error;
         }
@@ -170,18 +170,28 @@ async function startServer() {
     } catch (err) {
         supabaseStatus = 'unavailable';
         console.error('⚠️ Supabase connection failed:', err.message);
-        console.error('The API is still running, but database-backed endpoints may fail.');
-        console.error('Check the Supabase project status, network access, and backend/.env values:');
+        console.error('Database-backed endpoints may fail until Supabase is available.');
+        console.error('Check the Supabase project status, network access, and configured environment variables:');
         console.error('   - SUPABASE_URL');
         console.error('   - SUPABASE_ANON_KEY');
-        console.error('   - Check your internet connection\n');
+        console.error('   - Check your internet connection');
     }
 }
 
-startServer();
+function startServer() {
+    app.listen(PORT, () => {
+        console.log(`Artreva API server listening on port ${PORT}`);
+    });
+}
 
-// Handle unhandled promise rejections
-process.on('unhandledRejection', (err) => {
-    console.error('❌ Unhandled Rejection:', err.message);
-    process.exit(1);
-});
+module.exports = app;
+supabaseCheck = checkSupabaseConnection();
+
+if (require.main === module) {
+    startServer();
+
+    process.on('unhandledRejection', (err) => {
+        console.error('❌ Unhandled Rejection:', err.message);
+        process.exit(1);
+    });
+}

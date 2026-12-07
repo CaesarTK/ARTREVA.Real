@@ -1,15 +1,36 @@
 {
   "version": 2,
+  "installCommand": "npm run install-backend",
   "builds": [
     {
       "src": "backend/src/server.js",
       "use": "@vercel/node"
+    },
+    {
+      "src": "frontend/**",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
     {
       "src": "/api/(.*)",
       "dest": "backend/src/server.js"
+    },
+    {
+      "src": "/styles/(.*)",
+      "dest": "frontend/styles/$1"
+    },
+    {
+      "src": "/scripts/(.*)",
+      "dest": "frontend/scripts/$1"
+    },
+    {
+      "src": "/assets/(.*)",
+      "dest": "frontend/assets/$1"
+    },
+    {
+      "src": "/",
+      "dest": "frontend/pages/index.html"
     },
     {
       "src": "/(.*)",
