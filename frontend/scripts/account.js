@@ -14,6 +14,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const res = await fetch(`${API_URL}/auth/me`, {
             headers: { 'Authorization': `Bearer ${token}` }
         });
+        if (res.status === 401 || res.status === 403) {
+            const errData = await res.json().catch(() => ({}));
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
+            window.location.replace('signin.html');
+            return;
+        }
         if (res.ok) {
             const data = await res.json();
             if (data.success && data.user) {
@@ -57,9 +65,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 if (st === 'approved' && !app.artist_activated) {
                     heading = 'Artist Application Approved!';
-                    bodyText = 'Check Messages to accept the update and switch your account to your Artist Page.';
+                    bodyText = 'Your artist application was approved! Accept the update below or open Messages to switch your account to your Artist Page.';
                     borderColor = '#16A34A';
-                    actionHtml = `<a href="messages.html" class="btn-sm btn-green" style="display:inline-block;margin-top:0.65rem;text-decoration:none;">Go to Messages</a>`;
+                    actionHtml = `
+                        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.65rem;">
+                            <button type="button" class="btn-sm btn-green" onclick="acceptArtistUpdateFromAccount(this)">Accept Update & Switch to Artist Page</button>
+                            <a href="messages.html" class="btn-sm btn-outline" style="display:inline-block;text-decoration:none;">Open Messages</a>
+                        </div>
+                    `;
                 } else if (st === 'approved' && app.artist_activated) {
                     heading = 'Verified Artist Account Active';
                     bodyText = 'Your Artist Studio is live. Post works and manage commission requests.';
@@ -85,12 +98,49 @@ document.addEventListener('DOMContentLoaded', async () => {
                     if (title) title.textContent = st === 'approved' ? 'Activate Artist Page' : 'Artist Application Status';
                     if (desc) desc.textContent = st === 'pending'
                         ? 'Under review — response within 48 hours'
-                        : (st === 'approved' ? 'Open Messages to accept update' : 'View application status');
+                        : (st === 'approved' ? 'Accept update to switch to your Artist Page' : 'View application status');
                 }
             }
         }
     } catch (_err) {}
 });
+
+async function acceptArtistUpdateFromAccount(btn) {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Activating...';
+    }
+    try {
+        const res = await fetch(`${API_URL}/artists/accept-update`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+            window.location.href = 'artist-studio.html';
+            return;
+        }
+        showAccountNotice(data.message || 'Unable to activate artist profile.');
+    } catch (_err) {
+        showAccountNotice('Unable to connect to server.');
+    }
+    if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Accept Update & Switch to Artist Page';
+    }
+}
+
+function showAccountNotice(message) {
+    const statusCard = document.getElementById('artist-app-status-card');
+    if (statusCard) {
+        statusCard.style.display = 'block';
+        statusCard.style.borderLeftColor = '#D94F30';
+        statusCard.innerHTML = `<div style="color:#2B2D42;font-size:0.95rem;font-weight:500;">${escapeHtml(message)}</div>`;
+    }
+}
 
 function escapeHtml(str) {
     return String(str || '')
@@ -101,11 +151,11 @@ function escapeHtml(str) {
 }
 
 function editProfile() {
-    alert('Edit Profile feature coming soon!');
+    showAccountNotice('Profile details are synced from your registered account.');
 }
 
 function changePassword() {
-    alert('Change Password feature coming soon!');
+    window.location.href = 'signin.html';
 }
 
 function becomeArtist() {
@@ -113,19 +163,17 @@ function becomeArtist() {
 }
 
 function helpCenter() {
-    alert('Help Center coming soon!');
+    showAccountNotice('Need help? Reach out to Artreva support at support@artreva.com.');
 }
 
 function contactSupport() {
-    alert('Contact Support: support@artreva.com');
+    showAccountNotice('Support email: support@artreva.com');
 }
 
 function logout() {
-    if (confirm('Are you sure you want to log out?')) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-        localStorage.removeItem('adminToken');
-        localStorage.removeItem('admin');
-        window.location.href = 'index.html';
-    }
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    localStorage.removeItem('adminToken');
+    localStorage.removeItem('admin');
+    window.location.href = 'index.html';
 }

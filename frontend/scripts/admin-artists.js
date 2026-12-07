@@ -4,6 +4,7 @@ const API_URL = '/api';
 let allApplications = [];
 const expandedArtistIds = new Set();
 const openRejectBoxIds = new Set();
+let pendingArtistAction = null;
 
 const DECLARATION_TEXTS = [
     'At least 18 years old and submitted details are true and complete.',
@@ -54,6 +55,20 @@ document.addEventListener('DOMContentLoaded', () => {
         const evt = el.tagName === 'INPUT' ? 'input' : 'change';
         el.addEventListener(evt, applyFilters);
     });
+
+    // Confirmation modal controls
+    const cancelModalBtn = document.getElementById('artist-confirm-cancel');
+    const proceedModalBtn = document.getElementById('artist-confirm-proceed');
+    if (cancelModalBtn) cancelModalBtn.addEventListener('click', closeArtistConfirmModal);
+    if (proceedModalBtn) {
+        proceedModalBtn.addEventListener('click', async () => {
+            const action = pendingArtistAction;
+            closeArtistConfirmModal();
+            if (typeof action === 'function') {
+                await action();
+            }
+        });
+    }
 
     // Invite artist button
     const inviteBtn = document.querySelector('.invite-artist-btn');
@@ -146,8 +161,12 @@ function applyFilters() {
     if (statusVal) {
         filtered = filtered.filter(app => {
             const st = (app.application_status || '').toLowerCase();
-            if (statusVal === 'verified' || statusVal === 'active') return st === 'approved';
-            if (statusVal === 'suspended' || statusVal === 'deactivated') return st === 'rejected';
+            const acct = (app.account_status || app.user_status || 'active').toLowerCase();
+            if (statusVal === 'suspended') return acct === 'suspended';
+            if (statusVal === 'deactivated') return acct === 'deactivated';
+            if (statusVal === 'verified' || statusVal === 'active') return st === 'approved' && acct === 'active';
+            if (statusVal === 'pending') return st === 'pending' && acct === 'active';
+            if (statusVal === 'rejected') return st === 'rejected';
             return st === statusVal;
         });
     }
@@ -208,8 +227,18 @@ function renderApplications(applications) {
             ? app.specialties.join(', ')
             : (form.mainMedium || 'Custom art');
         const status = (app.application_status || 'pending').toLowerCase();
-        const badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
-        const statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
+        const accountStatus = (app.account_status || app.user_status || 'active').toLowerCase();
+
+        let badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
+        let statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
+        if (accountStatus === 'suspended') {
+            badgeClass = 'suspended';
+            statusLabel = 'Suspended';
+        } else if (accountStatus === 'deactivated') {
+            badgeClass = 'deactivated';
+            statusLabel = 'Deactivated';
+        }
+
         const joinedDate = app.created_at ? new Date(app.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
         const isExpanded = expandedArtistIds.has(app.id);
 
@@ -230,10 +259,17 @@ function renderApplications(applications) {
                 <td>${app.years_of_experience ?? 0} yrs exp</td>
                 <td>
                     <div class="action-buttons">
-                        ${status === 'pending' ? `
+                        ${status === 'pending' && accountStatus === 'active' ? `
                             <button type="button" class="btn-view btn-approve-inline" onclick="approveArtist('${escapeHtml(app.id)}')">Approve</button>
                             <button type="button" class="btn-view btn-reject-inline" onclick="openRejectPrompt('${escapeHtml(app.id)}')">Reject</button>
                         ` : ''}
+                        ${accountStatus === 'active' ? `
+                            <button type="button" class="btn-view btn-suspend-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'suspended')">Suspend</button>
+                            <button type="button" class="btn-view btn-deactivate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'deactivated')">Deactivate</button>
+                        ` : `
+                            <button type="button" class="btn-view btn-activate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'active')">Activate</button>
+                        `}
+                        <button type="button" class="btn-view btn-delete-inline" onclick="promptDeleteArtist('${escapeHtml(app.id)}')">Delete</button>
                         <button type="button" class="btn-view ${isExpanded ? 'is-open' : ''}" aria-expanded="${isExpanded}" onclick="viewApplicationDetails('${escapeHtml(app.id)}')">
                             ${isExpanded ? 'Hide &#9652;' : 'View &#9662;'}
                         </button>
@@ -253,8 +289,16 @@ function renderApplications(applications) {
 function renderApplicationDropdownRow(app) {
     const form = app.application_form || {};
     const status = (app.application_status || 'pending').toLowerCase();
-    const badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
-    const statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
+    const accountStatus = (app.account_status || app.user_status || 'active').toLowerCase();
+    let badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
+    let statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
+    if (accountStatus === 'suspended') {
+        badgeClass = 'suspended';
+        statusLabel = 'Suspended';
+    } else if (accountStatus === 'deactivated') {
+        badgeClass = 'deactivated';
+        statusLabel = 'Deactivated';
+    }
     const isRejectOpen = openRejectBoxIds.has(app.id);
 
     const fullLegalName = form.fullLegalName || app.user_profiles?.full_name || 'N/A';
@@ -303,16 +347,24 @@ function renderApplicationDropdownRow(app) {
                             <h3>Artist Application Form &mdash; ${escapeHtml(artistName)}</h3>
                             <div class="app-detail-meta">
                                 <span><span class="status-badge ${badgeClass}">${statusLabel}</span></span>
+                                <span>Application: <strong>${escapeHtml(status.charAt(0).toUpperCase() + status.slice(1))}</strong></span>
                                 <span>Submitted: <strong>${escapeHtml(submittedAt)}</strong></span>
                                 ${approvedAt ? `<span>Approved: <strong>${escapeHtml(approvedAt)}</strong></span>` : ''}
                                 ${status === 'approved' ? `<span>Artist Page: <strong>${app.artist_activated ? 'Activated' : 'Awaiting artist confirmation'}</strong></span>` : ''}
                             </div>
                         </div>
                         <div class="app-detail-actions">
-                            ${status === 'pending' ? `
+                            ${status === 'pending' && accountStatus === 'active' ? `
                                 <button type="button" class="btn-view btn-approve-inline" onclick="approveArtist('${escapeHtml(app.id)}')">Approve Application</button>
                                 <button type="button" class="btn-view btn-reject-inline" onclick="toggleInlineReject('${escapeHtml(app.id)}')">Reject Application</button>
                             ` : ''}
+                            ${accountStatus === 'active' ? `
+                                <button type="button" class="btn-view btn-suspend-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'suspended')">Suspend</button>
+                                <button type="button" class="btn-view btn-deactivate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'deactivated')">Deactivate</button>
+                            ` : `
+                                <button type="button" class="btn-view btn-activate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'active')">Reactivate Account</button>
+                            `}
+                            <button type="button" class="btn-view btn-delete-inline" onclick="promptDeleteArtist('${escapeHtml(app.id)}')">Delete Account</button>
                             <button type="button" class="btn-view" onclick="viewApplicationDetails('${escapeHtml(app.id)}')">Close Details</button>
                         </div>
                     </div>
@@ -570,6 +622,119 @@ async function confirmRejectArtist(id) {
         console.error('Reject error:', err);
         showFeedbackBanner('Error rejecting application.', 'error');
     }
+}
+
+function getArtistLabel(artistId) {
+    const app = allApplications.find(a => a.id === artistId);
+    if (!app) return 'this artist';
+    const form = app.application_form || {};
+    const name = app.artist_name || form.artistName || app.user_profiles?.full_name || app.account_name || 'Artist';
+    const email = form.emailAddress || app.user_profiles?.email || '';
+    return email ? `${name} (${email})` : name;
+}
+
+function promptArtistStatus(artistId, nextStatus) {
+    const labelText = getArtistLabel(artistId);
+    const verb = nextStatus === 'active'
+        ? 'Reactivate'
+        : nextStatus === 'deactivated'
+            ? 'Deactivate'
+            : 'Suspend';
+    const description = nextStatus === 'active'
+        ? `Allow ${labelText} to sign in and appear publicly as an artist again?`
+        : `${verb} ${labelText}? They will be blocked from signing in and hidden from public listings until reactivated.`;
+
+    openArtistConfirmModal(
+        `${verb} artist account`,
+        description,
+        verb,
+        nextStatus !== 'active',
+        async () => {
+            await updateArtistAccountStatus(artistId, nextStatus);
+        }
+    );
+}
+
+function promptDeleteArtist(artistId) {
+    const labelText = getArtistLabel(artistId);
+    openArtistConfirmModal(
+        'Delete artist account permanently',
+        `Are you sure you want to permanently delete ${labelText}? This removes their artist application, portfolio, works, and user login and cannot be undone.`,
+        'Delete permanently',
+        true,
+        async () => {
+            await deleteArtistAccount(artistId);
+        }
+    );
+}
+
+async function updateArtistAccountStatus(artistId, status) {
+    const adminToken = localStorage.getItem('adminToken');
+    try {
+        const res = await fetch(`${API_URL}/admin/artists/${artistId}/status`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${adminToken}`
+            },
+            body: JSON.stringify({ status })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            showFeedbackBanner(data.message || 'Unable to update artist status.', 'error');
+            return;
+        }
+        showFeedbackBanner(data.message || 'Artist status updated successfully.', 'success');
+        await loadApplications();
+    } catch (err) {
+        console.error('Update artist status error:', err);
+        showFeedbackBanner('Error updating artist status.', 'error');
+    }
+}
+
+async function deleteArtistAccount(artistId) {
+    const adminToken = localStorage.getItem('adminToken');
+    try {
+        const res = await fetch(`${API_URL}/admin/artists/${artistId}`, {
+            method: 'DELETE',
+            headers: {
+                'Authorization': `Bearer ${adminToken}`
+            }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            showFeedbackBanner(data.message || 'Unable to delete artist account.', 'error');
+            return;
+        }
+        expandedArtistIds.delete(artistId);
+        openRejectBoxIds.delete(artistId);
+        showFeedbackBanner(data.message || 'Artist account deleted permanently.', 'success');
+        await loadApplications();
+    } catch (err) {
+        console.error('Delete artist error:', err);
+        showFeedbackBanner('Error deleting artist account.', 'error');
+    }
+}
+
+function openArtistConfirmModal(title, message, proceedText, isDanger, onConfirm) {
+    const modal = document.getElementById('artist-confirm-modal');
+    const titleEl = document.getElementById('artist-confirm-title');
+    const msgEl = document.getElementById('artist-confirm-message');
+    const proceedBtn = document.getElementById('artist-confirm-proceed');
+    if (!modal || !titleEl || !msgEl || !proceedBtn) return;
+
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    proceedBtn.textContent = proceedText;
+    proceedBtn.classList.toggle('danger', Boolean(isDanger));
+    pendingArtistAction = onConfirm;
+    modal.classList.add('open');
+}
+
+function closeArtistConfirmModal() {
+    const modal = document.getElementById('artist-confirm-modal');
+    if (modal) modal.classList.remove('open');
+    pendingArtistAction = null;
 }
 
 function openMediaModal(url) {

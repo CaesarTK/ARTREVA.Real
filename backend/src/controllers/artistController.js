@@ -327,6 +327,32 @@ exports.getApplicationStatus = async (req, res) => {
       });
     }
 
+    // Ensure existing approved-but-unactivated artists always have their interactive approval message
+    if (artist.application_status === 'approved' && artist.artist_activated === false) {
+      try {
+        const { data: existingMsgs } = await supabaseAdmin
+          .from('messages')
+          .select('id, type, action_status')
+          .eq('recipient_id', req.user.id);
+
+        const hasApprovalMsg = (existingMsgs || []).some(m => m.type === 'artist_approval');
+        if (!hasApprovalMsg) {
+          await supabaseAdmin.from('messages').insert({
+            recipient_id: req.user.id,
+            recipient_name: artist.artist_name || artist.account_name || 'Artist',
+            sender_id: artist.approved_by || 'system',
+            sender_name: 'Artreva Team',
+            type: 'artist_approval',
+            title: 'Artist Application Approved!',
+            body: 'Congratulations! Your artist application has been approved. Accept this update to switch your profile to your Artist Page, where you can post artworks (with categories, sizes, and descriptions) and view client messages and commission requests.',
+            metadata: { artistId: artist.id },
+            action_status: 'pending',
+            is_read: false
+          });
+        }
+      } catch (_e) {}
+    }
+
     res.status(200).json({
       success: true,
       application: artist
@@ -548,12 +574,31 @@ exports.getAllArtists = async (req, res) => {
 
     const userIds = [...new Set((artists || []).map(a => a.user_id).filter(Boolean))];
     const profileMap = new Map();
+    const restrictedUserIds = new Set();
     if (userIds.length > 0) {
       const { data: profiles } = await supabaseAdmin
         .from('user_profiles')
-        .select('id, full_name, role')
+        .select('*')
         .in('id', userIds);
-      (profiles || []).forEach(p => profileMap.set(p.id, p));
+      (profiles || []).forEach(p => {
+        profileMap.set(p.id, p);
+        if (p.status === 'suspended' || p.status === 'deactivated') {
+          restrictedUserIds.add(p.id);
+        }
+      });
+
+      if (supabaseAdmin.auth?.admin?.listUsers) {
+        try {
+          const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+          (usersData?.users || []).forEach(u => {
+            const st = u.user_metadata?.account_status;
+            const banned = u.banned_until && new Date(u.banned_until) > new Date();
+            if (st === 'suspended' || st === 'deactivated' || banned) {
+              restrictedUserIds.add(u.id);
+            }
+          });
+        } catch (_e) {}
+      }
     }
 
     const { data: allArtworks } = await supabaseAdmin
@@ -568,7 +613,12 @@ exports.getAllArtists = async (req, res) => {
     }
 
     let enrichedArtists = (artists || [])
-      .filter(a => a.artist_activated !== false)
+      .filter(a =>
+        a.artist_activated !== false &&
+        a.account_status !== 'suspended' &&
+        a.account_status !== 'deactivated' &&
+        !restrictedUserIds.has(a.user_id)
+      )
       .map(a => {
         const prof = profileMap.get(a.user_id);
         const works = a.artworks || artworksByArtist.get(a.id) || [];
@@ -636,11 +686,33 @@ exports.getArtistById = async (req, res) => {
       .eq('application_status', 'approved')
       .single();
 
-    if (error || !artist) {
+    if (
+      error ||
+      !artist ||
+      artist.is_available === false ||
+      artist.account_status === 'suspended' ||
+      artist.account_status === 'deactivated'
+    ) {
       return res.status(404).json({
         success: false,
         message: 'Artist not found'
       });
+    }
+
+    // Cross-check user account status in case artist was suspended via Users table
+    if (artist.user_id && supabaseAdmin.auth?.admin?.getUserById) {
+      try {
+        const { data: uData } = await supabaseAdmin.auth.admin.getUserById(artist.user_id);
+        const u = uData?.user;
+        const st = u?.user_metadata?.account_status;
+        const banned = u?.banned_until && new Date(u.banned_until) > new Date();
+        if (st === 'suspended' || st === 'deactivated' || banned) {
+          return res.status(404).json({
+            success: false,
+            message: 'Artist not found'
+          });
+        }
+      } catch (_e) {}
     }
 
     let profile = artist.user_profiles;

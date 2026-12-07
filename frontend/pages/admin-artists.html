@@ -152,6 +152,7 @@
                     <option value="verified">Verified</option>
                     <option value="active">Active</option>
                     <option value="pending">Pending review</option>
+                    <option value="rejected">Rejected</option>
                     <option value="suspended">Suspended</option>
                     <option value="deactivated">Deactivated</option>
                 </select>
@@ -240,6 +241,18 @@
         <div class="admin-media-modal-content">
             <button type="button" class="admin-media-modal-close" onclick="closeMediaModal()" aria-label="Close">&times;</button>
             <img id="adminMediaModalImg" src="" alt="Portfolio preview">
+        </div>
+    </div>
+
+    <!-- In-Page Confirmation Modal -->
+    <div id="artist-confirm-modal" class="admin-confirm-modal" onclick="if (event.target === this) closeArtistConfirmModal()">
+        <div class="admin-confirm-card">
+            <h3 id="artist-confirm-title">Confirm action</h3>
+            <p id="artist-confirm-message"></p>
+            <div class="admin-confirm-actions">
+                <button type="button" class="btn-view" id="artist-confirm-cancel">Cancel</button>
+                <button type="button" class="btn-primary" id="artist-confirm-proceed">Confirm</button>
+            </div>
         </div>
     </div>
 

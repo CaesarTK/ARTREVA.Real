@@ -73,40 +73,40 @@ if (isConfigured) {
       {
         id: 'user-gallery-1',
         section: 'user',
-        title: 'Custom Portrait Study',
+        title: 'Hyper-realistic Portrait 1',
         category: 'Portraits',
-        description: 'Hand-drawn realistic portrait commissioned for family keepsakes.',
-        image_url: '/assets/portrait-example.png',
+        description: 'Hand-drawn realistic portrait showcased on the landing page.',
+        image_url: '/assets/landing-portfolio-1.jpeg',
         sort_order: 1,
         created_at: new Date().toISOString()
       },
       {
         id: 'user-gallery-2',
         section: 'user',
-        title: 'Living Space Accent Piece',
-        category: 'Home decor',
-        description: 'Statement wall art crafted for living rooms and bedrooms.',
-        image_url: '/assets/home-decor-example.jfif',
+        title: 'Hyper-realistic Portrait 2',
+        category: 'Portraits',
+        description: 'Fine pencil and charcoal portrait commission showcased on the landing page.',
+        image_url: '/assets/landing-portfolio-2.png',
         sort_order: 2,
         created_at: new Date().toISOString()
       },
       {
         id: 'user-gallery-3',
         section: 'user',
-        title: 'Executive Office Artwork',
-        category: 'Office pieces',
-        description: 'Curated hand-crafted pieces for lobbies and meeting rooms.',
-        image_url: '/assets/office-art-example.jfif',
+        title: 'Hyper-realistic Portrait 3',
+        category: 'Portraits',
+        description: 'Detailed expressive hand-drawn artwork showcased on the landing page.',
+        image_url: '/assets/landing-portfolio-3.jpg',
         sort_order: 3,
         created_at: new Date().toISOString()
       },
       {
         id: 'user-gallery-4',
         section: 'user',
-        title: 'Charcoal Realism Showcase',
+        title: 'Hyper-realistic Portrait 4',
         category: 'Portraits',
-        description: 'High-contrast charcoal portrait finished on archival paper.',
-        image_url: '/assets/landing-portfolio-1.jpeg',
+        description: 'Custom monochrome portrait work showcased on the landing page.',
+        image_url: '/assets/landing-portfolio-4.png',
         sort_order: 4,
         created_at: new Date().toISOString()
       }
@@ -348,7 +348,10 @@ if (isConfigured) {
       }
       const status = record.user.user_metadata?.account_status;
       if (status === 'suspended' || status === 'deactivated' || (record.user.banned_until && new Date(record.user.banned_until) > new Date())) {
-        return { data: { user: null, session: null }, error: { message: 'User is banned' } };
+        return {
+          data: { user: null, session: null },
+          error: { message: status === 'deactivated' ? 'Account is deactivated' : 'Account is suspended' }
+        };
       }
       const token = `mock_${makeId()}`;
       sessions.set(token, record.user);
@@ -412,6 +415,12 @@ if (isConfigured) {
             } else if (attrs.ban_duration) {
               rec.user.banned_until = new Date(Date.now() + 100 * 365 * 24 * 3600 * 1000).toISOString();
             }
+            const nextStatus = attrs.user_metadata?.account_status;
+            if (nextStatus) {
+              tables.user_profiles = (tables.user_profiles || []).map(p =>
+                p.id === userId ? { ...p, status: nextStatus } : p
+              );
+            }
             return { data: { user: rec.user }, error: null };
           }
         }
@@ -428,6 +437,13 @@ if (isConfigured) {
             sessions.delete(token);
           }
         }
+        const artistIds = new Set(
+          (tables.artists || []).filter(a => a.user_id === userId).map(a => a.id)
+        );
+        tables.portfolio_files = (tables.portfolio_files || []).filter(f => !artistIds.has(f.artist_id));
+        tables.artworks = (tables.artworks || []).filter(w => w.user_id !== userId && !artistIds.has(w.artist_id));
+        tables.commissions = (tables.commissions || []).filter(c => c.client_id !== userId && !artistIds.has(c.artist_id));
+        tables.messages = (tables.messages || []).filter(m => m.recipient_id !== userId && m.sender_id !== userId);
         tables.user_profiles = (tables.user_profiles || []).filter(p => p.id !== userId);
         tables.artists = (tables.artists || []).filter(a => a.user_id !== userId);
         return { data: {}, error: null };

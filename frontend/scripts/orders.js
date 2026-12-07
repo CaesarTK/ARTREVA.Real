@@ -1,10 +1,30 @@
 // Orders Page JavaScript
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const token = localStorage.getItem('token');
     if (!token) {
         window.location.href = 'signin.html';
         return;
     }
+
+    try {
+        const meRes = await fetch('/api/auth/me', {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (meRes.status === 401 || meRes.status === 403) {
+            const errData = await meRes.json().catch(() => ({}));
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
+            window.location.replace('signin.html');
+            return;
+        }
+        if (meRes.ok) {
+            const meData = await meRes.json();
+            if (meData.success && meData.user) {
+                localStorage.setItem('user', JSON.stringify(meData.user));
+            }
+        }
+    } catch (_err) {}
 
     const tabButtons = document.querySelectorAll('.tab-btn');
     tabButtons.forEach(btn => {
@@ -28,6 +48,14 @@ async function loadOrders(status = 'all') {
         const res = await fetch(`/api/commissions/my?status=${encodeURIComponent(status)}`, {
             headers: { 'Authorization': `Bearer ${token}` }
         });
+        if (res.status === 401 || res.status === 403) {
+            const errData = await res.json().catch(() => ({}));
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
+            window.location.replace('signin.html');
+            return;
+        }
         const data = await res.json();
         const orders = data.success && Array.isArray(data.commissions) ? data.commissions : [];
 

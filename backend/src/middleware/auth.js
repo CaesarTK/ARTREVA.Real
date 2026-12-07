@@ -36,6 +36,22 @@ exports.protect = async (req, res, next) => {
       });
     }
 
+    // Also enforce status from user_profiles / artists for existing sessions
+    const [{ data: prof }, { data: art }] = await Promise.all([
+      supabaseAdmin.from('user_profiles').select('*').eq('id', user.id).single(),
+      supabaseAdmin.from('artists').select('*').eq('user_id', user.id).single()
+    ]);
+    const secondaryStatus = prof?.status === 'suspended' || prof?.status === 'deactivated'
+      ? prof.status
+      : (art?.account_status === 'suspended' || art?.account_status === 'deactivated' ? art.account_status : null);
+
+    if (secondaryStatus) {
+      return res.status(403).json({
+        success: false,
+        message: `Your account has been ${secondaryStatus === 'deactivated' ? 'deactivated' : 'suspended'}.`
+      });
+    }
+
     // Attach user to request
     req.user = user;
     req.token = token;

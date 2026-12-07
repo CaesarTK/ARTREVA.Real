@@ -3,7 +3,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     console.log('Client dashboard loaded');
 
     const token = localStorage.getItem('token');
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
+    let user = JSON.parse(localStorage.getItem('user') || '{}');
 
     const filterTabs = document.querySelectorAll('.tab-btn');
     const searchInput = document.querySelector('.search-input');
@@ -29,14 +29,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     let filteredUserGallery = [];
     let activeGalleryIdx = 0;
 
-    // Show small top popup after sign up ("Apply for an artist account" or "Cancel")
+    // Show small top popup ("Apply for an artist account" or "Cancel")
     const artistApplyPop = document.getElementById('artist-apply-pop');
     const popApplyBtn = document.getElementById('top-pop-apply-btn');
     const popCancelBtn = document.getElementById('top-pop-cancel-btn');
-
-    if (artistApplyPop && localStorage.getItem('showArtistApplyPrompt') === 'true' && user.role !== 'artist') {
-        artistApplyPop.style.display = 'flex';
-    }
 
     if (popApplyBtn) {
         popApplyBtn.addEventListener('click', () => {
@@ -47,28 +43,78 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (popCancelBtn) {
         popCancelBtn.addEventListener('click', () => {
             localStorage.removeItem('showArtistApplyPrompt');
+            localStorage.setItem('dismissedArtistApplyPrompt', 'true');
             if (artistApplyPop) artistApplyPop.style.display = 'none';
         });
     }
 
-    // Check for pending approval message & unread notifications
+    // Sync signed-in existing account with backend (role, status, application & approvals)
     if (token) {
+        try {
+            const meRes = await fetch('/api/auth/me', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (meRes.status === 401 || meRes.status === 403) {
+                const errData = await meRes.json().catch(() => ({}));
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                if (errData.message) sessionStorage.setItem('authNotice', errData.message);
+                window.location.replace('signin.html');
+                return;
+            }
+            if (meRes.ok) {
+                const meData = await meRes.json();
+                if (meData.success && meData.user) {
+                    user = meData.user;
+                    localStorage.setItem('user', JSON.stringify(user));
+                }
+            }
+        } catch (_err) {}
+
+        let appStatus = null;
+        try {
+            const appRes = await fetch('/api/artists/application', {
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (appRes.ok) {
+                const appData = await appRes.json();
+                if (appData.success && appData.application) {
+                    appStatus = appData.application;
+                }
+            }
+        } catch (_err) {}
+
+        const approvedBanner = document.getElementById('artist-approved-banner');
+        let hasPendingApproval = Boolean(
+            appStatus && appStatus.application_status === 'approved' && !appStatus.artist_activated
+        );
+
         try {
             const msgRes = await fetch('/api/messages', {
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (msgRes.ok) {
                 const msgData = await msgRes.json();
-                const hasPendingApproval = (msgData.messages || []).some(
-                    m => m.type === 'artist_approval' && m.action_status === 'pending'
-                );
-                const approvedBanner = document.getElementById('artist-approved-banner');
-                if (hasPendingApproval && approvedBanner) {
-                    approvedBanner.style.display = 'flex';
-                    if (artistApplyPop) artistApplyPop.style.display = 'none';
+                if ((msgData.messages || []).some(m => m.type === 'artist_approval' && m.action_status === 'pending')) {
+                    hasPendingApproval = true;
                 }
             }
         } catch (_err) {}
+
+        if (hasPendingApproval && approvedBanner) {
+            approvedBanner.style.display = 'flex';
+            if (artistApplyPop) artistApplyPop.style.display = 'none';
+        } else if (
+            artistApplyPop &&
+            user.role !== 'artist' &&
+            !appStatus &&
+            (localStorage.getItem('showArtistApplyPrompt') === 'true' ||
+                localStorage.getItem('dismissedArtistApplyPrompt') !== 'true')
+        ) {
+            artistApplyPop.style.display = 'flex';
+        }
+    } else if (artistApplyPop && localStorage.getItem('showArtistApplyPrompt') === 'true') {
+        artistApplyPop.style.display = 'flex';
     }
 
     // Filter tab functionality

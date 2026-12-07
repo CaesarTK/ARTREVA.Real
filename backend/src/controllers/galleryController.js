@@ -5,6 +5,51 @@ function normalizeSection(val) {
   return val === 'user' ? 'user' : 'landing';
 }
 
+const DEFAULT_LANDING_GALLERY = [
+  {
+    id: 'gallery-1',
+    section: 'landing',
+    title: 'Hyper-realistic Portrait 1',
+    category: 'Portraits',
+    description: 'Hand-drawn portrait featured on the landing hero.',
+    image_url: '/assets/landing-portfolio-1.jpeg',
+    sort_order: 1
+  },
+  {
+    id: 'gallery-2',
+    section: 'landing',
+    title: 'Hyper-realistic Portrait 2',
+    category: 'Portraits',
+    description: 'Fine pencil and charcoal portrait commission.',
+    image_url: '/assets/landing-portfolio-2.png',
+    sort_order: 2
+  },
+  {
+    id: 'gallery-3',
+    section: 'landing',
+    title: 'Hyper-realistic Portrait 3',
+    category: 'Portraits',
+    description: 'Detailed expressive hand-drawn artwork.',
+    image_url: '/assets/landing-portfolio-3.jpg',
+    sort_order: 3
+  },
+  {
+    id: 'gallery-4',
+    section: 'landing',
+    title: 'Hyper-realistic Portrait 4',
+    category: 'Portraits',
+    description: 'Custom monochrome portrait work.',
+    image_url: '/assets/landing-portfolio-4.png',
+    sort_order: 4
+  }
+];
+
+const DEFAULT_USER_GALLERY = DEFAULT_LANDING_GALLERY.map((item, i) => ({
+  ...item,
+  id: `user-gallery-${i + 1}`,
+  section: 'user'
+}));
+
 // @desc    Get gallery images (optionally filtered by section: landing | user)
 // @route   GET /api/gallery?section=landing|user
 // @access  Public / Admin
@@ -17,9 +62,17 @@ exports.getGalleryImages = async (req, res) => {
       .order('sort_order', { ascending: true });
 
     if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
+      const landingFallback = DEFAULT_LANDING_GALLERY;
+      const userFallback = DEFAULT_USER_GALLERY;
+      const allFallback = [...landingFallback, ...userFallback];
+      const resultImages = requestedSection
+        ? (normalizeSection(requestedSection) === 'user' ? userFallback : landingFallback)
+        : allFallback;
+      return res.status(200).json({
+        success: true,
+        images: resultImages,
+        landingImages: landingFallback,
+        userImages: userFallback
       });
     }
 

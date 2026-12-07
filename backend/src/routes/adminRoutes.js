@@ -22,11 +22,13 @@ router.delete('/admins/:id', adminAuthController.deleteAdmin);
 // Dashboard statistics
 router.get('/stats', adminController.getDashboardStats);
 
-// Artist applications management
+// Artist applications & account management
 router.get('/artists/applications', adminController.getArtistApplications);
 router.get('/artists/applications/:id', adminController.getArtistApplication);
 router.put('/artists/applications/:id/approve', adminController.approveArtistApplication);
 router.put('/artists/applications/:id/reject', adminController.rejectArtistApplication);
+router.put('/artists/:id/status', adminController.updateArtistStatus);
+router.delete('/artists/:id', adminController.deleteArtistAccount);
 
 // User management
 router.get('/users', adminController.getAllUsers);

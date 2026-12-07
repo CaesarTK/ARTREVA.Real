@@ -1,4 +1,4 @@
-const { supabase } = require('../config/supabase');
+const { supabase, supabaseAdmin } = require('../config/supabase');
 
 // @desc    Register user
 // @route   POST /api/auth/signup
@@ -91,36 +91,99 @@ exports.signin = async (req, res) => {
     });
 
     if (error) {
+      const msg = String(error.message || '').toLowerCase();
+      if (msg.includes('deactivated')) {
+        return res.status(403).json({
+          success: false,
+          message: 'Your account has been deactivated. Please contact support.'
+        });
+      }
+      if (msg.includes('banned') || msg.includes('suspended')) {
+        return res.status(403).json({
+          success: false,
+          message: 'Your account has been suspended. Please contact support.'
+        });
+      }
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password'
       });
     }
 
-    const accountStatus = data.user.user_metadata?.account_status;
+    // Check auth metadata / ban status
+    const metaStatus = data.user.user_metadata?.account_status;
     const isBanned = data.user.banned_until && new Date(data.user.banned_until) > new Date();
-    if (accountStatus === 'suspended' || accountStatus === 'deactivated' || isBanned) {
+    if (metaStatus === 'suspended' || metaStatus === 'deactivated' || isBanned) {
       return res.status(403).json({
         success: false,
-        message: `Your account has been ${accountStatus === 'deactivated' ? 'deactivated' : 'suspended'}. Please contact support.`
+        message: `Your account has been ${metaStatus === 'deactivated' ? 'deactivated' : 'suspended'}. Please contact support.`
       });
     }
 
-    // Get user profile to check role
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('role, full_name')
-      .eq('id', data.user.id)
-      .single();
+    // Fetch profile and any linked artist record with admin client (ensures existing/legacy accounts stay synced)
+    const [{ data: profileData }, { data: artistRecord }] = await Promise.all([
+      supabaseAdmin
+        .from('user_profiles')
+        .select('*')
+        .eq('id', data.user.id)
+        .single(),
+      supabaseAdmin
+        .from('artists')
+        .select('*')
+        .eq('user_id', data.user.id)
+        .single()
+    ]);
+
+    const restrictedArtistStatus = artistRecord?.account_status;
+    const effectiveRestriction = profileData?.status === 'suspended' || profileData?.status === 'deactivated'
+      ? profileData.status
+      : (restrictedArtistStatus === 'suspended' || restrictedArtistStatus === 'deactivated'
+          ? restrictedArtistStatus
+          : null);
+
+    if (effectiveRestriction) {
+      return res.status(403).json({
+        success: false,
+        message: `Your account has been ${effectiveRestriction === 'deactivated' ? 'deactivated' : 'suspended'}. Please contact support.`
+      });
+    }
+
+    let resolvedRole = profileData?.role || 'client';
+    if (artistRecord?.application_status === 'approved' && artistRecord?.artist_activated !== false) {
+      resolvedRole = 'artist';
+    }
+
+    const resolvedFullName =
+      profileData?.full_name ||
+      data.user.user_metadata?.full_name ||
+      artistRecord?.artist_name ||
+      artistRecord?.account_name ||
+      (data.user.email ? data.user.email.split('@')[0] : 'User');
+
+    // Backfill missing profile or stale role for existing accounts
+    if (!profileData) {
+      try {
+        await supabaseAdmin.from('user_profiles').insert({
+          id: data.user.id,
+          full_name: resolvedFullName,
+          email: data.user.email,
+          role: resolvedRole
+        });
+      } catch (_e) {}
+    } else if (profileData.role !== resolvedRole) {
+      try {
+        await supabaseAdmin.from('user_profiles').update({ role: resolvedRole }).eq('id', data.user.id);
+      } catch (_e) {}
+    }
 
     res.status(200).json({
       success: true,
       token: data.session.access_token,
       user: {
         id: data.user.id,
-        fullName: profile?.full_name || 'User',
+        fullName: resolvedFullName,
         email: data.user.email,
-        role: profile?.role || 'client',
+        role: resolvedRole,
         isEmailVerified: data.user.email_confirmed_at ? true : false
       }
     });
@@ -219,20 +282,53 @@ exports.getMe = async (req, res) => {
   try {
     const user = req.user;
 
-    // Get user profile
-    const { data: profile } = await supabase
-      .from('user_profiles')
-      .select('role, full_name')
-      .eq('id', user.id)
-      .single();
+    const [{ data: profile }, { data: artistRecord }] = await Promise.all([
+      supabaseAdmin
+        .from('user_profiles')
+        .select('*')
+        .eq('id', user.id)
+        .single(),
+      supabaseAdmin
+        .from('artists')
+        .select('*')
+        .eq('user_id', user.id)
+        .single()
+    ]);
+
+    let resolvedRole = profile?.role || 'client';
+    if (artistRecord?.application_status === 'approved' && artistRecord?.artist_activated !== false) {
+      resolvedRole = 'artist';
+    }
+
+    const resolvedFullName =
+      profile?.full_name ||
+      user.user_metadata?.full_name ||
+      artistRecord?.artist_name ||
+      artistRecord?.account_name ||
+      (user.email ? user.email.split('@')[0] : 'User');
+
+    if (!profile) {
+      try {
+        await supabaseAdmin.from('user_profiles').insert({
+          id: user.id,
+          full_name: resolvedFullName,
+          email: user.email,
+          role: resolvedRole
+        });
+      } catch (_e) {}
+    } else if (profile.role !== resolvedRole) {
+      try {
+        await supabaseAdmin.from('user_profiles').update({ role: resolvedRole }).eq('id', user.id);
+      } catch (_e) {}
+    }
 
     res.status(200).json({
       success: true,
       user: {
         id: user.id,
-        fullName: profile?.full_name || 'User',
+        fullName: resolvedFullName,
         email: user.email,
-        role: profile?.role || 'client',
+        role: resolvedRole,
         isEmailVerified: user.email_confirmed_at ? true : false,
         createdAt: user.created_at
       }

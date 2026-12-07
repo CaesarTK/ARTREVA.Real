@@ -7,6 +7,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const params = new URLSearchParams(window.location.search);
     const redirectTarget = params.get('redirect');
 
+    const authNoticeEl = document.getElementById('auth-notice');
+    const showAuthNotice = (msg) => {
+        if (authNoticeEl && msg) {
+            authNoticeEl.textContent = msg;
+            authNoticeEl.style.display = 'block';
+        }
+    };
+
+    const storedNotice = sessionStorage.getItem('authNotice');
+    if (storedNotice) {
+        sessionStorage.removeItem('authNotice');
+        showAuthNotice(storedNotice);
+    }
+
     // Preserve redirect param between signin and signup links
     if (redirectTarget) {
         document.querySelectorAll('a[href="signin.html"], a[href="signup.html"]').forEach(link => {
@@ -30,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (signInForm) {
         signInForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (authNoticeEl) authNoticeEl.style.display = 'none';
 
             const email = document.getElementById('email').value;
             const password = document.getElementById('password').value;
@@ -64,15 +79,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         window.location.replace('client-dashboard.html');
                     }
                 } else {
-                    alert(data.message || 'Sign in failed. Please try again.');
+                    showAuthNotice(data.message || 'Sign in failed. Please try again.');
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Sign In';
+                    submitBtn.textContent = 'Sign in';
                 }
             } catch (error) {
                 console.error('Sign in error:', error);
-                alert('Unable to connect to server. Please make sure the backend is running.');
+                showAuthNotice('Unable to connect to server. Please try again.');
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Sign In';
+                submitBtn.textContent = 'Sign in';
             }
         });
     }

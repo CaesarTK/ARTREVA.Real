@@ -1669,3 +1669,108 @@ body {
     }
 }
 
+/* Artist Account Management Buttons & Modal */
+.action-buttons {
+    flex-wrap: wrap;
+}
+
+.btn-suspend-inline {
+    background-color: #FEF3C7;
+    color: #92400E;
+    border-color: #FCD34D;
+}
+
+.btn-suspend-inline:hover {
+    background-color: #FDE68A;
+    border-color: #F59E0B;
+}
+
+.btn-deactivate-inline {
+    background-color: #E5E7EB;
+    color: #374151;
+    border-color: #D1D5DB;
+}
+
+.btn-deactivate-inline:hover {
+    background-color: #D1D5DB;
+    border-color: #9CA3AF;
+}
+
+.btn-activate-inline {
+    background-color: #D1FAE5;
+    color: #065F46;
+    border-color: #A7F3D0;
+}
+
+.btn-activate-inline:hover {
+    background-color: #A7F3D0;
+    border-color: #10B981;
+}
+
+.btn-delete-inline {
+    background-color: #FEE2E2;
+    color: #991B1B;
+    border-color: #FCA5A5;
+}
+
+.btn-delete-inline:hover {
+    background-color: #FECACA;
+    border-color: #EF4444;
+}
+
+.admin-confirm-modal {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(43, 45, 66, 0.55);
+    z-index: 1050;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.admin-confirm-modal.open {
+    display: flex;
+}
+
+.admin-confirm-card {
+    background: var(--white);
+    border-radius: 16px;
+    max-width: 460px;
+    width: 100%;
+    padding: 1.75rem;
+    box-shadow: 0 20px 45px rgba(0, 0, 0, 0.22);
+}
+
+.admin-confirm-card h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 0.5rem;
+}
+
+.admin-confirm-card p {
+    font-size: 0.95rem;
+    color: var(--text-gray);
+    line-height: 1.5;
+    margin-bottom: 1.5rem;
+}
+
+.admin-confirm-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.75rem;
+}
+
+.admin-confirm-actions .btn-primary {
+    padding: 0.6rem 1.25rem;
+}
+
+.admin-confirm-actions .btn-primary.danger {
+    background-color: #DC2626;
+}
+
+.admin-confirm-actions .btn-primary.danger:hover {
+    background-color: #B91C1C;
+}
+

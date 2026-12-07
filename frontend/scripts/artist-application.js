@@ -24,11 +24,19 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (nameInput && !nameInput.value && user.fullName) nameInput.value = user.fullName;
     if (emailInput && !emailInput.value && user.email) emailInput.value = user.email;
 
-    // Check if user already submitted an application
+    // Check if user already submitted an application (and validate existing session)
     try {
         const statusRes = await fetch('/api/artists/application', {
             headers: { 'Authorization': `Bearer ${token}` }
         });
+        if (statusRes.status === 401 || statusRes.status === 403) {
+            const errData = await statusRes.json().catch(() => ({}));
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
+            window.location.replace('signin.html');
+            return;
+        }
         if (statusRes.ok) {
             const statusData = await statusRes.json();
             if (statusData.success && statusData.application) {

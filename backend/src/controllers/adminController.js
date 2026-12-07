@@ -1,25 +1,25 @@
-const { supabase, supabaseAdmin } = require('../config/supabase');
+const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 
 async function attachProfiles(artists) {
   if (!Array.isArray(artists) || artists.length === 0) return artists || [];
 
   const userIds = [...new Set(artists.map(a => a.user_id).filter(Boolean))];
   const profileMap = new Map();
-  const emailMap = new Map();
+  const authUserMap = new Map();
 
   if (userIds.length > 0) {
     const { data: profiles } = await supabaseAdmin
       .from('user_profiles')
-      .select('id, full_name')
+      .select('*')
       .in('id', userIds);
 
     (profiles || []).forEach(p => profileMap.set(p.id, p));
 
     if (supabaseAdmin.auth?.admin?.listUsers) {
       try {
-        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
+        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
         (usersData?.users || []).forEach(u => {
-          emailMap.set(u.id, u.email || '');
+          authUserMap.set(u.id, u);
         });
       } catch (_e) {}
     }
@@ -27,11 +27,20 @@ async function attachProfiles(artists) {
 
   return artists.map(artist => {
     const prof = profileMap.get(artist.user_id);
+    const authUser = authUserMap.get(artist.user_id);
     const existing = artist.user_profiles;
     const fullName = existing?.full_name || prof?.full_name || artist.account_name || 'Artist Applicant';
-    const email = existing?.email || prof?.email || emailMap.get(artist.user_id) || '';
+    const email = existing?.email || prof?.email || authUser?.email || '';
+
+    const metaStatus = authUser?.user_metadata?.account_status;
+    const isBanned = authUser?.banned_until && new Date(authUser.banned_until) > new Date();
+    const userStatus = metaStatus || (isBanned ? 'suspended' : (prof?.status || null));
+    const accountStatus = artist.account_status || userStatus || (artist.is_available === false ? 'suspended' : 'active');
+
     return {
       ...artist,
+      account_status: accountStatus,
+      user_status: userStatus || accountStatus,
       user_profiles: {
         full_name: fullName,
         email
@@ -265,6 +274,176 @@ exports.rejectArtistApplication = async (req, res) => {
   }
 };
 
+// @desc    Suspend, deactivate, or reactivate an artist account
+// @route   PUT /api/admin/artists/:id/status
+// @access  Private (Admin)
+exports.updateArtistStatus = async (req, res) => {
+  try {
+    const artistId = req.params.id;
+    const requestedStatus = (req.body?.status || '').toLowerCase();
+
+    if (!['active', 'suspended', 'deactivated'].includes(requestedStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Status must be active, suspended, or deactivated'
+      });
+    }
+
+    const { data: artist, error: fetchError } = await supabaseAdmin
+      .from('artists')
+      .select('*')
+      .eq('id', artistId)
+      .single();
+
+    if (fetchError || !artist) {
+      return res.status(404).json({
+        success: false,
+        message: 'Artist account not found'
+      });
+    }
+
+    const isRestoring = requestedStatus === 'active';
+
+    // Sync linked user auth & profile unless linked to an admin account
+    if (artist.user_id) {
+      const { data: adminRecord } = await supabaseAdmin
+        .from('admins')
+        .select('id')
+        .eq('id', artist.user_id)
+        .single();
+
+      if (!adminRecord && supabaseAdmin.auth?.admin) {
+        let existingUser = null;
+        if (supabaseAdmin.auth.admin.getUserById) {
+          const { data } = await supabaseAdmin.auth.admin.getUserById(artist.user_id).catch(() => ({ data: null }));
+          existingUser = data?.user || null;
+        }
+        if (existingUser && supabaseAdmin.auth.admin.updateUserById) {
+          await supabaseAdmin.auth.admin.updateUserById(artist.user_id, {
+            ban_duration: isRestoring ? 'none' : '876000h',
+            user_metadata: {
+              ...(existingUser.user_metadata || {}),
+              account_status: requestedStatus
+            }
+          });
+        }
+        try {
+          await supabaseAdmin
+            .from('user_profiles')
+            .update({ status: requestedStatus })
+            .eq('id', artist.user_id);
+        } catch (_e) {}
+      }
+    }
+
+    let { data: updatedArtist, error: updateError } = await supabaseAdmin
+      .from('artists')
+      .update({
+        account_status: requestedStatus,
+        is_available: isRestoring
+      })
+      .eq('id', artistId)
+      .select()
+      .single();
+
+    if (updateError && isSupabaseConfigured) {
+      const retry = await supabaseAdmin
+        .from('artists')
+        .update({ is_available: isRestoring })
+        .eq('id', artistId)
+        .select()
+        .single();
+      updatedArtist = retry.data;
+      updateError = retry.error;
+    }
+
+    if (updateError) {
+      return res.status(400).json({
+        success: false,
+        message: updateError.message || 'Failed to update artist status'
+      });
+    }
+
+    const actionVerb = isRestoring
+      ? 'reactivated'
+      : requestedStatus === 'deactivated'
+        ? 'deactivated'
+        : 'suspended';
+
+    res.status(200).json({
+      success: true,
+      message: `Artist account ${actionVerb} successfully`,
+      artist: updatedArtist
+    });
+  } catch (error) {
+    console.error('Update artist status error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error updating artist account status'
+    });
+  }
+};
+
+// @desc    Permanently delete an artist account and its portfolio/works
+// @route   DELETE /api/admin/artists/:id
+// @access  Private (Admin)
+exports.deleteArtistAccount = async (req, res) => {
+  try {
+    const artistId = req.params.id;
+
+    const { data: artist, error: fetchError } = await supabaseAdmin
+      .from('artists')
+      .select('*')
+      .eq('id', artistId)
+      .single();
+
+    if (fetchError || !artist) {
+      return res.status(404).json({
+        success: false,
+        message: 'Artist account not found'
+      });
+    }
+
+    const userId = artist.user_id;
+    let isAdminUser = false;
+    if (userId) {
+      const { data: adminRecord } = await supabaseAdmin
+        .from('admins')
+        .select('id')
+        .eq('id', userId)
+        .single();
+      isAdminUser = Boolean(adminRecord);
+    }
+
+    // Remove dependent artist records
+    await supabaseAdmin.from('portfolio_files').delete().eq('artist_id', artistId);
+    await supabaseAdmin.from('artworks').delete().eq('artist_id', artistId);
+    await supabaseAdmin.from('commissions').delete().eq('artist_id', artistId);
+    await supabaseAdmin.from('artists').delete().eq('id', artistId);
+
+    if (userId && !isAdminUser) {
+      await supabaseAdmin.from('commissions').delete().eq('client_id', userId);
+      await supabaseAdmin.from('messages').delete().eq('recipient_id', userId);
+      await supabaseAdmin.from('messages').delete().eq('sender_id', userId);
+      await supabaseAdmin.from('user_profiles').delete().eq('id', userId);
+      if (supabaseAdmin.auth?.admin?.deleteUser) {
+        await supabaseAdmin.auth.admin.deleteUser(userId).catch(() => {});
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Artist account deleted permanently'
+    });
+  } catch (error) {
+    console.error('Delete artist error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error deleting artist account'
+    });
+  }
+};
+
 // @desc    Get dashboard statistics
 // @route   GET /api/admin/stats
 // @access  Private (Admin)
@@ -459,36 +638,74 @@ exports.updateUserStatus = async (req, res) => {
       existingUser = (data?.users || []).find(u => u.id === userId) || null;
     }
 
-    if (!existingUser) {
+    const { data: profileRecord } = await supabaseAdmin
+      .from('user_profiles')
+      .select('*')
+      .eq('id', userId)
+      .single();
+
+    if (!existingUser && !profileRecord) {
       return res.status(404).json({
         success: false,
         message: 'User account not found'
       });
     }
 
-    const currentStatus = existingUser.user_metadata?.account_status ||
-      (existingUser.banned_until && new Date(existingUser.banned_until) > new Date() ? 'suspended' : 'active');
+    const currentStatus = existingUser?.user_metadata?.account_status ||
+      profileRecord?.status ||
+      (existingUser?.banned_until && new Date(existingUser.banned_until) > new Date() ? 'suspended' : 'active');
 
     const nextStatus = ['active', 'suspended', 'deactivated'].includes(requestedStatus)
       ? requestedStatus
       : (currentStatus === 'active' ? 'suspended' : 'active');
 
-    const banDuration = nextStatus === 'active' ? 'none' : '876000h';
+    const isRestoring = nextStatus === 'active';
+    const banDuration = isRestoring ? 'none' : '876000h';
 
-    const { data: updatedData, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-      ban_duration: banDuration,
-      user_metadata: {
-        ...(existingUser.user_metadata || {}),
-        account_status: nextStatus
-      }
-    });
-
-    if (updateError) {
-      return res.status(400).json({
-        success: false,
-        message: updateError.message || 'Failed to update user status'
+    let updatedUserId = userId;
+    if (existingUser && supabaseAdmin.auth?.admin?.updateUserById) {
+      const { data: updatedData, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+        ban_duration: banDuration,
+        user_metadata: {
+          ...(existingUser.user_metadata || {}),
+          account_status: nextStatus
+        }
       });
+
+      if (updateError) {
+        return res.status(400).json({
+          success: false,
+          message: updateError.message || 'Failed to update user status'
+        });
+      }
+      updatedUserId = updatedData?.user?.id || userId;
     }
+
+    if (profileRecord) {
+      try {
+        await supabaseAdmin
+          .from('user_profiles')
+          .update({ status: nextStatus })
+          .eq('id', userId);
+      } catch (_e) {}
+    }
+
+    // Also sync any linked artist record so suspended/deactivated artist users disappear from public listings
+    try {
+      const { error: artistSyncErr } = await supabaseAdmin
+        .from('artists')
+        .update({
+          account_status: nextStatus,
+          is_available: isRestoring
+        })
+        .eq('user_id', userId);
+      if (artistSyncErr && isSupabaseConfigured) {
+        await supabaseAdmin
+          .from('artists')
+          .update({ is_available: isRestoring })
+          .eq('user_id', userId);
+      }
+    } catch (_e) {}
 
     const actionVerb = nextStatus === 'active'
       ? 'reactivated'
@@ -500,7 +717,7 @@ exports.updateUserStatus = async (req, res) => {
       success: true,
       message: `User account ${actionVerb} successfully`,
       user: {
-        id: updatedData?.user?.id || userId,
+        id: updatedUserId,
         status: nextStatus
       }
     });
@@ -545,16 +762,37 @@ exports.deleteUser = async (req, res) => {
       });
     }
 
-    // Remove dependent rows cleanly in case mock mode or constraints apply
-    await supabaseAdmin.from('artists').delete().eq('user_id', userId);
-    await supabaseAdmin.from('user_profiles').delete().eq('id', userId);
+    // Remove dependent rows cleanly before deleting user profile & auth user
+    const { data: userArtists } = await supabaseAdmin
+      .from('artists')
+      .select('id')
+      .eq('user_id', userId);
 
-    const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
-    if (deleteError) {
-      return res.status(400).json({
-        success: false,
-        message: deleteError.message || 'Failed to delete user account'
-      });
+    for (const art of (userArtists || [])) {
+      await supabaseAdmin.from('portfolio_files').delete().eq('artist_id', art.id);
+      await supabaseAdmin.from('artworks').delete().eq('artist_id', art.id);
+      await supabaseAdmin.from('commissions').delete().eq('artist_id', art.id);
+    }
+
+    await supabaseAdmin.from('commissions').delete().eq('client_id', userId);
+    await supabaseAdmin.from('messages').delete().eq('recipient_id', userId);
+    await supabaseAdmin.from('messages').delete().eq('sender_id', userId);
+    await supabaseAdmin.from('artists').delete().eq('user_id', userId);
+
+    const { data: deletedProfiles } = await supabaseAdmin
+      .from('user_profiles')
+      .delete()
+      .eq('id', userId);
+
+    if (supabaseAdmin.auth?.admin?.deleteUser) {
+      const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
+      const profileRemoved = Array.isArray(deletedProfiles) && deletedProfiles.length > 0;
+      if (deleteError && !profileRemoved) {
+        return res.status(400).json({
+          success: false,
+          message: deleteError.message || 'Failed to delete user account'
+        });
+      }
     }
 
     res.status(200).json({

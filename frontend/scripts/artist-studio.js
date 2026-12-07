@@ -11,6 +11,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         const meRes = await fetch('/api/auth/me', {
             headers: { 'Authorization': `Bearer ${token}` }
         });
+        if (meRes.status === 401 || meRes.status === 403) {
+            const errData = await meRes.json().catch(() => ({}));
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
+            window.location.replace('signin.html');
+            return;
+        }
         if (meRes.ok) {
             const meData = await meRes.json();
             if (meData.success && meData.user) {
