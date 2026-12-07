@@ -7,7 +7,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Require user to sign up / sign in first before applying as an artist
     if (!token) {
-        window.location.href = 'signup.html?redirect=artist-application.html';
+        window.location.replace('signup.html?redirect=artist-application.html');
         return;
     }
 
@@ -58,10 +58,13 @@ document.addEventListener('DOMContentLoaded', async () => {
                     `;
                     successBox.style.display = 'block';
                 }
+                document.documentElement.classList.remove('loading-application');
                 return;
             }
         }
     } catch (_err) {}
+
+    document.documentElement.classList.remove('loading-application');
 
     // File Upload Handling
     if (portfolioFilesInput) {

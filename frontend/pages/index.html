@@ -33,21 +33,22 @@
                     <a href="#for-artists" class="btn btn-secondary">Join as an artist</a>
                 </div>
             </div>
-            <div class="hero-images">
-                <div class="portfolio-grid">
-                    <div class="portfolio-card card-yellow-light clickable-image" data-image="/assets/landing-portfolio-1.jpeg">
+            <div class="hero-images" style="flex-direction: column; align-items: flex-end; gap: 1rem;">
+                <div class="portfolio-grid" id="hero-portfolio-grid">
+                    <div class="portfolio-card card-yellow-light clickable-image" data-index="0" data-image="/assets/landing-portfolio-1.jpeg">
                         <img src="/assets/landing-portfolio-1.jpeg" alt="Portfolio work 1" class="portfolio-img">
                     </div>
-                    <div class="portfolio-card card-orange clickable-image" data-image="/assets/landing-portfolio-2.png">
+                    <div class="portfolio-card card-orange clickable-image" data-index="1" data-image="/assets/landing-portfolio-2.png">
                         <img src="/assets/landing-portfolio-2.png" alt="Portfolio work 2" class="portfolio-img">
                     </div>
-                    <div class="portfolio-card card-gray-light clickable-image" data-image="/assets/landing-portfolio-3.jpg">
+                    <div class="portfolio-card card-gray-light clickable-image" data-index="2" data-image="/assets/landing-portfolio-3.jpg">
                         <img src="/assets/landing-portfolio-3.jpg" alt="Portfolio work 3" class="portfolio-img">
                     </div>
-                    <div class="portfolio-card card-yellow clickable-image" data-image="/assets/landing-portfolio-4.png">
+                    <div class="portfolio-card card-yellow clickable-image" data-index="3" data-image="/assets/landing-portfolio-4.png">
                         <img src="/assets/landing-portfolio-4.png" alt="Portfolio work 4" class="portfolio-img">
                     </div>
                 </div>
+                <button type="button" id="open-full-gallery-btn" class="gallery-open-btn">View Full Gallery</button>
             </div>
         </div>
     </section>
@@ -156,11 +157,16 @@
         </div>
     </footer>
 
-    <!-- Lightbox Modal -->
+    <!-- Interactive Gallery Lightbox Modal -->
     <div id="lightbox" class="lightbox">
-        <span class="lightbox-close">&times;</span>
-        <img class="lightbox-content" id="lightbox-img">
-        <div class="lightbox-caption"></div>
+        <span class="lightbox-close" aria-label="Close gallery">&times;</span>
+        <div class="gallery-lightbox-inner">
+            <button type="button" class="gallery-nav-btn gallery-prev" id="gallery-prev-btn" aria-label="Previous image">&#10094;</button>
+            <img class="lightbox-content" id="lightbox-img" alt="Gallery artwork">
+            <button type="button" class="gallery-nav-btn gallery-next" id="gallery-next-btn" aria-label="Next image">&#10095;</button>
+        </div>
+        <div class="lightbox-caption" id="lightbox-caption"></div>
+        <div class="gallery-thumbs" id="gallery-thumbs"></div>
     </div>
 
     <!-- Registration Required Modal -->
@@ -179,22 +185,6 @@
             <div class="modal-buttons">
                 <button class="modal-btn modal-btn-primary" id="registerBtn">Register Now</button>
                 <button class="modal-btn modal-btn-secondary" id="cancelBtn">Cancel</button>
-            </div>
-        </div>
-    </div>
-
-    <!-- Explore More Modal -->
-    <div id="exploreModal" class="modal">
-        <div class="modal-content">
-            <span class="modal-close-explore">&times;</span>
-            <div class="modal-icon">
-                <div style="font-size: 4rem; margin-bottom: 1rem;">😊</div>
-            </div>
-            <h2 class="modal-title">Explore More</h2>
-            <p class="modal-message">Explore more by signing up</p>
-            <div class="modal-buttons">
-                <button class="modal-btn modal-btn-primary" id="signUpBtn">Sign Up</button>
-                <button class="modal-btn modal-btn-secondary" id="cancelExploreBtn">Cancel</button>
             </div>
         </div>
     </div>

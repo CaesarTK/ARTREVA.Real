@@ -28,7 +28,37 @@ if (isConfigured) {
     artworks: [],
     messages: [],
     admins: [],
-    commissions: []
+    commissions: [],
+    gallery_images: [
+      {
+        id: 'gallery-1',
+        title: 'Hyper-realistic Portrait 1',
+        image_url: '/assets/landing-portfolio-1.jpeg',
+        sort_order: 1,
+        created_at: new Date().toISOString()
+      },
+      {
+        id: 'gallery-2',
+        title: 'Hyper-realistic Portrait 2',
+        image_url: '/assets/landing-portfolio-2.png',
+        sort_order: 2,
+        created_at: new Date().toISOString()
+      },
+      {
+        id: 'gallery-3',
+        title: 'Hyper-realistic Portrait 3',
+        image_url: '/assets/landing-portfolio-3.jpg',
+        sort_order: 3,
+        created_at: new Date().toISOString()
+      },
+      {
+        id: 'gallery-4',
+        title: 'Hyper-realistic Portrait 4',
+        image_url: '/assets/landing-portfolio-4.png',
+        sort_order: 4,
+        created_at: new Date().toISOString()
+      }
+    ]
   };
 
   const authUsers = new Map(); // email -> user record with password

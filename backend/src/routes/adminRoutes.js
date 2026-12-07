@@ -2,7 +2,9 @@ const express = require('express');
 const router = express.Router();
 const adminAuthController = require('../controllers/adminAuthController');
 const adminController = require('../controllers/adminController');
+const galleryController = require('../controllers/galleryController');
 const { protectAdmin } = require('../middleware/auth');
+const { galleryUpload } = require('../config/multer');
 
 // Admin authentication
 router.post('/auth/signin', adminAuthController.signin);
@@ -31,5 +33,11 @@ router.get('/users', adminController.getAllUsers);
 router.put('/users/:id/status', adminController.updateUserStatus);
 router.put('/users/:id/toggle-status', adminController.toggleUserStatus);
 router.delete('/users/:id', adminController.deleteUser);
+
+// Landing gallery management
+router.get('/gallery', galleryController.getGalleryImages);
+router.post('/gallery', galleryUpload, galleryController.addGalleryImage);
+router.put('/gallery/:id', galleryUpload, galleryController.updateGalleryImage);
+router.delete('/gallery/:id', galleryController.deleteGalleryImage);
 
 module.exports = router;

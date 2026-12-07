@@ -54,14 +54,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     localStorage.setItem('user', JSON.stringify(data.user));
 
                     if (redirectTarget) {
-                        window.location.href = redirectTarget;
+                        window.location.replace(redirectTarget);
                         return;
                     }
 
                     if (data.user.role === 'artist') {
-                        window.location.href = 'artist-studio.html';
+                        window.location.replace('artist-studio.html');
                     } else {
-                        window.location.href = 'client-dashboard.html';
+                        window.location.replace('client-dashboard.html');
                     }
                 } else {
                     alert(data.message || 'Sign in failed. Please try again.');
@@ -124,13 +124,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     localStorage.setItem('user', JSON.stringify(data.user));
 
                     if (redirectTarget) {
-                        window.location.href = redirectTarget;
+                        window.location.replace(redirectTarget);
                         return;
                     }
 
                     // Flag to show the small top prompt on client-dashboard ("Apply for an artist account" or "Cancel")
                     localStorage.setItem('showArtistApplyPrompt', 'true');
-                    window.location.href = 'client-dashboard.html';
+                    window.location.replace('client-dashboard.html');
                 } else {
                     alert(data.message || 'Sign up failed. Please try again.');
                     submitBtn.disabled = false;

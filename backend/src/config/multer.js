@@ -109,9 +109,24 @@ const commissionUpload = (req, res, next) => {
   });
 };
 
+const galleryUpload = (req, res, next) => {
+  upload.single('image')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({
+        success: false,
+        message: err.code === 'LIMIT_FILE_SIZE' ? 'Image must be under 10MB.' : err.message
+      });
+    } else if (err) {
+      return res.status(400).json({ success: false, message: err.message });
+    }
+    next();
+  });
+};
+
 module.exports = {
   upload,
   portfolioUpload,
   artworkUpload,
-  commissionUpload
+  commissionUpload,
+  galleryUpload
 };

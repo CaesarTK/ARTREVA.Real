@@ -39,6 +39,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.location.href = 'admin-artists.html';
             } else if (href === '#users') {
                 window.location.href = 'admin-users.html';
+            } else if (href === '#gallery') {
+                window.location.href = 'admin-gallery.html';
             } else if (href === '#messages') {
                 window.location.href = 'admin-messages.html';
             } else if (href === '#announcements') {
