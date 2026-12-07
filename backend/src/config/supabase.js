@@ -1,18 +1,323 @@
 const { createClient } = require('@supabase/supabase-js');
+const crypto = require('crypto');
 
-// Supabase client with anon key (for public operations)
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_ANON_KEY
-);
+const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
+const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
+const supabaseServiceKey = (process.env.SUPABASE_SERVICE_KEY || supabaseAnonKey).trim();
 
-// Supabase admin client with service role key (for admin operations)
-const supabaseAdmin = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_KEY || process.env.SUPABASE_ANON_KEY
-);
+const isConfigured =
+  /^https?:\/\/.+/.test(supabaseUrl) &&
+  !supabaseUrl.includes('your_supabase') &&
+  supabaseAnonKey.length > 0 &&
+  !supabaseAnonKey.includes('your_supabase');
+
+let supabase;
+let supabaseAdmin;
+
+if (isConfigured) {
+  supabase = createClient(supabaseUrl.trim(), supabaseAnonKey.trim());
+  supabaseAdmin = createClient(supabaseUrl.trim(), supabaseServiceKey.trim());
+} else {
+  console.warn('[AI Studio] Supabase not configured — using in-memory mock store');
+
+  // In-memory store for boot & interactive preview without external Supabase
+  const tables = {
+    user_profiles: [],
+    artists: [],
+    portfolio_files: [],
+    admins: [],
+    commissions: []
+  };
+
+  const authUsers = new Map(); // email -> user record with password
+  const sessions = new Map(); // token -> user object
+
+  const makeId = () => crypto.randomUUID();
+
+  function createQueryBuilder(tableName) {
+    let op = 'select';
+    let payload = null;
+    let filters = [];
+    let orderSpec = null;
+    let rangeSpec = null;
+    let limitCount = null;
+    let isSingle = false;
+    let selectOpts = {};
+
+    const execute = async () => {
+      const store = tables[tableName] || (tables[tableName] = []);
+      let rows = [...store];
+
+      for (const f of filters) {
+        if (f.type === 'eq') {
+          rows = rows.filter(r => r[f.col] === f.val);
+        } else if (f.type === 'in') {
+          rows = rows.filter(r => Array.isArray(f.vals) && f.vals.includes(r[f.col]));
+        }
+      }
+
+      if (op === 'insert') {
+        const items = (Array.isArray(payload) ? payload : [payload]).map(item => ({
+          id: item.id || makeId(),
+          created_at: item.created_at || new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          ...item
+        }));
+        store.push(...items);
+        if (isSingle) {
+          return { data: items[0] || null, error: null };
+        }
+        return { data: items, error: null };
+      }
+
+      if (op === 'update') {
+        const updated = [];
+        for (let i = 0; i < store.length; i++) {
+          const match = filters.every(f =>
+            f.type === 'eq' ? store[i][f.col] === f.val :
+            f.type === 'in' ? f.vals.includes(store[i][f.col]) : true
+          );
+          if (match) {
+            store[i] = { ...store[i], ...payload, updated_at: new Date().toISOString() };
+            updated.push(store[i]);
+          }
+        }
+        if (isSingle) {
+          return { data: updated[0] || null, error: updated[0] ? null : { message: 'Not found' } };
+        }
+        return { data: updated, error: null };
+      }
+
+      if (op === 'delete') {
+        const deleted = [];
+        for (let i = store.length - 1; i >= 0; i--) {
+          const match = filters.every(f =>
+            f.type === 'eq' ? store[i][f.col] === f.val :
+            f.type === 'in' ? f.vals.includes(store[i][f.col]) : true
+          );
+          if (match) {
+            deleted.push(store.splice(i, 1)[0]);
+          }
+        }
+        return { data: deleted, error: null };
+      }
+
+      if (orderSpec) {
+        const { col, ascending } = orderSpec;
+        rows.sort((a, b) => {
+          if (a[col] === b[col]) return 0;
+          return ascending ? (a[col] > b[col] ? 1 : -1) : (a[col] < b[col] ? 1 : -1);
+        });
+      }
+
+      const totalCount = rows.length;
+
+      if (rangeSpec) {
+        rows = rows.slice(rangeSpec.from, rangeSpec.to + 1);
+      } else if (limitCount !== null) {
+        rows = rows.slice(0, limitCount);
+      }
+
+      if (tableName === 'artists' && op === 'select' && !selectOpts.head) {
+        rows = rows.map(artist => {
+          const profile = (tables.user_profiles || []).find(u => u.id === artist.user_id);
+          const files = (tables.portfolio_files || []).filter(f => f.artist_id === artist.id);
+          return {
+            ...artist,
+            user_profiles: profile ? { full_name: profile.full_name, email: profile.email || '' } : null,
+            portfolio_files: files
+          };
+        });
+      }
+
+      if (selectOpts.head) {
+        return { data: null, count: totalCount, error: null };
+      }
+
+      if (isSingle) {
+        if (rows.length === 0) {
+          return { data: null, error: { code: 'PGRST116', message: 'No rows found' } };
+        }
+        return { data: rows[0], error: null };
+      }
+
+      return { data: rows, count: totalCount, error: null };
+    };
+
+    const builder = {
+      select(_cols, opts = {}) {
+        selectOpts = opts || {};
+        return builder;
+      },
+      insert(data) {
+        op = 'insert';
+        payload = data;
+        return builder;
+      },
+      update(data) {
+        op = 'update';
+        payload = data;
+        return builder;
+      },
+      delete() {
+        op = 'delete';
+        return builder;
+      },
+      eq(col, val) {
+        filters.push({ type: 'eq', col, val });
+        return builder;
+      },
+      in(col, vals) {
+        filters.push({ type: 'in', col, vals });
+        return builder;
+      },
+      order(col, opts = { ascending: true }) {
+        orderSpec = { col, ascending: opts.ascending !== false };
+        return builder;
+      },
+      range(from, to) {
+        rangeSpec = { from, to };
+        return builder;
+      },
+      limit(n) {
+        limitCount = n;
+        return builder;
+      },
+      single() {
+        isSingle = true;
+        return builder;
+      },
+      then(resolve, reject) {
+        return execute().then(resolve, reject);
+      }
+    };
+
+    return builder;
+  }
+
+  const mockAuth = {
+    async signUp({ email, password, options }) {
+      const normalized = (email || '').trim().toLowerCase();
+      if (authUsers.has(normalized)) {
+        return { data: { user: null, session: null }, error: { message: 'User already registered' } };
+      }
+      const id = makeId();
+      const fullName = options?.data?.full_name || 'User';
+      const user = {
+        id,
+        email: normalized,
+        email_confirmed_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+        user_metadata: { full_name: fullName }
+      };
+      authUsers.set(normalized, { user, password });
+      tables.user_profiles.push({
+        id,
+        full_name: fullName,
+        email: normalized,
+        role: 'client',
+        created_at: user.created_at
+      });
+      const token = `mock_${makeId()}`;
+      sessions.set(token, user);
+      return { data: { user, session: { access_token: token } }, error: null };
+    },
+    async signInWithPassword({ email, password }) {
+      const normalized = (email || '').trim().toLowerCase();
+      const record = authUsers.get(normalized);
+      if (!record || record.password !== password) {
+        return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
+      }
+      const token = `mock_${makeId()}`;
+      sessions.set(token, record.user);
+      return { data: { user: record.user, session: { access_token: token } }, error: null };
+    },
+    async getUser(token) {
+      const user = sessions.get(token) || null;
+      if (!user) {
+        return { data: { user: null }, error: { message: 'Invalid token' } };
+      }
+      return { data: { user }, error: null };
+    },
+    async verifyOtp() {
+      return { data: {}, error: null };
+    },
+    async resend() {
+      return { data: {}, error: null };
+    },
+    async resetPasswordForEmail() {
+      return { data: {}, error: null };
+    },
+    async updateUser() {
+      return { data: { session: null }, error: null };
+    },
+    async signOut() {
+      return { error: null };
+    },
+    admin: {
+      async createUser({ email, password, user_metadata }) {
+        const normalized = (email || '').trim().toLowerCase();
+        if (authUsers.has(normalized)) {
+          return { data: { user: null }, error: { message: 'An account with this email already exists' } };
+        }
+        const id = makeId();
+        const user = {
+          id,
+          email: normalized,
+          email_confirmed_at: new Date().toISOString(),
+          created_at: new Date().toISOString(),
+          user_metadata: user_metadata || {}
+        };
+        authUsers.set(normalized, { user, password });
+        return { data: { user }, error: null };
+      },
+      async deleteUser(userId) {
+        for (const [email, rec] of authUsers.entries()) {
+          if (rec.user.id === userId) {
+            authUsers.delete(email);
+          }
+        }
+        for (const [token, usr] of sessions.entries()) {
+          if (usr.id === userId) {
+            sessions.delete(token);
+          }
+        }
+        return { data: {}, error: null };
+      },
+      async listUsers() {
+        return {
+          data: { users: Array.from(authUsers.values()).map(r => r.user) },
+          error: null
+        };
+      }
+    }
+  };
+
+  const mockStorage = {
+    from(bucket) {
+      return {
+        async upload(fileName) {
+          return { data: { path: `${bucket}/${fileName}` }, error: null };
+        },
+        getPublicUrl(fileName) {
+          return { data: { publicUrl: `/uploads/${bucket}/${fileName}` } };
+        }
+      };
+    }
+  };
+
+  const mockClient = {
+    auth: mockAuth,
+    storage: mockStorage,
+    from: (tableName) => createQueryBuilder(tableName)
+  };
+
+  supabase = mockClient;
+  supabaseAdmin = mockClient;
+}
 
 module.exports = {
   supabase,
-  supabaseAdmin
+  supabaseAdmin,
+  isSupabaseConfigured: isConfigured
 };

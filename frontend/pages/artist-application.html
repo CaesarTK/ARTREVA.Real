@@ -251,15 +251,15 @@
 
             <!-- Section 4: Portfolio and Proof of Originality -->
             <section class="form-section">
-                <h3 class="section-title">Section 4: Portfolio and proof of originality</h3>
-                <p class="section-note">We need to see that your work is your own and made by hand.</p>
+                <h3 class="section-title">Section 4: Portfolio and proof of originality (Optional for testing)</h3>
+                <p class="section-note">Optional for now while testing — you can submit without uploading images, videos, or profile links.</p>
                 
                 <div class="file-upload-section">
                     <label class="question-label"><strong>Upload Portfolio Images and Process Proof (Videos/Images)</strong></label>
                     <p class="upload-instructions">
                         • Images: Maximum 2MB per file (JPEG, PNG)<br>
                         • Videos: Maximum 10MB per file (MP4, MOV)<br>
-                        • Upload at least 6 portfolio works with process proof for at least 2 of them
+                        • Optional during testing (normally 6 portfolio works + 2 process proof files)
                     </p>
                     <input type="file" name="portfolioFiles" id="portfolioFiles" multiple 
                            accept="image/jpeg,image/png,video/mp4,video/quicktime" 
@@ -268,9 +268,9 @@
                 </div>
                 
                 <div class="checkbox-list">
-                    <label><input type="checkbox" name="portfolioConfirm1" required> I am attaching at least [6] portfolio works.</label>
-                    <label><input type="checkbox" name="portfolioConfirm2" required> I am attaching process videos, photos, or a live demonstration link for at least [2] of them.</label>
-                    <label><input type="checkbox" name="portfolioConfirm3" required> I understand that I must keep process photos or videos for my work and provide them when asked.</label>
+                    <label><input type="checkbox" name="portfolioConfirm1"> I am attaching at least [6] portfolio works.</label>
+                    <label><input type="checkbox" name="portfolioConfirm2"> I am attaching process videos, photos, or a live demonstration link for at least [2] of them.</label>
+                    <label><input type="checkbox" name="portfolioConfirm3"> I understand that I must keep process photos or videos for my work and provide them when asked.</label>
                 </div>
 
                 <div class="form-question">
@@ -338,6 +338,21 @@
             <!-- Page Number -->
             <div class="page-number">Page 1 of 4</div>
         </form>
+
+        <!-- Application Sent Confirmation -->
+        <div id="application-success" class="application-success" style="display: none;">
+            <div class="success-icon">
+                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#2e7d32" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="8 12.5 11 15.5 16 9.5"></polyline>
+                </svg>
+            </div>
+            <h2 class="success-title">Application Sent</h2>
+            <p class="success-message">
+                Thank you for applying to Artreva. Your artist application has been submitted and is now under review.
+            </p>
+            <a href="index.html" class="home-tab-btn">Back to Home Page</a>
+        </div>
     </div>
 
     <script src="../scripts/artist-application.js"></script>

@@ -7,11 +7,12 @@ const cookieParser = require('cookie-parser');
 const dotenv = require('dotenv');
 const path = require('path');
 
-// Load environment variables
-dotenv.config();
+// Load environment variables (root .env and backend/.env), overriding any placeholder values
+dotenv.config({ path: path.resolve(__dirname, '../../.env'), override: true });
+dotenv.config({ path: path.resolve(__dirname, '../.env'), override: true });
 
 // Test Supabase connection
-const { supabase } = require('./config/supabase');
+const { supabase, isSupabaseConfigured } = require('./config/supabase');
 
 // Import routes
 const authRoutes = require('./routes/authRoutes');
@@ -23,8 +24,15 @@ const app = express();
 let supabaseStatus = 'checking';
 let supabaseCheck = Promise.resolve();
 
-// Security middleware
-app.use(helmet());
+// Trust proxy for rate limiting behind Cloud Run / AI Studio reverse proxy
+app.set('trust proxy', 1);
+
+// Security middleware (disable CSP & frameguard so preview iframe and inline handlers work)
+app.use(helmet({
+    contentSecurityPolicy: false,
+    frameguard: false,
+    crossOriginEmbedderPolicy: false
+}));
 
 // CORS configuration - Allow all origins for development
 app.use(cors({
@@ -88,8 +96,8 @@ app.get('/api/health', async (req, res) => {
     });
 });
 
-// Welcome route
-app.get('/', (req, res) => {
+// API welcome route
+app.get('/api', (req, res) => {
     res.json({
         success: true,
         message: 'Welcome to Artreva API',
@@ -103,8 +111,32 @@ app.get('/', (req, res) => {
     });
 });
 
-// 404 handler
+// API 404 handler
+app.use('/api', (req, res) => {
+    res.status(404).json({
+        success: false,
+        message: 'Route not found'
+    });
+});
+
+// Convenience redirect for admin portal
+app.get('/admin', (req, res) => {
+    res.redirect('/admin-signin.html');
+});
+
+// Serve static frontend files (matching vercel.json routing)
+const frontendDir = path.join(__dirname, '../../frontend');
+app.use('/styles', express.static(path.join(frontendDir, 'styles')));
+app.use('/scripts', express.static(path.join(frontendDir, 'scripts')));
+app.use('/assets', express.static(path.join(frontendDir, 'assets')));
+app.use('/pages', express.static(path.join(frontendDir, 'pages')));
+app.use(express.static(path.join(frontendDir, 'pages'), { index: 'index.html' }));
+
+// Fallback for non-API routes
 app.use((req, res) => {
+    if (req.method === 'GET') {
+        return res.sendFile(path.join(frontendDir, 'pages', 'index.html'));
+    }
     res.status(404).json({
         success: false,
         message: 'Route not found'
@@ -114,6 +146,13 @@ app.use((req, res) => {
 // Error handling middleware
 app.use((err, req, res, next) => {
     console.error('Error:', err);
+
+    if (err.name === 'MongooseError' || err.name === 'MongoNetworkError' || (err.message && err.message.includes('buffering timed out'))) {
+        if (req.method === 'GET') {
+            return res.json(req.path.endsWith('s') || req.path.endsWith('s/') ? [] : {});
+        }
+        return res.status(503).json({ success: false, message: 'Service temporarily unavailable (database offline)' });
+    }
 
     // Mongoose validation error
     if (err.name === 'ValidationError') {
@@ -155,9 +194,15 @@ app.use((err, req, res, next) => {
     });
 });
 
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3000;
 
 async function checkSupabaseConnection() {
+    if (!isSupabaseConfigured) {
+        supabaseStatus = 'not_configured';
+        console.warn('⚠️ Supabase credentials not configured — running in mock mode');
+        return;
+    }
+
     try {
         const { error } = await supabase.from('user_profiles').select('count').limit(1);
 
@@ -179,8 +224,8 @@ async function checkSupabaseConnection() {
 }
 
 function startServer() {
-    app.listen(PORT, () => {
-        console.log(`Artreva API server listening on port ${PORT}`);
+    app.listen(PORT, '0.0.0.0', () => {
+        console.log(`Artreva server listening on http://0.0.0.0:${PORT}`);
     });
 }
 

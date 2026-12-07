@@ -84,49 +84,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         }
 
-        // Validate portfolio confirms
-        const portfolioConfirms = ['portfolioConfirm1', 'portfolioConfirm2', 'portfolioConfirm3'];
-        for (const confId of portfolioConfirms) {
-            const checkbox = document.querySelector(`input[name="${confId}"]`);
-            if (checkbox && !checkbox.checked) {
-                alert('Please confirm all portfolio requirements.');
-                checkbox.focus();
-                return;
-            }
-        }
-
-        // Validate file uploads
-        if (uploadedFiles.length < 6) {
-            alert('Please upload at least 6 portfolio files (images or videos) to meet the minimum requirement.');
-            portfolioFilesInput.focus();
-            return;
-        }
-
-        // Check if at least some files are images (portfolio works)
-        const imageCount = uploadedFiles.filter(file => {
-            const ext = file.name.split('.').pop().toLowerCase();
-            return ['jpg', 'jpeg', 'png'].includes(ext);
-        }).length;
-
-        if (imageCount < 6) {
-            alert('Please upload at least 6 portfolio images.');
-            portfolioFilesInput.focus();
-            return;
-        }
-
-        // Check at least 2 files are videos (process proof)
-        const videoCount = uploadedFiles.filter(file => {
-            const ext = file.name.split('.').pop().toLowerCase();
-            return ['mp4', 'mov'].includes(ext);
-        }).length;
-
-        if (videoCount < 2 && uploadedFiles.length < 8) {
-            const confirmProceed = confirm('We recommend uploading at least 2 process proof videos. Do you want to proceed anyway?');
-            if (!confirmProceed) {
-                portfolioFilesInput.focus();
-                return;
-            }
-        }
+        // Portfolio files, process proof, and profile links are optional during testing
 
         // Validate age (must be 18 or older)
         const dobInput = document.querySelector('input[name="dateOfBirth"]');
@@ -144,18 +102,54 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Collect form data
         const formData = new FormData(applicationForm);
+        const submitBtn = applicationForm.querySelector('button[type="submit"]');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Submitting...';
+        }
 
-        console.log('Artist application submitted');
-        console.log('Applicant email:', formData.get('emailAddress'));
-        console.log('Artist name:', formData.get('artistName'));
+        try {
+            const token = localStorage.getItem('token');
+            const headers = {};
+            if (token) {
+                headers['Authorization'] = `Bearer ${token}`;
+            }
 
-        // TODO: Send to backend API
-        alert('Thank you for applying to Artreva!\n\nWe will review your application and reply within 2 working days via email.');
-        
-        // Redirect to landing page
-        setTimeout(() => {
-            window.location.href = 'index.html';
-        }, 2000);
+            const response = await fetch('/api/artists/apply', {
+                method: 'POST',
+                headers,
+                body: formData
+            });
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                alert(data.message || 'Unable to submit application. Please check your details.');
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Submit Application';
+                }
+                return;
+            }
+
+            const introText = document.querySelector('.intro-text');
+            const formTitle = document.querySelector('.form-title');
+            const successBox = document.getElementById('application-success');
+
+            applicationForm.style.display = 'none';
+            if (introText) introText.style.display = 'none';
+            if (formTitle) formTitle.style.display = 'none';
+            if (successBox) {
+                successBox.style.display = 'block';
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        } catch (error) {
+            console.error('Artist application submit error:', error);
+            alert('Unable to connect to server. Please try again.');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Submit Application';
+            }
+        }
     });
 
     // Auto-format phone number

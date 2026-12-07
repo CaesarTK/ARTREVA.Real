@@ -1,7 +1,5 @@
 // Admin Authentication JavaScript
-const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? 'http://localhost:5000/api'
-    : '/api';
+const API_URL = '/api';
 
 document.addEventListener('DOMContentLoaded', () => {
     console.log('Admin auth page loaded');
@@ -28,9 +26,20 @@ document.addEventListener('DOMContentLoaded', () => {
             const remember = document.getElementById('remember').checked;
             const submitBtn = adminForm.querySelector('button[type="submit"]');
 
-            // Validate admin email domain
-            if (!email.includes('@artreva.com')) {
-                alert('Please use a valid Artreva administrator email');
+            const errorBox = document.getElementById('admin-login-error');
+            const showError = (msg) => {
+                if (errorBox) {
+                    errorBox.textContent = msg;
+                    errorBox.style.display = 'block';
+                } else {
+                    alert(msg);
+                }
+            };
+            if (errorBox) errorBox.style.display = 'none';
+
+            // Validate admin email format
+            if (!email || !email.includes('@')) {
+                showError('Please enter a valid administrator email');
                 return;
             }
 
@@ -65,15 +74,15 @@ document.addEventListener('DOMContentLoaded', () => {
                     // Redirect to admin dashboard
                     window.location.href = 'admin-dashboard.html';
                 } else {
-                    alert(data.message || 'Invalid email or password. Please try again.');
+                    showError(data.message || 'Invalid email or password. Please try again.');
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Sign In';
+                    submitBtn.textContent = 'Sign in securely';
                 }
             } catch (error) {
                 console.error('Admin sign in error:', error);
-                alert('Unable to connect to server. Please make sure the backend is running on port 5000.');
+                showError('Unable to connect to server. Please try again.');
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Sign In';
+                submitBtn.textContent = 'Sign in securely';
             }
         });
     }

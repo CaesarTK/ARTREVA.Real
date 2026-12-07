@@ -1,7 +1,5 @@
 // Account Page JavaScript
-const API_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? 'http://localhost:5000/api'
-    : '/api';
+const API_URL = '/api';
 
 document.addEventListener('DOMContentLoaded', () => {
     console.log('Account page loaded');

@@ -10,8 +10,12 @@ router.post('/auth/signin', adminAuthController.signin);
 // Protected admin routes
 router.use(protectAdmin);
 
-// Admin profile
+// Admin profile & admin account management
 router.get('/auth/me', adminAuthController.getMe);
+router.get('/admins', adminAuthController.listAdmins);
+router.post('/admins', adminAuthController.createAdmin);
+router.post('/admins/replace', adminAuthController.replaceCurrentAdmin);
+router.delete('/admins/:id', adminAuthController.deleteAdmin);
 
 // Dashboard statistics
 router.get('/stats', adminController.getDashboardStats);

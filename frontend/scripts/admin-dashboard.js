@@ -1,46 +1,40 @@
 // Admin Dashboard JavaScript
+const API_URL = '/api';
+
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('Admin dashboard loaded');
-
-    // Check if admin is logged in
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
+    const adminToken = localStorage.getItem('adminToken');
     const adminEmail = localStorage.getItem('adminEmail');
+    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
 
-    if (!adminLoggedIn || adminLoggedIn !== 'true') {
-        // Redirect to admin sign-in if not logged in
+    if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
         window.location.href = 'admin-signin.html';
         return;
     }
 
-    // Set admin name in greeting (extract from email)
-    const adminName = adminEmail ? adminEmail.split('@')[0] : 'Admin';
+    // Set admin name in greeting
+    const adminName = storedAdmin.fullName || (adminEmail ? adminEmail.split('@')[0] : 'Admin');
     const greetingTitle = document.querySelector('.greeting-title');
     if (greetingTitle) {
         const hour = new Date().getHours();
         let greeting = 'Good evening';
         if (hour < 12) greeting = 'Good morning';
         else if (hour < 18) greeting = 'Good afternoon';
-        
+
         greetingTitle.textContent = `${greeting}, ${adminName.charAt(0).toUpperCase() + adminName.slice(1)}`;
     }
+
+    loadDashboardOverview();
 
     // Navigation handling
     const navItems = document.querySelectorAll('.nav-item');
     navItems.forEach(item => {
         item.addEventListener('click', (e) => {
             e.preventDefault();
-            
-            // Remove active class from all items
             navItems.forEach(nav => nav.classList.remove('active'));
-            
-            // Add active class to clicked item
             item.classList.add('active');
-            
-            // Handle navigation based on href
+
             const href = item.getAttribute('href');
-            console.log('Navigate to:', href);
-            
-            // Navigate to page
             if (href === '#artists') {
                 window.location.href = 'admin-artists.html';
             } else if (href === '#messages') {
@@ -61,9 +55,9 @@ document.addEventListener('DOMContentLoaded', () => {
     const adminProfile = document.querySelector('.admin-profile');
     if (adminProfile) {
         adminProfile.addEventListener('click', () => {
-            // TODO: Show dropdown menu with logout option
-            const confirmLogout = confirm('Do you want to sign out?');
-            if (confirmLogout) {
+            if (confirm('Do you want to sign out?')) {
+                localStorage.removeItem('adminToken');
+                localStorage.removeItem('admin');
                 localStorage.removeItem('adminLoggedIn');
                 localStorage.removeItem('adminEmail');
                 window.location.href = 'admin-signin.html';
@@ -71,52 +65,104 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Notification button
-    const notificationBtn = document.querySelector('.notification-btn');
-    if (notificationBtn) {
-        notificationBtn.addEventListener('click', () => {
-            alert('Notifications feature coming soon!');
-        });
-    }
-
-    // Search functionality
-    const searchInput = document.querySelector('.search-box input');
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            const query = e.target.value.toLowerCase();
-            console.log('Search query:', query);
-            // TODO: Implement search filtering
-        });
-    }
-
-    // Attention items click handlers
-    const attentionItems = document.querySelectorAll('.attention-item');
-    attentionItems.forEach(item => {
-        item.addEventListener('click', (e) => {
-            e.preventDefault();
-            console.log('Attention item clicked');
-            // TODO: Navigate to specific section
-        });
-    });
-
-    // Review queue button
+    // Review queue button & attention links go to artists queue
     const reviewQueueBtn = document.querySelector('.review-queue-btn');
     if (reviewQueueBtn) {
         reviewQueueBtn.addEventListener('click', () => {
-            console.log('Review queue clicked');
-            // TODO: Navigate to review queue page
-            alert('Review queue feature coming soon!');
+            window.location.href = 'admin-artists.html';
         });
     }
 
-    // View all link
     const viewAllLink = document.querySelector('.view-all-link');
     if (viewAllLink) {
         viewAllLink.addEventListener('click', (e) => {
             e.preventDefault();
-            console.log('View all activities clicked');
-            // TODO: Show all activities
-            alert('Full activity log feature coming soon!');
+            window.location.href = 'admin-artists.html';
+        });
+    }
+
+    const pendingItem = document.querySelectorAll('.attention-item')[1];
+    if (pendingItem) {
+        pendingItem.addEventListener('click', (e) => {
+            e.preventDefault();
+            window.location.href = 'admin-artists.html';
         });
     }
 });
+
+async function loadDashboardOverview() {
+    const adminToken = localStorage.getItem('adminToken');
+
+    try {
+        const [statsRes, appsRes] = await Promise.all([
+            fetch(`${API_URL}/admin/stats`, {
+                headers: { 'Authorization': `Bearer ${adminToken}` }
+            }),
+            fetch(`${API_URL}/admin/artists/applications?status=all&limit=10`, {
+                headers: { 'Authorization': `Bearer ${adminToken}` }
+            })
+        ]);
+
+        if (statsRes.status === 401 || statsRes.status === 403) {
+            localStorage.removeItem('adminToken');
+            localStorage.removeItem('adminLoggedIn');
+            window.location.href = 'admin-signin.html';
+            return;
+        }
+
+        const statsData = await statsRes.json();
+        const appsData = await appsRes.json();
+
+        const applications = appsData.success && Array.isArray(appsData.applications) ? appsData.applications : [];
+        const approvedCount = applications.filter(a => a.application_status === 'approved').length;
+        const pendingCount = statsData.stats?.pendingApplications ?? applications.filter(a => a.application_status === 'pending').length;
+        const rejectedCount = applications.filter(a => a.application_status === 'rejected').length;
+        const totalArtistsCount = statsData.stats?.totalArtists ?? approvedCount;
+
+        // Update 4 stat cards
+        const statValues = document.querySelectorAll('.stats-grid .stat-value');
+        if (statValues.length >= 4) {
+            statValues[0].textContent = String(applications.length || totalArtistsCount);
+            statValues[1].textContent = String(approvedCount);
+            statValues[2].textContent = String(pendingCount);
+            statValues[3].textContent = String(rejectedCount);
+        }
+
+        // Update "pending applications" count in Needs attention
+        const pendingBadge = document.querySelectorAll('.attention-item .attention-content strong')[1];
+        if (pendingBadge) {
+            pendingBadge.textContent = String(pendingCount);
+        }
+
+        // Populate Recent activity
+        const activityList = document.querySelector('.activity-list');
+        if (activityList && applications.length > 0) {
+            activityList.innerHTML = applications.slice(0, 5).map(app => {
+                const name = app.user_profiles?.full_name || app.account_name || 'Artist';
+                const status = app.application_status || 'pending';
+                const iconClass = status === 'approved' ? 'success' : status === 'rejected' ? 'error' : 'info';
+                const iconChar = status === 'approved' ? '✓' : status === 'rejected' ? '!' : '📄';
+                const timeStr = app.created_at ? new Date(app.created_at).toLocaleString() : 'Recently';
+                return `
+                    <div class="activity-item">
+                        <div class="activity-icon ${iconClass}">${iconChar}</div>
+                        <div class="activity-content">
+                            <p class="activity-text"><strong>${escapeHtml(name)}</strong> submitted an artist application (${escapeHtml(status)})</p>
+                            <span class="activity-time">${escapeHtml(timeStr)}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+    } catch (error) {
+        console.error('Error loading dashboard stats:', error);
+    }
+}
+
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}

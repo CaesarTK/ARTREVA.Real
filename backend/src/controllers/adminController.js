@@ -1,5 +1,45 @@
 const { supabase, supabaseAdmin } = require('../config/supabase');
 
+async function attachProfiles(artists) {
+  if (!Array.isArray(artists) || artists.length === 0) return artists || [];
+
+  const userIds = [...new Set(artists.map(a => a.user_id).filter(Boolean))];
+  const profileMap = new Map();
+  const emailMap = new Map();
+
+  if (userIds.length > 0) {
+    const { data: profiles } = await supabaseAdmin
+      .from('user_profiles')
+      .select('id, full_name')
+      .in('id', userIds);
+
+    (profiles || []).forEach(p => profileMap.set(p.id, p));
+
+    if (supabaseAdmin.auth?.admin?.listUsers) {
+      try {
+        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
+        (usersData?.users || []).forEach(u => {
+          emailMap.set(u.id, u.email || '');
+        });
+      } catch (_e) {}
+    }
+  }
+
+  return artists.map(artist => {
+    const prof = profileMap.get(artist.user_id);
+    const existing = artist.user_profiles;
+    const fullName = existing?.full_name || prof?.full_name || artist.account_name || 'Artist Applicant';
+    const email = existing?.email || prof?.email || emailMap.get(artist.user_id) || '';
+    return {
+      ...artist,
+      user_profiles: {
+        full_name: fullName,
+        email
+      }
+    };
+  });
+}
+
 // @desc    Get all artist applications
 // @route   GET /api/admin/artists/applications
 // @access  Private (Admin)
@@ -12,7 +52,6 @@ exports.getArtistApplications = async (req, res) => {
       .from('artists')
       .select(`
         *,
-        user_profiles!inner(full_name),
         portfolio_files(*)
       `, { count: 'exact' });
 
@@ -31,12 +70,14 @@ exports.getArtistApplications = async (req, res) => {
       });
     }
 
+    const enrichedApplications = await attachProfiles(applications || []);
+
     res.status(200).json({
       success: true,
-      applications,
-      totalPages: Math.ceil(count / limit),
+      applications: enrichedApplications,
+      totalPages: Math.ceil((count || 0) / limit),
       currentPage: parseInt(page),
-      totalApplications: count
+      totalApplications: count || 0
     });
   } catch (error) {
     console.error('Get applications error:', error);
@@ -56,7 +97,6 @@ exports.getArtistApplication = async (req, res) => {
       .from('artists')
       .select(`
         *,
-        user_profiles!inner(full_name),
         portfolio_files(*)
       `)
       .eq('id', req.params.id)
@@ -69,9 +109,11 @@ exports.getArtistApplication = async (req, res) => {
       });
     }
 
+    const [enriched] = await attachProfiles([application]);
+
     res.status(200).json({
       success: true,
-      application
+      application: enriched
     });
   } catch (error) {
     console.error('Get application error:', error);
@@ -89,7 +131,7 @@ exports.approveArtistApplication = async (req, res) => {
   try {
     const { data: artist, error: fetchError } = await supabaseAdmin
       .from('artists')
-      .select('*, user_profiles!inner(full_name)')
+      .select('*')
       .eq('id', req.params.id)
       .single();
 
@@ -245,12 +287,11 @@ exports.getDashboardStats = async (req, res) => {
     // Get recent applications
     const { data: recentApplications } = await supabaseAdmin
       .from('artists')
-      .select(`
-        *,
-        user_profiles!inner(full_name)
-      `)
+      .select('*')
       .order('created_at', { ascending: false })
       .limit(10);
+
+    const enrichedRecent = await attachProfiles(recentApplications || []);
 
     // Get recent commissions
     const { data: recentCommissions } = await supabaseAdmin
@@ -269,7 +310,7 @@ exports.getDashboardStats = async (req, res) => {
         activeCommissions: activeCommissions || 0,
         totalRevenue: 0 // Placeholder
       },
-      recentApplications: recentApplications || [],
+      recentApplications: enrichedRecent,
       recentCommissions: recentCommissions || []
     });
   } catch (error) {
@@ -308,9 +349,20 @@ exports.getAllUsers = async (req, res) => {
       });
     }
 
+    const emailMap = new Map();
+    if (supabaseAdmin.auth?.admin?.listUsers) {
+      const { data: usersData } = await supabaseAdmin.auth.admin.listUsers().catch(() => ({ data: null }));
+      (usersData?.users || []).forEach(u => emailMap.set(u.id, u.email || ''));
+    }
+
+    const enrichedUsers = (users || []).map(u => ({
+      ...u,
+      email: u.email || emailMap.get(u.id) || ''
+    }));
+
     res.status(200).json({
       success: true,
-      users: users || [],
+      users: enrichedUsers,
       totalPages: Math.ceil((count || 0) / limit),
       currentPage: parseInt(page),
       totalUsers: count || 0

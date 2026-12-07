@@ -33,17 +33,60 @@
 
         <div class="dashboard-content">
             <div class="settings-header"><h1 class="page-main-title">Settings</h1><p class="page-subtitle">Manage your admin workspace and platform preferences.</p></div>
-            <div class="settings-tabs"><button class="settings-tab active">Profile</button><button class="settings-tab">Security</button><button class="settings-tab">Team access</button><button class="settings-tab">Platform</button></div>
-            <div class="settings-content-layout">
+            <div class="settings-tabs">
+                <button class="settings-tab active" data-tab="profile">Profile</button>
+                <button class="settings-tab" data-tab="security">Security</button>
+                <button class="settings-tab" data-tab="team">Team access</button>
+                <button class="settings-tab" data-tab="platform">Platform</button>
+            </div>
+            <div id="tab-profile" class="settings-content-layout settings-panel">
                 <div class="settings-form-section">
                     <h3 class="section-title-sm">Profile</h3><p class="section-subtitle-sm">Update your admin details and preferences.</p>
-                    <form class="settings-form"><div class="form-group"><label>Admin name</label><input type="text" value="Amina Yusuf" /></div><div class="form-group"><label>Work email</label><input type="email" value="amina@artreva.com" /></div><div class="form-group"><label>Role</label><input type="text" value="Super admin" disabled /></div><div class="form-group"><label>Language</label><select><option>English</option></select></div><div class="form-group"><label>Time zone</label><select><option>Africa/Lagos (WAT)</option></select></div><button type="submit" class="btn-save-settings">Save changes</button></form>
+                    <form class="settings-form">
+                        <div class="form-group"><label>Admin name</label><input type="text" id="profile-admin-name" value="Artreva Admin" /></div>
+                        <div class="form-group"><label>Work email</label><input type="email" id="profile-admin-email" value="admin@artreva.com" /></div>
+                        <div class="form-group"><label>Role</label><input type="text" id="profile-admin-role" value="Super admin" disabled /></div>
+                        <div class="form-group"><label>Language</label><select><option>English</option></select></div>
+                        <div class="form-group"><label>Time zone</label><select><option>Africa/Lagos (WAT)</option></select></div>
+                        <button type="submit" class="btn-save-settings">Save changes</button>
+                    </form>
                 </div>
                 <div class="settings-security-section">
                     <h3 class="section-title-sm">Security</h3><p class="section-subtitle-sm">Keep your account secure.</p>
                     <div class="security-card"><div class="security-icon">🔒</div><div class="security-info"><strong>Two-factor authentication</strong><p class="security-status enabled">● Enabled</p></div><button class="btn-manage">Manage</button></div>
                     <div class="security-card"><div class="security-icon">🕐</div><div class="security-info"><strong>Last password change</strong><p class="security-date">Oct 18, 2026</p></div><button class="btn-update-password">Update password</button></div>
                     <div class="security-notice">ℹ️ Changes to admin access are recorded in the audit log.</div>
+                </div>
+            </div>
+
+            <div id="tab-team" class="settings-content-layout settings-panel" style="display: none;">
+                <div class="settings-form-section">
+                    <h3 class="section-title-sm">Replace Current Admin</h3>
+                    <p class="section-subtitle-sm">Create a new administrator account and delete the currently signed-in admin.</p>
+                    <div id="admin-action-status" class="admin-status-banner" style="display: none;"></div>
+                    <form id="replace-admin-form" class="settings-form">
+                        <div class="form-group">
+                            <label for="new-admin-name">New admin full name</label>
+                            <input type="text" id="new-admin-name" placeholder="Enter full name" required />
+                        </div>
+                        <div class="form-group">
+                            <label for="new-admin-email">New admin email</label>
+                            <input type="email" id="new-admin-email" placeholder="newadmin@example.com" required />
+                        </div>
+                        <div class="form-group">
+                            <label for="new-admin-password">New password (min 8 characters)</label>
+                            <input type="password" id="new-admin-password" minlength="8" placeholder="Enter new password" required />
+                        </div>
+                        <div class="admin-action-buttons">
+                            <button type="submit" class="btn-save-settings" id="replace-admin-btn">Delete Current Admin & Create New</button>
+                            <button type="button" class="btn-manage" id="add-admin-btn">Add Without Deleting</button>
+                        </div>
+                    </form>
+                </div>
+                <div class="settings-security-section">
+                    <h3 class="section-title-sm">Current Admins</h3>
+                    <p class="section-subtitle-sm">Manage administrator accounts.</p>
+                    <div id="admins-list" class="admins-list"></div>
                 </div>
             </div>
             <div class="page-tagline-bottom"><p>More art.<br>More good.</p></div>

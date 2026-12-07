@@ -43,7 +43,8 @@ const upload = multer({
 const portfolioUpload = (req, res, next) => {
   const uploadFields = upload.fields([
     { name: 'portfolioImages', maxCount: 10 },
-    { name: 'portfolioVideos', maxCount: 5 }
+    { name: 'portfolioVideos', maxCount: 5 },
+    { name: 'portfolioFiles', maxCount: 15 }
   ]);
 
   uploadFields(req, res, (err) => {

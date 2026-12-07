@@ -1,41 +1,42 @@
-const { supabase, supabaseAdmin } = require('../config/supabase');
+const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 
 // @desc    Submit artist application
 // @route   POST /api/artists/apply
-// @access  Private
+// @access  Public / Private
 exports.applyAsArtist = async (req, res) => {
   try {
-    const userId = req.user.id;
+    const crypto = require('crypto');
+    let userId = req.user?.id || null;
 
-    // Check if user already has an application
-    const { data: existingApplication } = await supabase
-      .from('artists')
-      .select('id')
-      .eq('user_id', userId)
-      .single();
+    // Check if authenticated user already has an application
+    if (userId) {
+      const { data: existingApplication } = await supabaseAdmin
+        .from('artists')
+        .select('id')
+        .eq('user_id', userId)
+        .single();
 
-    if (existingApplication) {
-      return res.status(400).json({
-        success: false,
-        message: 'You have already submitted an artist application'
-      });
+      if (existingApplication) {
+        return res.status(400).json({
+          success: false,
+          message: 'You have already submitted an artist application'
+        });
+      }
     }
 
-    // Validate required fields
-    const {
-      phoneNumber,
-      state,
-      address,
-      yearsOfExperience,
-      completedOrders,
-      bankName,
-      accountNumber,
-      accountName,
-      signature
-    } = req.body;
+    // Normalize fields from both API payloads and artist-application.html form
+    const phoneNumber = req.body.phoneNumber;
+    const state = req.body.state || req.body.cityState;
+    const address = req.body.address || req.body.fullAddress;
+    const yearsOfExperience = req.body.yearsOfExperience ?? req.body.yearsExperience;
+    const completedOrders = req.body.completedOrders ?? req.body.orderCapacity ?? '0';
+    const bankName = req.body.bankName;
+    const accountNumber = (req.body.accountNumber || '').trim();
+    const accountName = req.body.accountName;
+    const signature = req.body.signature;
 
-    if (!phoneNumber || !state || !address || !yearsOfExperience || 
-        !completedOrders || !bankName || !accountNumber || !accountName || !signature) {
+    if (!phoneNumber || !state || !address || yearsOfExperience === undefined || yearsOfExperience === '' ||
+        !bankName || !accountNumber || !accountName || !signature) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields'
@@ -50,22 +51,82 @@ exports.applyAsArtist = async (req, res) => {
       });
     }
 
-    // Check if files were uploaded
-    if (!req.files || !req.files.portfolioImages || req.files.portfolioImages.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Please upload at least one portfolio image'
-      });
+    // Ensure a valid auth user & user_profiles record exists for unauthenticated applications
+    if (!userId) {
+      const applicantName = (req.body.fullLegalName || req.body.artistName || accountName || 'Artist Applicant').trim();
+      const rawEmail = (req.body.emailAddress || '').trim().toLowerCase();
+
+      if (isSupabaseConfigured) {
+        const applicantEmail = rawEmail || `applicant_${crypto.randomUUID().slice(0, 8)}@applicant.artreva.local`;
+        const { data: createdAuth, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+          email: applicantEmail,
+          password: crypto.randomUUID(),
+          email_confirm: true,
+          user_metadata: { full_name: applicantName }
+        });
+
+        if (!authErr && createdAuth?.user) {
+          userId = createdAuth.user.id;
+          await supabaseAdmin
+            .from('user_profiles')
+            .upsert({ id: userId, full_name: applicantName, role: 'client' }, { onConflict: 'id' });
+        } else if (rawEmail) {
+          const { data: usersList } = await supabaseAdmin.auth.admin.listUsers();
+          const existingUser = (usersList?.users || []).find(u => (u.email || '').toLowerCase() === rawEmail);
+          if (!existingUser) {
+            return res.status(400).json({
+              success: false,
+              message: authErr?.message || 'Unable to register applicant account'
+            });
+          }
+          userId = existingUser.id;
+          const { data: existingApplication } = await supabaseAdmin
+            .from('artists')
+            .select('id')
+            .eq('user_id', userId)
+            .single();
+          if (existingApplication) {
+            return res.status(400).json({
+              success: false,
+              message: 'An artist application with this email has already been submitted'
+            });
+          }
+          await supabaseAdmin
+            .from('user_profiles')
+            .upsert({ id: userId, full_name: applicantName, role: 'client' }, { onConflict: 'id' });
+        } else {
+          return res.status(400).json({
+            success: false,
+            message: authErr?.message || 'Unable to create applicant user'
+          });
+        }
+      } else {
+        userId = crypto.randomUUID();
+        await supabaseAdmin.from('user_profiles').insert({
+          id: userId,
+          full_name: applicantName,
+          email: rawEmail,
+          role: 'client'
+        });
+      }
     }
 
-    // Upload files to Supabase Storage
+    // Portfolio images, videos, and profile links are optional for testing
     const portfolioImages = [];
     const portfolioVideos = [];
 
-    // Upload images
-    for (const file of req.files.portfolioImages) {
+    const uploadedImages = [
+      ...(req.files?.portfolioImages || []),
+      ...((req.files?.portfolioFiles || []).filter(f => f.mimetype?.startsWith('image/')))
+    ];
+    const uploadedVideos = [
+      ...(req.files?.portfolioVideos || []),
+      ...((req.files?.portfolioFiles || []).filter(f => f.mimetype?.startsWith('video/')))
+    ];
+
+    for (const file of uploadedImages) {
       const fileName = `${userId}_${Date.now()}_${file.originalname}`;
-      const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
+      const { error: uploadError } = await supabaseAdmin.storage
         .from('portfolios')
         .upload(fileName, file.buffer, {
           contentType: file.mimetype,
@@ -80,48 +141,47 @@ exports.applyAsArtist = async (req, res) => {
       const { data: urlData } = supabaseAdmin.storage
         .from('portfolios')
         .getPublicUrl(fileName);
-      
+
       portfolioImages.push(urlData.publicUrl);
     }
 
-    // Upload videos if provided
-    if (req.files.portfolioVideos) {
-      for (const file of req.files.portfolioVideos) {
-        const fileName = `${userId}_${Date.now()}_${file.originalname}`;
-        const { data: uploadData, error: uploadError } = await supabaseAdmin.storage
-          .from('portfolios')
-          .upload(fileName, file.buffer, {
-            contentType: file.mimetype,
-            upsert: false
-          });
+    for (const file of uploadedVideos) {
+      const fileName = `${userId}_${Date.now()}_${file.originalname}`;
+      const { error: uploadError } = await supabaseAdmin.storage
+        .from('portfolios')
+        .upload(fileName, file.buffer, {
+          contentType: file.mimetype,
+          upsert: false
+        });
 
-        if (uploadError) {
-          console.error('Video upload error:', uploadError);
-          continue;
-        }
-
-        const { data: urlData } = supabaseAdmin.storage
-          .from('portfolios')
-          .getPublicUrl(fileName);
-        
-        portfolioVideos.push(urlData.publicUrl);
+      if (uploadError) {
+        console.error('Video upload error:', uploadError);
+        continue;
       }
+
+      const { data: urlData } = supabaseAdmin.storage
+        .from('portfolios')
+        .getPublicUrl(fileName);
+
+      portfolioVideos.push(urlData.publicUrl);
     }
 
     // Create artist application
-    const { data: artist, error } = await supabase
+    const { data: artist, error } = await supabaseAdmin
       .from('artists')
       .insert({
         user_id: userId,
         phone_number: phoneNumber,
         state,
         address,
-        years_of_experience: parseInt(yearsOfExperience),
-        completed_orders: parseInt(completedOrders),
+        years_of_experience: parseInt(yearsOfExperience, 10) || 0,
+        completed_orders: parseInt(completedOrders, 10) || 0,
         bank_name: bankName,
         account_number: accountNumber,
         account_name: accountName,
         signature,
+        bio: req.body.aboutWork || '',
+        specialties: req.body.mainMedium ? [req.body.mainMedium.trim()] : [],
         application_status: 'pending'
       })
       .select()
@@ -134,7 +194,7 @@ exports.applyAsArtist = async (req, res) => {
       });
     }
 
-    // Insert portfolio files
+    // Insert portfolio files only if any were uploaded
     const portfolioEntries = [
       ...portfolioImages.map(url => ({
         artist_id: artist.id,
@@ -150,7 +210,9 @@ exports.applyAsArtist = async (req, res) => {
       }))
     ];
 
-    await supabase.from('portfolio_files').insert(portfolioEntries);
+    if (portfolioEntries.length > 0) {
+      await supabaseAdmin.from('portfolio_files').insert(portfolioEntries);
+    }
 
     res.status(201).json({
       success: true,
@@ -216,7 +278,6 @@ exports.getAllArtists = async (req, res) => {
       .from('artists')
       .select(`
         *,
-        user_profiles!inner(full_name),
         portfolio_files(*)
       `, { count: 'exact' })
       .eq('application_status', 'approved')
@@ -231,12 +292,27 @@ exports.getAllArtists = async (req, res) => {
       });
     }
 
+    const userIds = [...new Set((artists || []).map(a => a.user_id).filter(Boolean))];
+    const profileMap = new Map();
+    if (userIds.length > 0) {
+      const { data: profiles } = await supabaseAdmin
+        .from('user_profiles')
+        .select('id, full_name')
+        .in('id', userIds);
+      (profiles || []).forEach(p => profileMap.set(p.id, p));
+    }
+
+    const enrichedArtists = (artists || []).map(a => ({
+      ...a,
+      user_profiles: a.user_profiles || (profileMap.has(a.user_id) ? { full_name: profileMap.get(a.user_id).full_name } : { full_name: a.account_name || 'Artist' })
+    }));
+
     res.status(200).json({
       success: true,
-      artists,
-      totalPages: Math.ceil(count / limit),
+      artists: enrichedArtists,
+      totalPages: Math.ceil((count || 0) / limit),
       currentPage: parseInt(page),
-      totalArtists: count
+      totalArtists: count || 0
     });
   } catch (error) {
     console.error('Get artists error:', error);
@@ -256,7 +332,6 @@ exports.getArtistById = async (req, res) => {
       .from('artists')
       .select(`
         *,
-        user_profiles!inner(full_name),
         portfolio_files(*)
       `)
       .eq('id', req.params.id)
@@ -270,9 +345,22 @@ exports.getArtistById = async (req, res) => {
       });
     }
 
+    let profile = artist.user_profiles;
+    if (!profile && artist.user_id) {
+      const { data: prof } = await supabaseAdmin
+        .from('user_profiles')
+        .select('full_name')
+        .eq('id', artist.user_id)
+        .single();
+      profile = prof ? { full_name: prof.full_name } : { full_name: artist.account_name || 'Artist' };
+    }
+
     res.status(200).json({
       success: true,
-      artist
+      artist: {
+        ...artist,
+        user_profiles: profile
+      }
     });
   } catch (error) {
     console.error('Get artist error:', error);

@@ -2,10 +2,14 @@
   "name": "artreva-platform",
   "version": "1.0.0",
   "description": "Artreva - Commission marketplace for Nigerian realistic pencil artists",
+  "workspaces": [
+    "backend"
+  ],
   "scripts": {
-    "install-backend": "cd backend && npm install",
-    "dev": "cd backend && npm run dev",
-    "start": "cd backend && npm start",
+    "install-backend": "npm install --workspace=backend",
+    "build": "echo 'Build complete'",
+    "dev": "node backend/src/server.js",
+    "start": "node backend/src/server.js",
     "update-urls": "node update-api-urls.js"
   },
   "keywords": [

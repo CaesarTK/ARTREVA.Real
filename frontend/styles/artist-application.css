@@ -596,3 +596,50 @@ select:focus {
         min-width: 600px;
     }
 }
+
+/* Application Sent Confirmation */
+.application-success {
+    text-align: center;
+    padding: 3.5rem 2rem;
+    background-color: #fafafa;
+    border-radius: 12px;
+    border: 2px solid var(--yellow);
+    margin: 1rem 0;
+}
+
+.success-icon {
+    margin-bottom: 1.25rem;
+}
+
+.success-title {
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 0.75rem;
+}
+
+.success-message {
+    font-size: 1rem;
+    color: var(--text-gray);
+    max-width: 480px;
+    margin: 0 auto 2rem;
+    line-height: 1.6;
+}
+
+.home-tab-btn {
+    display: inline-block;
+    padding: 1rem 2.5rem;
+    background-color: var(--orange);
+    color: #ffffff;
+    text-decoration: none;
+    border-radius: 10px;
+    font-size: 1rem;
+    font-weight: 600;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+    box-shadow: 0 4px 12px rgba(217, 79, 48, 0.3);
+}
+
+.home-tab-btn:hover {
+    background-color: #c04428;
+    transform: translateY(-2px);
+}
