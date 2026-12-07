@@ -2,220 +2,357 @@
 const API_URL = '/api';
 
 let allUsers = [];
-let currentFilter = 'all';
+let pendingAction = null;
 
 document.addEventListener('DOMContentLoaded', () => {
-    console.log('Admin users page loaded');
-    
-    // Check admin authentication
+    const adminLoggedIn = localStorage.getItem('adminLoggedIn');
     const adminToken = localStorage.getItem('adminToken');
-    const admin = JSON.parse(localStorage.getItem('admin') || '{}');
-    
-    if (!adminToken) {
+    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+
+    if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
         window.location.href = 'admin-signin.html';
         return;
     }
 
-    // Load users
-    loadUsers();
+    const displayNameEl = document.getElementById('admin-display-name');
+    const avatarEl = document.getElementById('admin-avatar-initial');
+    const adminName = storedAdmin.fullName || 'Admin';
+    if (displayNameEl) displayNameEl.textContent = adminName;
+    if (avatarEl) avatarEl.textContent = adminName.charAt(0).toUpperCase();
 
-    // Filter tabs
-    const filterTabs = document.querySelectorAll('.filter-tab');
-    filterTabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-            filterTabs.forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
-            currentFilter = tab.getAttribute('data-filter');
-            filterUsers();
+    const logoutTrigger = document.getElementById('admin-logout-trigger');
+    if (logoutTrigger) {
+        logoutTrigger.addEventListener('click', () => {
+            openConfirmModal(
+                'Sign out of Admin',
+                'Are you sure you want to sign out of the Artreva Admin portal?',
+                'Sign out',
+                false,
+                () => {
+                    localStorage.removeItem('adminToken');
+                    localStorage.removeItem('admin');
+                    localStorage.removeItem('adminLoggedIn');
+                    localStorage.removeItem('adminEmail');
+                    window.location.href = 'admin-signin.html';
+                }
+            );
         });
-    });
+    }
 
-    // Search
     const searchInput = document.getElementById('user-search');
-    searchInput.addEventListener('input', (e) => {
-        filterUsers(e.target.value);
-    });
+    const topSearchInput = document.getElementById('top-user-search');
+    const roleFilter = document.getElementById('roleFilter');
+    const statusFilter = document.getElementById('statusFilter');
+    const refreshBtn = document.getElementById('refresh-users-btn');
+
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            if (topSearchInput) topSearchInput.value = searchInput.value;
+            applyFilters();
+        });
+    }
+    if (topSearchInput) {
+        topSearchInput.addEventListener('input', () => {
+            if (searchInput) searchInput.value = topSearchInput.value;
+            applyFilters();
+        });
+    }
+    if (roleFilter) roleFilter.addEventListener('change', applyFilters);
+    if (statusFilter) statusFilter.addEventListener('change', applyFilters);
+    if (refreshBtn) refreshBtn.addEventListener('click', loadUsers);
+
+    const cancelBtn = document.getElementById('confirm-modal-cancel');
+    const proceedBtn = document.getElementById('confirm-modal-proceed');
+    if (cancelBtn) cancelBtn.addEventListener('click', closeConfirmModal);
+    if (proceedBtn) {
+        proceedBtn.addEventListener('click', async () => {
+            const action = pendingAction;
+            closeConfirmModal();
+            if (typeof action === 'function') {
+                await action();
+            }
+        });
+    }
+
+    loadUsers();
 });
 
 async function loadUsers() {
     const adminToken = localStorage.getItem('adminToken');
-    const loadingState = document.getElementById('loading-users');
-    const emptyState = document.getElementById('empty-users');
-    const tableBody = document.getElementById('users-table-body');
+    const tbody = document.getElementById('users-table-body');
 
-    // Show loading
-    loadingState.style.display = 'flex';
-    tableBody.innerHTML = '';
+    if (tbody) {
+        tbody.innerHTML = `
+            <tr class="empty-state-row">
+                <td colspan="5"><div class="empty-state"><p>Loading user accounts...</p></div></td>
+            </tr>
+        `;
+    }
 
     try {
-        const response = await fetch(`${API_URL}/admin/users`, {
+        const res = await fetch(`${API_URL}/admin/users?limit=200`, {
             headers: {
                 'Authorization': `Bearer ${adminToken}`
             }
         });
 
-        const data = await response.json();
-
-        // Hide loading
-        loadingState.style.display = 'none';
-
-        if (data.success && data.users && data.users.length > 0) {
-            allUsers = data.users;
-            displayUsers(allUsers);
-            updateStats(allUsers);
-        } else {
-            emptyState.style.display = 'flex';
-            updateStats([]);
+        if (res.status === 401 || res.status === 403) {
+            localStorage.removeItem('adminToken');
+            localStorage.removeItem('adminLoggedIn');
+            window.location.href = 'admin-signin.html';
+            return;
         }
+
+        const data = await res.json();
+        if (!data.success) {
+            showBanner(data.message || 'Unable to load users.', true);
+            allUsers = [];
+        } else {
+            allUsers = Array.isArray(data.users) ? data.users : [];
+        }
+
+        updateStats(allUsers);
+        applyFilters();
     } catch (error) {
         console.error('Load users error:', error);
-        loadingState.style.display = 'none';
-        emptyState.style.display = 'flex';
-        alert('Error loading users. Please try again.');
+        showBanner('Error loading user accounts. Please try again.', true);
+        if (tbody) {
+            tbody.innerHTML = `
+                <tr class="empty-state-row">
+                    <td colspan="5"><div class="empty-state"><p>Error loading user accounts</p></div></td>
+                </tr>
+            `;
+        }
     }
-}
-
-function displayUsers(users) {
-    const tableBody = document.getElementById('users-table-body');
-    const emptyState = document.getElementById('empty-users');
-
-    if (users.length === 0) {
-        tableBody.innerHTML = '';
-        emptyState.style.display = 'flex';
-        return;
-    }
-
-    emptyState.style.display = 'none';
-    
-    tableBody.innerHTML = users.map(user => `
-        <tr>
-            <td>
-                <div class="user-cell">
-                    <div class="user-avatar">${user.full_name ? user.full_name.charAt(0).toUpperCase() : 'U'}</div>
-                    <div class="user-info">
-                        <div class="user-name">${user.full_name || 'Unknown User'}</div>
-                        <div class="user-id">ID: ${user.id.substring(0, 8)}...</div>
-                    </div>
-                </div>
-            </td>
-            <td>${user.email || 'N/A'}</td>
-            <td>
-                <span class="role-badge ${user.role || 'client'}">
-                    ${(user.role || 'client').charAt(0).toUpperCase() + (user.role || 'client').slice(1)}
-                </span>
-            </td>
-            <td>
-                <span class="status-badge active">Active</span>
-            </td>
-            <td>${formatDate(user.created_at)}</td>
-            <td>
-                <div class="action-buttons">
-                    <button class="btn-icon" onclick="viewUser('${user.id}')" title="View Details">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" stroke="currentColor" stroke-width="2"/>
-                            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                    </button>
-                    <button class="btn-icon" onclick="toggleUserStatus('${user.id}')" title="Toggle Status">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                            <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="2"/>
-                            <path d="M12 6v6l4 2" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                    </button>
-                </div>
-            </td>
-        </tr>
-    `).join('');
-}
-
-function filterUsers(searchTerm = '') {
-    let filtered = allUsers;
-
-    // Filter by role
-    if (currentFilter !== 'all') {
-        filtered = filtered.filter(user => user.role === currentFilter);
-    }
-
-    // Filter by search term
-    if (searchTerm) {
-        const search = searchTerm.toLowerCase();
-        filtered = filtered.filter(user => 
-            (user.full_name && user.full_name.toLowerCase().includes(search)) ||
-            (user.email && user.email.toLowerCase().includes(search))
-        );
-    }
-
-    displayUsers(filtered);
 }
 
 function updateStats(users) {
-    const totalUsers = users.length;
-    const activeUsers = users.length; // All users are active for now
-    const artistUsers = users.filter(u => u.role === 'artist').length;
-    
-    // Calculate new users this month
-    const now = new Date();
-    const thisMonth = now.getMonth();
-    const thisYear = now.getFullYear();
-    const newUsers = users.filter(u => {
-        const userDate = new Date(u.created_at);
-        return userDate.getMonth() === thisMonth && userDate.getFullYear() === thisYear;
-    }).length;
+    const total = users.length;
+    const active = users.filter(u => (u.status || 'active') === 'active').length;
+    const clients = users.filter(u => (u.role || 'client') === 'client').length;
+    const restricted = users.filter(u => u.status === 'suspended' || u.status === 'deactivated').length;
 
-    document.getElementById('total-users').textContent = totalUsers;
-    document.getElementById('active-users').textContent = activeUsers;
-    document.getElementById('artist-users').textContent = artistUsers;
-    document.getElementById('new-users').textContent = newUsers;
+    const setVal = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = String(val);
+    };
+
+    setVal('total-users', total);
+    setVal('active-users', active);
+    setVal('client-users', clients);
+    setVal('restricted-users', restricted);
 }
 
-function viewUser(userId) {
-    // TODO: Implement view user details modal
-    alert(`View user details: ${userId}\n\nComing soon!`);
+function applyFilters() {
+    const query = (document.getElementById('user-search')?.value || '').trim().toLowerCase();
+    const roleVal = (document.getElementById('roleFilter')?.value || 'all').toLowerCase();
+    const statusVal = (document.getElementById('statusFilter')?.value || 'all').toLowerCase();
+
+    let filtered = [...allUsers];
+
+    if (roleVal !== 'all') {
+        filtered = filtered.filter(u => (u.role || 'client').toLowerCase() === roleVal);
+    }
+
+    if (statusVal !== 'all') {
+        filtered = filtered.filter(u => (u.status || 'active').toLowerCase() === statusVal);
+    }
+
+    if (query) {
+        filtered = filtered.filter(u => {
+            const name = (u.full_name || '').toLowerCase();
+            const email = (u.email || '').toLowerCase();
+            const id = (u.id || '').toLowerCase();
+            return name.includes(query) || email.includes(query) || id.includes(query);
+        });
+    }
+
+    renderUsers(filtered);
 }
 
-async function toggleUserStatus(userId) {
-    if (!confirm('Are you sure you want to toggle this user\'s status?')) {
+function renderUsers(users) {
+    const tbody = document.getElementById('users-table-body');
+    const countEl = document.getElementById('users-results-count');
+    if (!tbody) return;
+
+    if (users.length === 0) {
+        tbody.innerHTML = `
+            <tr class="empty-state-row">
+                <td colspan="5">
+                    <div class="empty-state">
+                        <p>No user accounts found</p>
+                        <p class="empty-state-hint">Registered client and artist accounts will appear here</p>
+                    </div>
+                </td>
+            </tr>
+        `;
+        if (countEl) countEl.style.display = 'none';
         return;
     }
 
-    const adminToken = localStorage.getItem('adminToken');
+    tbody.innerHTML = users.map(user => {
+        const name = user.full_name || 'User';
+        const email = user.email || 'No email';
+        const initial = name.charAt(0).toUpperCase();
+        const role = (user.role || 'client').toLowerCase();
+        const roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
+        const status = (user.status || 'active').toLowerCase();
+        const badgeClass = status === 'active' ? 'active' : status === 'suspended' ? 'suspended' : 'deactivated';
+        const statusLabel = status === 'active' ? 'Active' : status === 'suspended' ? 'Suspended' : 'Deactivated';
+        const joinedDate = formatDate(user.created_at);
 
+        const safeNameAttr = escapeHtml(name).replace(/'/g, '&#39;');
+        const safeEmailAttr = escapeHtml(email).replace(/'/g, '&#39;');
+
+        return `
+            <tr>
+                <td>
+                    <div class="artist-info">
+                        <div class="artist-avatar-placeholder">${escapeHtml(initial)}</div>
+                        <div class="artist-details">
+                            <span class="artist-name">${escapeHtml(name)}</span>
+                            <span class="artist-email">${escapeHtml(email)}</span>
+                        </div>
+                    </div>
+                </td>
+                <td>${escapeHtml(roleLabel)}</td>
+                <td><span class="status-badge ${badgeClass}">${statusLabel}</span></td>
+                <td>${joinedDate}</td>
+                <td>
+                    <div class="action-buttons">
+                        ${status === 'active' ? `
+                            <button type="button" class="btn-view" style="background:#FEF3C7;color:#92400E;border-color:#FCD34D;" onclick="promptUserStatus('${user.id}', 'suspended', '${safeNameAttr}', '${safeEmailAttr}')">Suspend</button>
+                            <button type="button" class="btn-view" style="background:#E5E7EB;color:#374151;border-color:#D1D5DB;" onclick="promptUserStatus('${user.id}', 'deactivated', '${safeNameAttr}', '${safeEmailAttr}')">Deactivate</button>
+                        ` : `
+                            <button type="button" class="btn-view" style="background:#D1FAE5;color:#065F46;border-color:#A7F3D0;" onclick="promptUserStatus('${user.id}', 'active', '${safeNameAttr}', '${safeEmailAttr}')">Activate</button>
+                        `}
+                        <button type="button" class="btn-view" style="background:#FEE2E2;color:#991B1B;border-color:#FCA5A5;" onclick="promptDeleteUser('${user.id}', '${safeNameAttr}', '${safeEmailAttr}')">Delete</button>
+                    </div>
+                </td>
+            </tr>
+        `;
+    }).join('');
+
+    if (countEl) {
+        countEl.textContent = `Showing ${users.length} user${users.length === 1 ? '' : 's'}`;
+        countEl.style.display = 'block';
+    }
+}
+
+function promptUserStatus(userId, nextStatus, name, email) {
+    const label = nextStatus === 'active' ? 'Reactivate' : nextStatus === 'deactivated' ? 'Deactivate' : 'Suspend';
+    const desc = nextStatus === 'active'
+        ? `Allow ${name} (${email}) to sign in and use their account again?`
+        : `${label} ${name} (${email})? They will be blocked from signing in until reactivated.`;
+
+    openConfirmModal(`${label} user account`, desc, label, nextStatus !== 'active', async () => {
+        await updateUserStatus(userId, nextStatus);
+    });
+}
+
+function promptDeleteUser(userId, name, email) {
+    openConfirmModal(
+        'Delete user account permanently',
+        `Are you sure you want to permanently delete ${name} (${email})? This removes their login, profile, and artist records and cannot be undone.`,
+        'Delete permanently',
+        true,
+        async () => {
+            await deleteUserAccount(userId);
+        }
+    );
+}
+
+async function updateUserStatus(userId, status) {
+    const adminToken = localStorage.getItem('adminToken');
     try {
-        const response = await fetch(`${API_URL}/admin/users/${userId}/toggle-status`, {
+        const res = await fetch(`${API_URL}/admin/users/${userId}/status`, {
             method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${adminToken}`
+            },
+            body: JSON.stringify({ status })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            showBanner(data.message || 'Unable to update user status.', true);
+            return;
+        }
+        showBanner(data.message || 'User status updated.', false);
+        await loadUsers();
+    } catch (error) {
+        console.error('Update status error:', error);
+        showBanner('Error updating user status.', true);
+    }
+}
+
+async function deleteUserAccount(userId) {
+    const adminToken = localStorage.getItem('adminToken');
+    try {
+        const res = await fetch(`${API_URL}/admin/users/${userId}`, {
+            method: 'DELETE',
             headers: {
                 'Authorization': `Bearer ${adminToken}`
             }
         });
-
-        const data = await response.json();
-
-        if (data.success) {
-            alert('User status updated successfully!');
-            loadUsers(); // Reload the list
-        } else {
-            alert(data.message || 'Failed to update user status');
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            showBanner(data.message || 'Unable to delete user account.', true);
+            return;
         }
+        showBanner(data.message || 'User deleted permanently.', false);
+        await loadUsers();
     } catch (error) {
-        console.error('Toggle status error:', error);
-        alert('Error updating user status');
+        console.error('Delete user error:', error);
+        showBanner('Error deleting user account.', true);
     }
+}
+
+function openConfirmModal(title, message, proceedText, isDanger, onConfirm) {
+    const modal = document.getElementById('user-confirm-modal');
+    const titleEl = document.getElementById('confirm-modal-title');
+    const msgEl = document.getElementById('confirm-modal-message');
+    const proceedBtn = document.getElementById('confirm-modal-proceed');
+    if (!modal || !titleEl || !msgEl || !proceedBtn) return;
+
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    proceedBtn.textContent = proceedText;
+    proceedBtn.style.backgroundColor = isDanger ? '#DC2626' : '#D94F30';
+    pendingAction = onConfirm;
+    modal.style.display = 'flex';
+}
+
+function closeConfirmModal() {
+    const modal = document.getElementById('user-confirm-modal');
+    if (modal) modal.style.display = 'none';
+    pendingAction = null;
+}
+
+function showBanner(message, isError) {
+    const banner = document.getElementById('user-action-banner');
+    if (!banner) return;
+    banner.textContent = message;
+    banner.style.display = 'block';
+    banner.style.background = isError ? '#FEE2E2' : '#D1FAE5';
+    banner.style.color = isError ? '#991B1B' : '#065F46';
+    banner.style.border = isError ? '1px solid #FCA5A5' : '1px solid #A7F3D0';
 }
 
 function formatDate(dateString) {
     if (!dateString) return 'N/A';
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
-        year: 'numeric', 
-        month: 'short', 
-        day: 'numeric' 
+    return date.toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric'
     });
 }
 
-function adminLogout() {
-    if (confirm('Are you sure you want to logout?')) {
-        localStorage.removeItem('adminToken');
-        localStorage.removeItem('admin');
-        window.location.href = 'admin-signin.html';
-    }
+function escapeHtml(str) {
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
 }

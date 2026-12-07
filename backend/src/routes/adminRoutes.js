@@ -28,6 +28,8 @@ router.put('/artists/applications/:id/reject', adminController.rejectArtistAppli
 
 // User management
 router.get('/users', adminController.getAllUsers);
+router.put('/users/:id/status', adminController.updateUserStatus);
 router.put('/users/:id/toggle-status', adminController.toggleUserStatus);
+router.delete('/users/:id', adminController.deleteUser);
 
 module.exports = router;

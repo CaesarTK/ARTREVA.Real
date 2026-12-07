@@ -27,6 +27,15 @@ exports.protect = async (req, res, next) => {
       });
     }
 
+    const accountStatus = user.user_metadata?.account_status;
+    const isBanned = user.banned_until && new Date(user.banned_until) > new Date();
+    if (accountStatus === 'suspended' || accountStatus === 'deactivated' || isBanned) {
+      return res.status(403).json({
+        success: false,
+        message: `Your account has been ${accountStatus === 'deactivated' ? 'deactivated' : 'suspended'}.`
+      });
+    }
+
     // Attach user to request
     req.user = user;
     req.token = token;

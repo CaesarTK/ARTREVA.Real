@@ -3,216 +3,231 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>User Management - Artreva Admin</title>
+    <title>Users - Artreva Admin</title>
     <link rel="stylesheet" href="../styles/admin-dashboard.css">
 </head>
 <body>
-    <div class="admin-dashboard">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <h1 class="logo">Artreva</h1>
+        </div>
+
+        <nav class="sidebar-nav">
+            <a href="admin-dashboard.html" class="nav-item">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                    <polyline points="9 22 9 12 15 12 15 22"></polyline>
+                </svg>
+                <span>Overview</span>
+            </a>
+
+            <a href="admin-artists.html" class="nav-item">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="9" cy="7" r="4"></circle>
+                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                </svg>
+                <span>Artists</span>
+            </a>
+
+            <a href="admin-users.html" class="nav-item active">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+                <span>Users</span>
+            </a>
+
+            <a href="admin-messages.html" class="nav-item">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                </svg>
+                <span>Messages</span>
+            </a>
+
+            <a href="admin-announcements.html" class="nav-item">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <span>Announcements</span>
+            </a>
+
+            <a href="admin-notifications.html" class="nav-item">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                    <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                </svg>
+                <span>Notifications</span>
+            </a>
+
+            <a href="admin-settings.html" class="nav-item">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M12 1v6m0 6v6m-7-7h6m6 0h6"></path>
+                </svg>
+                <span>Settings</span>
+            </a>
+        </nav>
+
+        <div class="sidebar-footer">
+            <p class="tagline">Handmade art.<br>Brighter tomorrows.</p>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="main-content">
         <!-- Top Bar -->
-        <header class="admin-header">
-            <div class="header-left">
-                <div class="logo">Artreva Admin</div>
-            </div>
-            <div class="header-right">
-                <button class="icon-btn notification-btn">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2"/>
-                        <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2"/>
+        <header class="top-bar">
+            <h2 class="page-title">Users</h2>
+
+            <div class="top-bar-actions">
+                <div class="search-box">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.35-4.35"></path>
                     </svg>
-                    <span class="badge">0</span>
-                </button>
-                <div class="admin-profile">
-                    <div class="profile-avatar">A</div>
-                    <span class="profile-name">Admin</span>
+                    <input type="search" id="top-user-search" placeholder="Search users by name or email...">
+                </div>
+
+                <div class="admin-profile" id="admin-logout-trigger" title="Sign out">
+                    <div class="admin-avatar" id="admin-avatar-initial">A</div>
+                    <span id="admin-display-name">Admin</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
                 </div>
             </div>
         </header>
 
-        <div class="admin-content">
-            <!-- Sidebar -->
-            <aside class="admin-sidebar">
-                <nav class="sidebar-nav">
-                    <a href="admin-dashboard.html" class="nav-item">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                            <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
-                            <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
-                            <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
-                            <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                        <span>Dashboard</span>
-                    </a>
-                    <a href="admin-artists.html" class="nav-item">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="2"/>
-                            <circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" stroke="currentColor" stroke-width="2"/>
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                        <span>Artists</span>
-                    </a>
-                    <a href="admin-users.html" class="nav-item active">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="currentColor" stroke-width="2"/>
-                            <circle cx="9" cy="7" r="4" stroke="currentColor" stroke-width="2"/>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                        <span>Users</span>
-                    </a>
-                    <a href="admin-messages.html" class="nav-item">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                        <span>Messages</span>
-                    </a>
-                    <a href="admin-announcements.html" class="nav-item">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                            <path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3zm-8.27 4a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                        <span>Announcements</span>
-                    </a>
-                    <a href="admin-notifications.html" class="nav-item">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2"/>
-                            <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                        <span>Notifications</span>
-                    </a>
-                    <a href="admin-settings.html" class="nav-item">
-                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                            <circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/>
-                            <path d="M12 1v6m0 6v6M1 12h6m6 0h6" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                        <span>Settings</span>
-                    </a>
-                </nav>
+        <!-- Users Content -->
+        <div class="dashboard-content">
+            <div class="artists-header">
+                <div class="artists-header-text">
+                    <h1 class="page-main-title">User Accounts</h1>
+                    <p class="page-subtitle">View all registered accounts and suspend, deactivate, or delete users</p>
+                </div>
+                <button type="button" class="btn-primary" id="refresh-users-btn">Refresh list</button>
+            </div>
 
-                <button class="nav-item logout-btn" onclick="adminLogout()">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" stroke="currentColor" stroke-width="2"/>
-                        <polyline points="16 17 21 12 16 7" stroke="currentColor" stroke-width="2"/>
-                        <line x1="21" y1="12" x2="9" y2="12" stroke="currentColor" stroke-width="2"/>
+            <!-- Feedback Banner -->
+            <div id="user-action-banner" style="display:none; padding: 0.875rem 1.25rem; margin-bottom: 1.5rem; border-radius: 12px; font-size: 0.95rem; font-weight: 500;"></div>
+
+            <!-- Stats Cards -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-icon yellow">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                        </svg>
+                    </div>
+                    <div class="stat-info">
+                        <p class="stat-label">Total users</p>
+                        <p class="stat-value" id="total-users">0</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon green">
+                        <div class="status-dot green"></div>
+                    </div>
+                    <div class="stat-info">
+                        <p class="stat-label">Active</p>
+                        <p class="stat-value" id="active-users">0</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon yellow">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <circle cx="12" cy="12" r="10"></circle>
+                            <polyline points="12 6 12 12 16 14"></polyline>
+                        </svg>
+                    </div>
+                    <div class="stat-info">
+                        <p class="stat-label">Clients</p>
+                        <p class="stat-value" id="client-users">0</p>
+                    </div>
+                </div>
+
+                <div class="stat-card">
+                    <div class="stat-icon red">
+                        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                    </div>
+                    <div class="stat-info">
+                        <p class="stat-label">Suspended / Inactive</p>
+                        <p class="stat-value" id="restricted-users">0</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Filters -->
+            <div class="artists-filters">
+                <div class="search-filter">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.35-4.35"></path>
                     </svg>
-                    <span>Logout</span>
-                </button>
-            </aside>
-
-            <!-- Main Content -->
-            <main class="main-content">
-                <div class="page-header">
-                    <div>
-                        <h1 class="page-title">User Management</h1>
-                        <p class="page-subtitle">Manage all registered users on the platform</p>
-                    </div>
+                    <input type="search" id="user-search" placeholder="Search users by name or email">
                 </div>
 
-                <!-- Stats Cards -->
-                <div class="stats-grid">
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background: rgba(217, 79, 48, 0.1);">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="#D94F30" stroke-width="2"/>
-                                <circle cx="9" cy="7" r="4" stroke="#D94F30" stroke-width="2"/>
-                            </svg>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-value" id="total-users">0</div>
-                            <div class="stat-label">Total Users</div>
-                        </div>
-                    </div>
+                <select class="filter-select" id="roleFilter">
+                    <option value="all">All roles</option>
+                    <option value="client">Clients</option>
+                    <option value="artist">Artists</option>
+                </select>
 
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background: rgba(34, 197, 94, 0.1);">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" stroke="#22c55e" stroke-width="2"/>
-                                <polyline points="22 4 12 14.01 9 11.01" stroke="#22c55e" stroke-width="2"/>
-                            </svg>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-value" id="active-users">0</div>
-                            <div class="stat-label">Active Users</div>
-                        </div>
-                    </div>
+                <select class="filter-select" id="statusFilter">
+                    <option value="all">All statuses</option>
+                    <option value="active">Active</option>
+                    <option value="suspended">Suspended</option>
+                    <option value="deactivated">Deactivated</option>
+                </select>
+            </div>
 
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background: rgba(244, 196, 48, 0.1);">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                                <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="#F4C430" stroke-width="2"/>
-                                <path d="M2 17l10 5 10-5M2 12l10 5 10-5" stroke="#F4C430" stroke-width="2"/>
-                            </svg>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-value" id="artist-users">0</div>
-                            <div class="stat-label">Artists</div>
-                        </div>
-                    </div>
+            <!-- Users Table -->
+            <div class="artists-table-container">
+                <table class="artists-table">
+                    <thead>
+                        <tr>
+                            <th>User</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Joined</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="users-table-body">
+                        <tr class="empty-state-row">
+                            <td colspan="5">
+                                <div class="empty-state">
+                                    <p>Loading user accounts...</p>
+                                </div>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+                <p class="results-count" id="users-results-count" style="display: none;"></p>
+            </div>
+        </div>
+    </main>
 
-                    <div class="stat-card">
-                        <div class="stat-icon" style="background: rgba(59, 130, 246, 0.1);">
-                            <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                                <circle cx="12" cy="12" r="10" stroke="#3b82f6" stroke-width="2"/>
-                                <path d="M12 6v6l4 2" stroke="#3b82f6" stroke-width="2"/>
-                            </svg>
-                        </div>
-                        <div class="stat-content">
-                            <div class="stat-value" id="new-users">0</div>
-                            <div class="stat-label">New This Month</div>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Filter Section -->
-                <div class="content-card">
-                    <div class="card-header">
-                        <div class="filter-tabs">
-                            <button class="filter-tab active" data-filter="all">All Users</button>
-                            <button class="filter-tab" data-filter="client">Clients</button>
-                            <button class="filter-tab" data-filter="artist">Artists</button>
-                        </div>
-                        <div class="search-bar">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
-                                <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
-                                <path d="M21 21l-4.35-4.35" stroke="currentColor" stroke-width="2"/>
-                            </svg>
-                            <input type="text" id="user-search" placeholder="Search users by name or email...">
-                        </div>
-                    </div>
-
-                    <!-- Users Table -->
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>User</th>
-                                    <th>Email</th>
-                                    <th>Role</th>
-                                    <th>Status</th>
-                                    <th>Joined</th>
-                                    <th>Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody id="users-table-body">
-                                <!-- Users will be loaded here -->
-                            </tbody>
-                        </table>
-
-                        <!-- Empty State -->
-                        <div class="empty-state" id="empty-users" style="display: none;">
-                            <svg width="80" height="80" viewBox="0 0 24 24" fill="none" style="opacity: 0.3; margin-bottom: 1rem;">
-                                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke="#D94F30" stroke-width="2"/>
-                                <circle cx="9" cy="7" r="4" stroke="#D94F30" stroke-width="2"/>
-                            </svg>
-                            <h3>No Users Found</h3>
-                            <p>No users match your search criteria.</p>
-                        </div>
-
-                        <!-- Loading State -->
-                        <div class="loading-state" id="loading-users">
-                            <div class="spinner"></div>
-                            <p>Loading users...</p>
-                        </div>
-                    </div>
-                </div>
-            </main>
+    <!-- In-Page Confirmation Modal -->
+    <div id="user-confirm-modal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.55); z-index:1000; align-items:center; justify-content:center; padding:1rem;">
+        <div style="background:#fff; border-radius:16px; max-width:440px; width:100%; padding:1.75rem; box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+            <h3 id="confirm-modal-title" style="font-size:1.25rem; font-weight:600; color:#2B2D42; margin-bottom:0.5rem;">Confirm action</h3>
+            <p id="confirm-modal-message" style="font-size:0.95rem; color:#6B6B7B; margin-bottom:1.5rem;"></p>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+                <button type="button" class="btn-view" id="confirm-modal-cancel">Cancel</button>
+                <button type="button" class="btn-primary" id="confirm-modal-proceed" style="padding:0.6rem 1.25rem;">Confirm</button>
+            </div>
         </div>
     </div>
 

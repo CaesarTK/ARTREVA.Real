@@ -228,6 +228,10 @@ if (isConfigured) {
       if (!record || record.password !== password) {
         return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
       }
+      const status = record.user.user_metadata?.account_status;
+      if (status === 'suspended' || status === 'deactivated' || (record.user.banned_until && new Date(record.user.banned_until) > new Date())) {
+        return { data: { user: null, session: null }, error: { message: 'User is banned' } };
+      }
       const token = `mock_${makeId()}`;
       sessions.set(token, record.user);
       return { data: { user: record.user, session: { access_token: token } }, error: null };
@@ -271,6 +275,30 @@ if (isConfigured) {
         authUsers.set(normalized, { user, password });
         return { data: { user }, error: null };
       },
+      async getUserById(userId) {
+        for (const rec of authUsers.values()) {
+          if (rec.user.id === userId) {
+            return { data: { user: rec.user }, error: null };
+          }
+        }
+        return { data: { user: null }, error: { message: 'User not found' } };
+      },
+      async updateUserById(userId, attrs = {}) {
+        for (const rec of authUsers.values()) {
+          if (rec.user.id === userId) {
+            if (attrs.user_metadata) {
+              rec.user.user_metadata = { ...(rec.user.user_metadata || {}), ...attrs.user_metadata };
+            }
+            if (attrs.ban_duration === 'none') {
+              rec.user.banned_until = null;
+            } else if (attrs.ban_duration) {
+              rec.user.banned_until = new Date(Date.now() + 100 * 365 * 24 * 3600 * 1000).toISOString();
+            }
+            return { data: { user: rec.user }, error: null };
+          }
+        }
+        return { data: { user: null }, error: { message: 'User not found' } };
+      },
       async deleteUser(userId) {
         for (const [email, rec] of authUsers.entries()) {
           if (rec.user.id === userId) {
@@ -282,6 +310,8 @@ if (isConfigured) {
             sessions.delete(token);
           }
         }
+        tables.user_profiles = (tables.user_profiles || []).filter(p => p.id !== userId);
+        tables.artists = (tables.artists || []).filter(a => a.user_id !== userId);
         return { data: {}, error: null };
       },
       async listUsers() {

@@ -322,50 +322,91 @@ exports.getDashboardStats = async (req, res) => {
   }
 };
 
-// @desc    Get all users
+// @desc    Get all regular users (Auth + user_profiles merged, excluding admins)
 // @route   GET /api/admin/users
 // @access  Private (Admin)
 exports.getAllUsers = async (req, res) => {
   try {
-    const { page = 1, limit = 20, role } = req.query;
-    const offset = (page - 1) * limit;
+    const { page = 1, limit = 100, role, status } = req.query;
+    const parsedLimit = Math.max(1, parseInt(limit, 10) || 100);
+    const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+    const offset = (parsedPage - 1) * parsedLimit;
 
-    let query = supabaseAdmin
-      .from('user_profiles')
-      .select('*', { count: 'exact' });
+    const [{ data: profiles }, { data: admins }, { data: artists }] = await Promise.all([
+      supabaseAdmin.from('user_profiles').select('*').order('created_at', { ascending: false }),
+      supabaseAdmin.from('admins').select('id'),
+      supabaseAdmin.from('artists').select('user_id, application_status')
+    ]);
 
-    if (role) {
-      query = query.eq('role', role);
+    const adminIds = new Set((admins || []).map(a => a.id));
+    const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+    const artistMap = new Map((artists || []).map(a => [a.user_id, a]));
+
+    let authUsers = [];
+    if (supabaseAdmin.auth?.admin?.listUsers) {
+      try {
+        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+        authUsers = usersData?.users || [];
+      } catch (_e) {}
     }
 
-    const { data: users, error, count } = await query
-      .order('created_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+    const combinedMap = new Map();
 
-    if (error) {
-      return res.status(400).json({
-        success: false,
-        message: error.message
+    for (const u of authUsers) {
+      if (adminIds.has(u.id)) continue;
+      const prof = profileMap.get(u.id);
+      const artist = artistMap.get(u.id);
+      const metaStatus = u.user_metadata?.account_status;
+      const isBanned = u.banned_until && new Date(u.banned_until) > new Date();
+      const computedStatus = metaStatus || (isBanned ? 'suspended' : 'active');
+      const computedRole = prof?.role || (artist?.application_status === 'approved' ? 'artist' : 'client');
+
+      combinedMap.set(u.id, {
+        id: u.id,
+        full_name: prof?.full_name || u.user_metadata?.full_name || (u.email ? u.email.split('@')[0] : 'User'),
+        email: u.email || prof?.email || '',
+        role: computedRole,
+        status: computedStatus,
+        email_confirmed: Boolean(u.email_confirmed_at),
+        created_at: prof?.created_at || u.created_at
       });
     }
 
-    const emailMap = new Map();
-    if (supabaseAdmin.auth?.admin?.listUsers) {
-      const { data: usersData } = await supabaseAdmin.auth.admin.listUsers().catch(() => ({ data: null }));
-      (usersData?.users || []).forEach(u => emailMap.set(u.id, u.email || ''));
+    // Include any profile rows not returned by listUsers (e.g. mock or legacy rows)
+    for (const prof of (profiles || [])) {
+      if (adminIds.has(prof.id) || combinedMap.has(prof.id)) continue;
+      const artist = artistMap.get(prof.id);
+      combinedMap.set(prof.id, {
+        id: prof.id,
+        full_name: prof.full_name || 'User',
+        email: prof.email || '',
+        role: prof.role || (artist?.application_status === 'approved' ? 'artist' : 'client'),
+        status: prof.status || 'active',
+        email_confirmed: true,
+        created_at: prof.created_at
+      });
     }
 
-    const enrichedUsers = (users || []).map(u => ({
-      ...u,
-      email: u.email || emailMap.get(u.id) || ''
-    }));
+    let users = Array.from(combinedMap.values()).sort(
+      (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    );
+
+    if (role && role !== 'all') {
+      users = users.filter(u => u.role === role);
+    }
+    if (status && status !== 'all') {
+      users = users.filter(u => u.status === status);
+    }
+
+    const totalUsers = users.length;
+    const pagedUsers = users.slice(offset, offset + parsedLimit);
 
     res.status(200).json({
       success: true,
-      users: enrichedUsers,
-      totalPages: Math.ceil((count || 0) / limit),
-      currentPage: parseInt(page),
-      totalUsers: count || 0
+      users: pagedUsers,
+      totalPages: Math.ceil(totalUsers / parsedLimit),
+      currentPage: parsedPage,
+      totalUsers
     });
   } catch (error) {
     console.error('Get users error:', error);
@@ -376,23 +417,144 @@ exports.getAllUsers = async (req, res) => {
   }
 };
 
-// @desc    Deactivate/Activate user
-// @route   PUT /api/admin/users/:id/toggle-status
+// @desc    Update user account status (active, suspended, deactivated)
+// @route   PUT /api/admin/users/:id/status
 // @access  Private (Admin)
-exports.toggleUserStatus = async (req, res) => {
+exports.updateUserStatus = async (req, res) => {
   try {
-    // Note: Supabase Auth doesn't have a built-in "active" field
-    // We would need to implement this with custom logic or use RLS policies
-    
+    const userId = req.params.id;
+    const requestedStatus = (req.body?.status || '').toLowerCase();
+
+    // Never modify an admin account from regular user controls
+    const { data: adminRecord } = await supabaseAdmin
+      .from('admins')
+      .select('id')
+      .eq('id', userId)
+      .single();
+
+    if (adminRecord) {
+      return res.status(403).json({
+        success: false,
+        message: 'Cannot modify an administrator account here. Manage admins in Settings → Team access.'
+      });
+    }
+
+    let existingUser = null;
+    if (supabaseAdmin.auth?.admin?.getUserById) {
+      const { data } = await supabaseAdmin.auth.admin.getUserById(userId).catch(() => ({ data: null }));
+      existingUser = data?.user || null;
+    } else if (supabaseAdmin.auth?.admin?.listUsers) {
+      const { data } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+      existingUser = (data?.users || []).find(u => u.id === userId) || null;
+    }
+
+    if (!existingUser) {
+      return res.status(404).json({
+        success: false,
+        message: 'User account not found'
+      });
+    }
+
+    const currentStatus = existingUser.user_metadata?.account_status ||
+      (existingUser.banned_until && new Date(existingUser.banned_until) > new Date() ? 'suspended' : 'active');
+
+    const nextStatus = ['active', 'suspended', 'deactivated'].includes(requestedStatus)
+      ? requestedStatus
+      : (currentStatus === 'active' ? 'suspended' : 'active');
+
+    const banDuration = nextStatus === 'active' ? 'none' : '876000h';
+
+    const { data: updatedData, error: updateError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+      ban_duration: banDuration,
+      user_metadata: {
+        ...(existingUser.user_metadata || {}),
+        account_status: nextStatus
+      }
+    });
+
+    if (updateError) {
+      return res.status(400).json({
+        success: false,
+        message: updateError.message || 'Failed to update user status'
+      });
+    }
+
+    const actionVerb = nextStatus === 'active'
+      ? 'reactivated'
+      : nextStatus === 'deactivated'
+        ? 'deactivated'
+        : 'suspended';
+
     res.status(200).json({
       success: true,
-      message: 'User status feature coming soon'
+      message: `User account ${actionVerb} successfully`,
+      user: {
+        id: updatedData?.user?.id || userId,
+        status: nextStatus
+      }
     });
   } catch (error) {
-    console.error('Toggle user status error:', error);
+    console.error('Update user status error:', error);
     res.status(500).json({
       success: false,
       message: 'Error updating user status'
+    });
+  }
+};
+
+// @desc    Toggle user status (legacy endpoint)
+// @route   PUT /api/admin/users/:id/toggle-status
+// @access  Private (Admin)
+exports.toggleUserStatus = exports.updateUserStatus;
+
+// @desc    Permanently delete a regular user account
+// @route   DELETE /api/admin/users/:id
+// @access  Private (Admin)
+exports.deleteUser = async (req, res) => {
+  try {
+    const userId = req.params.id;
+
+    if (req.user?.id === userId || req.admin?.id === userId) {
+      return res.status(400).json({
+        success: false,
+        message: 'You cannot delete your own signed-in admin account here.'
+      });
+    }
+
+    const { data: adminRecord } = await supabaseAdmin
+      .from('admins')
+      .select('id')
+      .eq('id', userId)
+      .single();
+
+    if (adminRecord) {
+      return res.status(403).json({
+        success: false,
+        message: 'Cannot delete an administrator account here. Manage admins in Settings → Team access.'
+      });
+    }
+
+    // Remove dependent rows cleanly in case mock mode or constraints apply
+    await supabaseAdmin.from('artists').delete().eq('user_id', userId);
+    await supabaseAdmin.from('user_profiles').delete().eq('id', userId);
+
+    const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId);
+    if (deleteError) {
+      return res.status(400).json({
+        success: false,
+        message: deleteError.message || 'Failed to delete user account'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'User account deleted permanently'
+    });
+  } catch (error) {
+    console.error('Delete user error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error deleting user account'
     });
   }
 };

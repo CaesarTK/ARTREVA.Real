@@ -97,6 +97,15 @@ exports.signin = async (req, res) => {
       });
     }
 
+    const accountStatus = data.user.user_metadata?.account_status;
+    const isBanned = data.user.banned_until && new Date(data.user.banned_until) > new Date();
+    if (accountStatus === 'suspended' || accountStatus === 'deactivated' || isBanned) {
+      return res.status(403).json({
+        success: false,
+        message: `Your account has been ${accountStatus === 'deactivated' ? 'deactivated' : 'suspended'}. Please contact support.`
+      });
+    }
+
     // Get user profile to check role
     const { data: profile } = await supabase
       .from('user_profiles')
