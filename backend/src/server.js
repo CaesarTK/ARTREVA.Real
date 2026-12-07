@@ -20,6 +20,7 @@ const adminRoutes = require('./routes/adminRoutes');
 
 // Initialize Express app
 const app = express();
+let supabaseStatus = 'checking';
 
 // Security middleware
 app.use(helmet());
@@ -65,9 +66,19 @@ app.use('/api/admin', adminRoutes);
 
 // Health check route
 app.get('/api/health', (req, res) => {
-    res.json({
-        success: true,
-        message: 'Artreva API is running',
+    const available = supabaseStatus === 'connected';
+    const message = available
+        ? 'Artreva API is running'
+        : supabaseStatus === 'checking'
+            ? 'Artreva API is running; checking Supabase'
+            : 'Artreva API is running; Supabase is unavailable';
+    res.status(available ? 200 : 503).json({
+        success: available,
+        message,
+        services: {
+            api: 'running',
+            supabase: supabaseStatus
+        },
         timestamp: new Date().toISOString()
     });
 });
@@ -139,40 +150,31 @@ app.use((err, req, res, next) => {
     });
 });
 
-// Test Supabase connection and start server
+// Start the API independently of Supabase so a temporary outage does not stop local development.
 const PORT = process.env.PORT || 5000;
 
 async function startServer() {
+    app.listen(PORT, () => {
+        console.log(`Artreva API server listening on port ${PORT}`);
+    });
+
     try {
-        // Test Supabase connection
-        const { data, error } = await supabase.from('user_profiles').select('count').limit(1);
+        const { error } = await supabase.from('user_profiles').select('count').limit(1);
         
         if (error && error.code !== 'PGRST116') {  // PGRST116 is "no rows" which is fine
             throw error;
         }
 
-        console.log('\n╔═══════════════════════════════════════╗');
-        console.log('║     🎨 ARTREVA API SERVER 🎨         ║');
-        console.log('╠═══════════════════════════════════════╣');
-        console.log('║  Status: ✅ Running                   ║');
-        console.log(`║  Port: ${PORT}                           ║`);
-        console.log(`║  Environment: ${process.env.NODE_ENV || 'development'}            ║`);
-        console.log('║  Database: ✅ Supabase Connected      ║');
-        console.log('╠═══════════════════════════════════════╣');
-        console.log(`║  API: http://localhost:${PORT}/api       ║`);
-        console.log('╚═══════════════════════════════════════╝\n');
-        
-        // Start server
-        app.listen(PORT, () => {
-            console.log('Server ready to accept connections\n');
-        });
+        supabaseStatus = 'connected';
+        console.log('✅ Supabase connected');
     } catch (err) {
-        console.error('❌ Supabase Connection Error:', err.message);
-        console.error('\n💡 Make sure your Supabase credentials are correct in .env!');
+        supabaseStatus = 'unavailable';
+        console.error('⚠️ Supabase connection failed:', err.message);
+        console.error('The API is still running, but database-backed endpoints may fail.');
+        console.error('Check the Supabase project status, network access, and backend/.env values:');
         console.error('   - SUPABASE_URL');
         console.error('   - SUPABASE_ANON_KEY');
         console.error('   - Check your internet connection\n');
-        process.exit(1);
     }
 }
 
