@@ -1,5 +1,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
@@ -18,9 +20,95 @@ if (isConfigured) {
   supabase = createClient(supabaseUrl.trim(), supabaseAnonKey.trim());
   supabaseAdmin = createClient(supabaseUrl.trim(), supabaseServiceKey.trim());
 } else {
-  console.warn('[AI Studio] Supabase not configured — using in-memory mock store');
+  console.warn('[AI Studio] Supabase not configured — using persistent local store');
 
-  // In-memory store for boot & interactive preview without external Supabase
+  const STORE_DIR = path.resolve(__dirname, '../../data');
+  const STORE_FILE = path.join(STORE_DIR, 'artreva-store.json');
+
+  const defaultGalleryImages = [
+    {
+      id: 'gallery-1',
+      section: 'landing',
+      title: 'Hyper-realistic Portrait 1',
+      category: 'Portraits',
+      description: 'Hand-drawn portrait featured on the landing hero.',
+      image_url: '/assets/landing-portfolio-1.jpeg',
+      sort_order: 1,
+      created_at: new Date().toISOString()
+    },
+    {
+      id: 'gallery-2',
+      section: 'landing',
+      title: 'Hyper-realistic Portrait 2',
+      category: 'Portraits',
+      description: 'Fine pencil and charcoal portrait commission.',
+      image_url: '/assets/landing-portfolio-2.png',
+      sort_order: 2,
+      created_at: new Date().toISOString()
+    },
+    {
+      id: 'gallery-3',
+      section: 'landing',
+      title: 'Hyper-realistic Portrait 3',
+      category: 'Portraits',
+      description: 'Detailed expressive hand-drawn artwork.',
+      image_url: '/assets/landing-portfolio-3.jpg',
+      sort_order: 3,
+      created_at: new Date().toISOString()
+    },
+    {
+      id: 'gallery-4',
+      section: 'landing',
+      title: 'Hyper-realistic Portrait 4',
+      category: 'Portraits',
+      description: 'Custom monochrome portrait work.',
+      image_url: '/assets/landing-portfolio-4.png',
+      sort_order: 4,
+      created_at: new Date().toISOString()
+    },
+    {
+      id: 'user-gallery-1',
+      section: 'user',
+      title: 'Hyper-realistic Portrait 1',
+      category: 'Portraits',
+      description: 'Hand-drawn realistic portrait showcased on the landing page.',
+      image_url: '/assets/landing-portfolio-1.jpeg',
+      sort_order: 1,
+      created_at: new Date().toISOString()
+    },
+    {
+      id: 'user-gallery-2',
+      section: 'user',
+      title: 'Hyper-realistic Portrait 2',
+      category: 'Portraits',
+      description: 'Fine pencil and charcoal portrait commission showcased on the landing page.',
+      image_url: '/assets/landing-portfolio-2.png',
+      sort_order: 2,
+      created_at: new Date().toISOString()
+    },
+    {
+      id: 'user-gallery-3',
+      section: 'user',
+      title: 'Hyper-realistic Portrait 3',
+      category: 'Portraits',
+      description: 'Detailed expressive hand-drawn artwork showcased on the landing page.',
+      image_url: '/assets/landing-portfolio-3.jpg',
+      sort_order: 3,
+      created_at: new Date().toISOString()
+    },
+    {
+      id: 'user-gallery-4',
+      section: 'user',
+      title: 'Hyper-realistic Portrait 4',
+      category: 'Portraits',
+      description: 'Custom monochrome portrait work showcased on the landing page.',
+      image_url: '/assets/landing-portfolio-4.png',
+      sort_order: 4,
+      created_at: new Date().toISOString()
+    }
+  ];
+
+  // Persistent local JSON store for boot & preview without external Supabase
   const tables = {
     user_profiles: [],
     artists: [],
@@ -29,126 +117,118 @@ if (isConfigured) {
     messages: [],
     admins: [],
     commissions: [],
-    gallery_images: [
-      {
-        id: 'gallery-1',
-        section: 'landing',
-        title: 'Hyper-realistic Portrait 1',
-        category: 'Portraits',
-        description: 'Hand-drawn portrait featured on the landing hero.',
-        image_url: '/assets/landing-portfolio-1.jpeg',
-        sort_order: 1,
-        created_at: new Date().toISOString()
-      },
-      {
-        id: 'gallery-2',
-        section: 'landing',
-        title: 'Hyper-realistic Portrait 2',
-        category: 'Portraits',
-        description: 'Fine pencil and charcoal portrait commission.',
-        image_url: '/assets/landing-portfolio-2.png',
-        sort_order: 2,
-        created_at: new Date().toISOString()
-      },
-      {
-        id: 'gallery-3',
-        section: 'landing',
-        title: 'Hyper-realistic Portrait 3',
-        category: 'Portraits',
-        description: 'Detailed expressive hand-drawn artwork.',
-        image_url: '/assets/landing-portfolio-3.jpg',
-        sort_order: 3,
-        created_at: new Date().toISOString()
-      },
-      {
-        id: 'gallery-4',
-        section: 'landing',
-        title: 'Hyper-realistic Portrait 4',
-        category: 'Portraits',
-        description: 'Custom monochrome portrait work.',
-        image_url: '/assets/landing-portfolio-4.png',
-        sort_order: 4,
-        created_at: new Date().toISOString()
-      },
-      {
-        id: 'user-gallery-1',
-        section: 'user',
-        title: 'Hyper-realistic Portrait 1',
-        category: 'Portraits',
-        description: 'Hand-drawn realistic portrait showcased on the landing page.',
-        image_url: '/assets/landing-portfolio-1.jpeg',
-        sort_order: 1,
-        created_at: new Date().toISOString()
-      },
-      {
-        id: 'user-gallery-2',
-        section: 'user',
-        title: 'Hyper-realistic Portrait 2',
-        category: 'Portraits',
-        description: 'Fine pencil and charcoal portrait commission showcased on the landing page.',
-        image_url: '/assets/landing-portfolio-2.png',
-        sort_order: 2,
-        created_at: new Date().toISOString()
-      },
-      {
-        id: 'user-gallery-3',
-        section: 'user',
-        title: 'Hyper-realistic Portrait 3',
-        category: 'Portraits',
-        description: 'Detailed expressive hand-drawn artwork showcased on the landing page.',
-        image_url: '/assets/landing-portfolio-3.jpg',
-        sort_order: 3,
-        created_at: new Date().toISOString()
-      },
-      {
-        id: 'user-gallery-4',
-        section: 'user',
-        title: 'Hyper-realistic Portrait 4',
-        category: 'Portraits',
-        description: 'Custom monochrome portrait work showcased on the landing page.',
-        image_url: '/assets/landing-portfolio-4.png',
-        sort_order: 4,
-        created_at: new Date().toISOString()
-      }
-    ]
+    gallery_images: [...defaultGalleryImages]
   };
 
-  const authUsers = new Map(); // email -> user record with password
+  const authUsers = new Map(); // email -> { user, password }
   const sessions = new Map(); // token -> user object
 
   const makeId = () => crypto.randomUUID();
 
-  // Seed default mock admin so Admin Portal works in preview without external Supabase
-  const defaultAdminId = makeId();
-  const defaultAdminUser = {
-    id: defaultAdminId,
-    email: 'admin@artreva.com',
-    email_confirmed_at: new Date().toISOString(),
-    created_at: new Date().toISOString(),
-    user_metadata: { full_name: 'Artreva Admin' }
-  };
-  authUsers.set('admin@artreva.com', {
-    user: defaultAdminUser,
-    password: process.env.MOCK_ADMIN_PASSWORD || 'Admin@123'
-  });
-  tables.admins.push({
-    id: defaultAdminId,
-    full_name: 'Artreva Admin',
-    email: 'admin@artreva.com',
-    role: 'super-admin',
-    permissions: [
-      'manage-artists',
-      'manage-commissions',
-      'manage-users',
-      'send-announcements',
-      'send-notifications',
-      'view-analytics',
-      'manage-admins'
-    ],
-    is_active: true,
-    last_login: null,
-    created_at: defaultAdminUser.created_at
-  });
+  function persistStore() {
+    try {
+      if (!fs.existsSync(STORE_DIR)) {
+        fs.mkdirSync(STORE_DIR, { recursive: true });
+      }
+      const snapshot = {
+        tables,
+        authUsers: Array.from(authUsers.entries()),
+        sessions: Array.from(sessions.entries()).map(([token, u]) => [token, u?.id]).filter(([, uid]) => Boolean(uid))
+      };
+      const tmpPath = `${STORE_FILE}.tmp`;
+      fs.writeFileSync(tmpPath, JSON.stringify(snapshot, null, 2), 'utf8');
+      fs.renameSync(tmpPath, STORE_FILE);
+    } catch (err) {
+      console.error('Failed to persist local store:', err.message);
+    }
+  }
+
+  function loadStore() {
+    try {
+      if (!fs.existsSync(STORE_FILE)) return false;
+      const raw = fs.readFileSync(STORE_FILE, 'utf8');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (parsed.tables && typeof parsed.tables === 'object') {
+        for (const key of Object.keys(tables)) {
+          if (Array.isArray(parsed.tables[key])) {
+            tables[key] = parsed.tables[key];
+          }
+        }
+        // Keep any custom/extra tables added dynamically
+        for (const key of Object.keys(parsed.tables)) {
+          if (!tables[key] && Array.isArray(parsed.tables[key])) {
+            tables[key] = parsed.tables[key];
+          }
+        }
+      }
+      if (Array.isArray(parsed.authUsers)) {
+        for (const [email, rec] of parsed.authUsers) {
+          if (email && rec?.user) {
+            authUsers.set(email, rec);
+          }
+        }
+      }
+      const usersById = new Map();
+      for (const rec of authUsers.values()) {
+        usersById.set(rec.user.id, rec.user);
+      }
+      if (Array.isArray(parsed.sessions)) {
+        for (const [token, uid] of parsed.sessions) {
+          const usr = usersById.get(uid);
+          if (token && usr) {
+            sessions.set(token, usr);
+          }
+        }
+      }
+      return true;
+    } catch (err) {
+      console.error('Failed to load local store, starting fresh:', err.message);
+      return false;
+    }
+  }
+
+  loadStore();
+
+  // Seed default mock admin only if no admins exist yet
+  if (!tables.admins || tables.admins.length === 0) {
+    const existingAdminAuth = authUsers.get('admin@artreva.com');
+    const defaultAdminId = existingAdminAuth?.user?.id || makeId();
+    const defaultAdminUser = existingAdminAuth?.user || {
+      id: defaultAdminId,
+      email: 'admin@artreva.com',
+      email_confirmed_at: new Date().toISOString(),
+      created_at: new Date().toISOString(),
+      user_metadata: { full_name: 'Artreva Admin' }
+    };
+    if (!existingAdminAuth) {
+      authUsers.set('admin@artreva.com', {
+        user: defaultAdminUser,
+        password: process.env.MOCK_ADMIN_PASSWORD || 'Admin@123'
+      });
+    }
+    tables.admins.push({
+      id: defaultAdminId,
+      full_name: 'Artreva Admin',
+      email: 'admin@artreva.com',
+      role: 'super-admin',
+      permissions: [
+        'manage-artists',
+        'manage-commissions',
+        'manage-users',
+        'send-announcements',
+        'send-notifications',
+        'view-analytics',
+        'manage-admins'
+      ],
+      is_active: true,
+      last_login: null,
+      created_at: defaultAdminUser.created_at
+    });
+    persistStore();
+  } else if (!fs.existsSync(STORE_FILE)) {
+    persistStore();
+  }
 
   function createQueryBuilder(tableName) {
     let op = 'select';
@@ -180,6 +260,7 @@ if (isConfigured) {
           ...item
         }));
         store.push(...items);
+        persistStore();
         if (isSingle) {
           return { data: items[0] || null, error: null };
         }
@@ -198,6 +279,7 @@ if (isConfigured) {
             updated.push(store[i]);
           }
         }
+        if (updated.length > 0) persistStore();
         if (isSingle) {
           return { data: updated[0] || null, error: updated[0] ? null : { message: 'Not found' } };
         }
@@ -215,6 +297,7 @@ if (isConfigured) {
             deleted.push(store.splice(i, 1)[0]);
           }
         }
+        if (deleted.length > 0) persistStore();
         return { data: deleted, error: null };
       }
 
@@ -338,6 +421,7 @@ if (isConfigured) {
       });
       const token = `mock_${makeId()}`;
       sessions.set(token, user);
+      persistStore();
       return { data: { user, session: { access_token: token } }, error: null };
     },
     async signInWithPassword({ email, password }) {
@@ -355,6 +439,7 @@ if (isConfigured) {
       }
       const token = `mock_${makeId()}`;
       sessions.set(token, record.user);
+      persistStore();
       return { data: { user: record.user, session: { access_token: token } }, error: null };
     },
     async getUser(token) {
@@ -362,7 +447,12 @@ if (isConfigured) {
       if (!user) {
         return { data: { user: null }, error: { message: 'Invalid token' } };
       }
-      return { data: { user }, error: null };
+      for (const rec of authUsers.values()) {
+        if (rec.user.id === user.id) {
+          return { data: { user: rec.user }, error: null };
+        }
+      }
+      return { data: { user: null }, error: { message: 'Invalid token' } };
     },
     async verifyOtp() {
       return { data: {}, error: null };
@@ -394,6 +484,7 @@ if (isConfigured) {
           user_metadata: user_metadata || {}
         };
         authUsers.set(normalized, { user, password });
+        persistStore();
         return { data: { user }, error: null };
       },
       async getUserById(userId) {
@@ -421,6 +512,7 @@ if (isConfigured) {
                 p.id === userId ? { ...p, status: nextStatus } : p
               );
             }
+            persistStore();
             return { data: { user: rec.user }, error: null };
           }
         }
@@ -446,6 +538,7 @@ if (isConfigured) {
         tables.messages = (tables.messages || []).filter(m => m.recipient_id !== userId && m.sender_id !== userId);
         tables.user_profiles = (tables.user_profiles || []).filter(p => p.id !== userId);
         tables.artists = (tables.artists || []).filter(a => a.user_id !== userId);
+        persistStore();
         return { data: {}, error: null };
       },
       async listUsers() {

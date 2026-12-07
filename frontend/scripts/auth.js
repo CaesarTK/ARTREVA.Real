@@ -97,21 +97,22 @@ document.addEventListener('DOMContentLoaded', () => {
     if (signUpForm) {
         signUpForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            if (authNoticeEl) authNoticeEl.style.display = 'none';
 
-            const fullName = document.getElementById('fullname').value;
-            const email = document.getElementById('email').value;
+            const fullName = document.getElementById('fullname').value.trim();
+            const email = document.getElementById('email').value.trim();
             const password = document.getElementById('password').value;
             const confirmPassword = document.getElementById('confirm-password')?.value || password;
             const terms = document.getElementById('terms').checked;
             const submitBtn = signUpForm.querySelector('button[type="submit"]');
 
             if (!terms) {
-                alert('Please agree to the Terms of Service and Privacy Policy');
+                showAuthNotice('Please agree to the Terms of Service and Privacy Policy');
                 return;
             }
 
             if (password.length < 8) {
-                alert('Password must be at least 8 characters long');
+                showAuthNotice('Password must be at least 8 characters long');
                 return;
             }
 
@@ -147,13 +148,13 @@ document.addEventListener('DOMContentLoaded', () => {
                     localStorage.setItem('showArtistApplyPrompt', 'true');
                     window.location.replace('client-dashboard.html');
                 } else {
-                    alert(data.message || 'Sign up failed. Please try again.');
+                    showAuthNotice(data.message || 'Sign up failed. Please try again.');
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Create account';
                 }
             } catch (error) {
                 console.error('Sign up error:', error);
-                alert('Unable to connect to server. Please try again.');
+                showAuthNotice('Unable to connect to server. Please try again.');
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Create account';
             }
