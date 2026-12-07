@@ -92,6 +92,14 @@
                     <input type="search" id="top-user-search" placeholder="Search users by name or email...">
                 </div>
 
+                <button type="button" class="notification-btn">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    <span class="notification-badge" style="display:none;">0</span>
+                </button>
+
                 <div class="admin-profile" id="admin-logout-trigger" title="Sign out">
                     <div class="admin-avatar" id="admin-avatar-initial">A</div>
                     <span id="admin-display-name">Admin</span>
@@ -231,6 +239,7 @@
         </div>
     </div>
 
+    <script src="../scripts/admin-notifications-bell.js"></script>
     <script src="../scripts/admin-users.js"></script>
 </body>
 </html>

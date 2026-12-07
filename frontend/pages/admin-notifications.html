@@ -36,14 +36,25 @@
 
         <div class="dashboard-content">
             <div class="notifications-header"><h1 class="page-main-title">Notifications</h1><p class="page-subtitle">Updates that need your attention.</p><button class="btn-mark-read">✓ Mark all as read</button></div>
-            <div class="notifications-tabs"><button class="notif-tab active">🔔 All</button><button class="notif-tab">✉️ Unread</button><button class="notif-tab">📦 Archived</button></div>
-            <div class="notifications-filters"><select class="filter-select"><option>All activity</option></select></div>
+            <div class="notifications-tabs">
+                <button type="button" class="notif-tab active" data-tab="all">🔔 All</button>
+                <button type="button" class="notif-tab" data-tab="unread">✉️ Unread</button>
+                <button type="button" class="notif-tab" data-tab="archived">📦 Archived</button>
+            </div>
+            <div class="notifications-filters">
+                <select class="filter-select" id="notif-activity-filter">
+                    <option value="all">All activity</option>
+                    <option value="artist">Artist applications</option>
+                    <option value="user">User signups</option>
+                </select>
+            </div>
             <div class="notifications-list">
-                <div class="empty-state"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path></svg><p>No notifications yet</p><p class="empty-state-hint">Important updates will appear here</p></div>
+                <div class="empty-state"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path></svg><p>Loading notifications...</p></div>
             </div>
             <div class="page-tagline-bottom"><p>More art.<br>More good.</p></div>
         </div>
     </main>
+    <script src="../scripts/admin-notifications-bell.js"></script>
     <script src="../scripts/admin-notifications.js"></script>
 </body>
 </html>
