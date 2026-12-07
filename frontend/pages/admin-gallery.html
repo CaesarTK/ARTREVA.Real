@@ -3,54 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gallery Management - Artreva Admin</title>
+    <title>User Gallery - Artreva Admin</title>
     <link rel="stylesheet" href="../styles/admin-dashboard.css">
     <style>
-        .gallery-room-tabs {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.75rem;
-            margin: 1.25rem 0 1.5rem;
-        }
-        .gallery-room-tab {
-            padding: 0.65rem 1.25rem;
-            border-radius: 10px;
-            border: 1.5px solid #D1D5DB;
-            background: #fff;
-            color: #2B2D42;
-            font-weight: 600;
-            font-size: 0.92rem;
-            cursor: pointer;
-            transition: all 0.2s;
-        }
-        .gallery-room-tab.active {
-            background: #2B2D42;
-            border-color: #2B2D42;
-            color: #fff;
-        }
-        .gallery-room-tab .tab-count {
-            display: inline-block;
-            margin-left: 0.45rem;
-            padding: 0.1rem 0.45rem;
-            border-radius: 999px;
-            font-size: 0.78rem;
-            background: rgba(217, 79, 48, 0.14);
-            color: #D94F30;
-        }
-        .gallery-room-tab.active .tab-count {
-            background: rgba(255, 255, 255, 0.2);
-            color: #F4C430;
-        }
         .gallery-room-section {
             background: #fff;
             border-radius: 16px;
             padding: 1.5rem;
             box-shadow: 0 2px 12px rgba(43, 45, 66, 0.06);
+            margin-top: 1.25rem;
             margin-bottom: 2rem;
-            border-top: 4px solid #D94F30;
-        }
-        .gallery-room-section.user-room {
-            border-top-color: #2B2D42;
+            border-top: 4px solid #2B2D42;
         }
         .room-header {
             display: flex;
@@ -70,6 +33,15 @@
         .room-header p {
             color: #6B6B7B;
             font-size: 0.92rem;
+        }
+        .gallery-count-pill {
+            display: inline-block;
+            padding: 0.3rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            background: #F5E6D3;
+            color: #2B2D42;
         }
         .gallery-upload-box {
             background: #FAFAF9;
@@ -176,9 +148,6 @@
             font-weight: 600;
             padding: 0.2rem 0.55rem;
             border-radius: 6px;
-        }
-        .gallery-slot-badge.hero {
-            background: rgba(217, 79, 48, 0.92);
         }
         .gallery-card-meta-title {
             font-weight: 700;
@@ -403,7 +372,7 @@
 
     <main class="main-content">
         <header class="top-bar">
-            <h2 class="page-title">Gallery &amp; Images</h2>
+            <h2 class="page-title">User Gallery</h2>
             <div class="top-bar-actions">
                 <button class="notification-btn">
                     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -417,73 +386,22 @@
         </header>
 
         <div class="dashboard-content">
-            <h1 class="page-main-title">Landing Page &amp; User Gallery Manager</h1>
-            <p class="page-subtitle">Upload, preview, crop, rotate, adjust, reorder, or remove images separately for the public landing page and the user explore gallery.</p>
+            <h1 class="page-main-title">User Page Gallery</h1>
+            <p class="page-subtitle">Upload, view, crop, rotate, adjust, reorder, or remove the curated gallery images shown to users on the Explore page.</p>
 
             <div id="galleryFeedbackBanner" class="admin-feedback-banner" role="status" aria-live="polite" style="margin-top:1rem;">
                 <span id="galleryFeedbackText"></span>
                 <button type="button" class="admin-feedback-close" onclick="hideGalleryFeedback()" aria-label="Close">&times;</button>
             </div>
 
-            <!-- Room Switcher Tabs -->
-            <div class="gallery-room-tabs">
-                <button type="button" class="gallery-room-tab active" data-room="all" onclick="switchGalleryRoom('all')">
-                    Show Both Rooms
-                </button>
-                <button type="button" class="gallery-room-tab" data-room="landing" onclick="switchGalleryRoom('landing')">
-                    Landing Page Images <span class="tab-count" id="landingCountBadge">0</span>
-                </button>
-                <button type="button" class="gallery-room-tab" data-room="user" onclick="switchGalleryRoom('user')">
-                    User Page Gallery <span class="tab-count" id="userCountBadge">0</span>
-                </button>
-            </div>
-
-            <!-- ROOM 1: LANDING PAGE IMAGES -->
-            <section class="gallery-room-section" id="room-landing">
+            <!-- USER PAGE GALLERY -->
+            <section class="gallery-room-section" id="room-user">
                 <div class="room-header">
                     <div>
-                        <h2>1. Landing Page Images</h2>
-                        <p>Slots #1&ndash;#4 appear directly on the Home Page hero cards. All items appear in the Home Page &ldquo;View Full Gallery&rdquo; lightbox.</p>
+                        <h2>Featured Gallery for Users</h2>
+                        <p>These images appear inside the Featured Art Gallery on the user Explore page (filterable by category and viewable in lightbox).</p>
                     </div>
-                </div>
-
-                <div class="gallery-upload-box">
-                    <form id="add-landing-form">
-                        <div class="gallery-form-row">
-                            <div class="gallery-field">
-                                <label for="landing-new-title">Artwork Title</label>
-                                <input type="text" id="landing-new-title" class="gallery-input" placeholder="e.g., Hyper-realistic Portrait" required>
-                            </div>
-                            <div class="gallery-field">
-                                <label for="landing-new-file">Upload Image File</label>
-                                <div class="upload-file-trigger">
-                                    <input type="file" id="landing-new-file" accept="image/*" required>
-                                </div>
-                            </div>
-                            <div>
-                                <button type="submit" class="btn-gallery-primary" style="width:100%;">Upload to Landing Page</button>
-                            </div>
-                        </div>
-                        <div id="landing-upload-preview" class="upload-preview-strip">
-                            <img id="landing-upload-preview-img" src="" alt="Preview">
-                            <div>
-                                <strong id="landing-upload-preview-name" style="font-size:0.88rem;color:#2B2D42;"></strong>
-                                <div style="font-size:0.8rem;color:#6B6B7B;">Ready to upload to Landing Page Images</div>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-
-                <div id="landing-gallery-grid" class="gallery-admin-grid"></div>
-            </section>
-
-            <!-- ROOM 2: USER PAGE GALLERY -->
-            <section class="gallery-room-section user-room" id="room-user">
-                <div class="room-header">
-                    <div>
-                        <h2>2. User Page Gallery</h2>
-                        <p>Images shown inside the Featured Art Gallery on the user&rsquo;s Explore page (filterable by category and viewable in lightbox).</p>
-                    </div>
+                    <span class="gallery-count-pill"><span id="userCountBadge">0</span> image(s)</span>
                 </div>
 
                 <div class="gallery-upload-box">
@@ -513,14 +431,14 @@
                                 </div>
                             </div>
                             <div>
-                                <button type="submit" class="btn-gallery-primary" style="width:100%;background:#2B2D42;">Upload to User Gallery</button>
+                                <button type="submit" class="btn-gallery-primary" style="width:100%;">Upload to User Gallery</button>
                             </div>
                         </div>
                         <div id="user-upload-preview" class="upload-preview-strip">
                             <img id="user-upload-preview-img" src="" alt="Preview">
                             <div>
                                 <strong id="user-upload-preview-name" style="font-size:0.88rem;color:#2B2D42;"></strong>
-                                <div style="font-size:0.8rem;color:#6B6B7B;">Ready to upload to User Page Gallery</div>
+                                <div style="font-size:0.8rem;color:#6B6B7B;">Ready to upload to User Gallery</div>
                             </div>
                         </div>
                     </form>
@@ -549,23 +467,14 @@
                         <input type="text" id="editorTitle" class="gallery-input" placeholder="Artwork title">
                     </div>
 
-                    <div class="gallery-form-row" style="gap:0.65rem;grid-template-columns:1fr 1fr;">
-                        <div class="gallery-field">
-                            <label for="editorSection">Display Location</label>
-                            <select id="editorSection" class="gallery-input">
-                                <option value="landing">Landing Page Images</option>
-                                <option value="user">User Page Gallery</option>
-                            </select>
-                        </div>
-                        <div class="gallery-field">
-                            <label for="editorCategory">Category</label>
-                            <select id="editorCategory" class="gallery-input">
-                                <option value="Portraits">Portraits</option>
-                                <option value="Home decor">Home decor</option>
-                                <option value="Office pieces">Office pieces</option>
-                                <option value="Featured">Featured</option>
-                            </select>
-                        </div>
+                    <div class="gallery-field">
+                        <label for="editorCategory">Category</label>
+                        <select id="editorCategory" class="gallery-input">
+                            <option value="Portraits">Portraits</option>
+                            <option value="Home decor">Home decor</option>
+                            <option value="Office pieces">Office pieces</option>
+                            <option value="Featured">Featured</option>
+                        </select>
                     </div>
 
                     <div class="gallery-field">

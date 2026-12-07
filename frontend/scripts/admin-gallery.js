@@ -1,7 +1,6 @@
-// Admin Gallery & Image Editor JavaScript
+// Admin User Gallery & Image Editor JavaScript
 const API_URL = '/api';
 
-let landingImages = [];
 let userImages = [];
 const pendingDeleteIds = new Set();
 
@@ -45,31 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    setupUploadPreview('landing-new-file', 'landing-upload-preview', 'landing-upload-preview-img', 'landing-upload-preview-name');
     setupUploadPreview('user-new-file', 'user-upload-preview', 'user-upload-preview-img', 'user-upload-preview-name');
-
-    const landingForm = document.getElementById('add-landing-form');
-    if (landingForm) {
-        landingForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const title = document.getElementById('landing-new-title').value.trim();
-            const fileInput = document.getElementById('landing-new-file');
-            if (!fileInput.files[0]) {
-                showGalleryFeedback('Please select an image file to upload.', 'error');
-                return;
-            }
-            const formData = new FormData();
-            formData.append('section', 'landing');
-            formData.append('title', title);
-            formData.append('image', fileInput.files[0]);
-
-            const ok = await submitNewGalleryImage(formData);
-            if (ok) {
-                landingForm.reset();
-                resetUploadPreview('landing-upload-preview', 'landing-upload-preview-img');
-            }
-        });
-    }
 
     const userForm = document.getElementById('add-user-form');
     if (userForm) {
@@ -183,16 +158,6 @@ function hideGalleryFeedback() {
     if (banner) banner.className = 'admin-feedback-banner';
 }
 
-function switchGalleryRoom(room) {
-    document.querySelectorAll('.gallery-room-tab').forEach(btn => {
-        btn.classList.toggle('active', btn.getAttribute('data-room') === room);
-    });
-    const landingEl = document.getElementById('room-landing');
-    const userEl = document.getElementById('room-user');
-    if (landingEl) landingEl.style.display = (room === 'all' || room === 'landing') ? 'block' : 'none';
-    if (userEl) userEl.style.display = (room === 'all' || room === 'user') ? 'block' : 'none';
-}
-
 async function submitNewGalleryImage(formData) {
     const adminToken = localStorage.getItem('adminToken');
     try {
@@ -206,7 +171,7 @@ async function submitNewGalleryImage(formData) {
             showGalleryFeedback(data.message || 'Unable to upload image.', 'error');
             return false;
         }
-        showGalleryFeedback(data.message || 'Image uploaded!', 'success');
+        showGalleryFeedback(data.message || 'Image uploaded to User Gallery!', 'success');
         await loadAdminGallery();
         return true;
     } catch (err) {
@@ -219,7 +184,7 @@ async function submitNewGalleryImage(formData) {
 async function loadAdminGallery() {
     const adminToken = localStorage.getItem('adminToken');
     try {
-        const res = await fetch(`${API_URL}/admin/gallery`, {
+        const res = await fetch(`${API_URL}/admin/gallery?section=user`, {
             headers: { 'Authorization': `Bearer ${adminToken}` }
         });
         if (res.status === 401 || res.status === 403) {
@@ -228,47 +193,38 @@ async function loadAdminGallery() {
         }
 
         const data = await res.json();
-        landingImages = Array.isArray(data.landingImages)
-            ? data.landingImages
-            : (data.images || []).filter(i => (i.section || 'landing') === 'landing');
         userImages = Array.isArray(data.userImages)
             ? data.userImages
             : (data.images || []).filter(i => i.section === 'user');
 
-        const landingBadge = document.getElementById('landingCountBadge');
         const userBadge = document.getElementById('userCountBadge');
-        if (landingBadge) landingBadge.textContent = String(landingImages.length);
         if (userBadge) userBadge.textContent = String(userImages.length);
 
-        renderSectionGrid('landing', landingImages, 'landing-gallery-grid');
-        renderSectionGrid('user', userImages, 'user-gallery-grid');
+        renderUserGalleryGrid();
     } catch (err) {
-        console.error('Error loading gallery:', err);
-        showGalleryFeedback('Error loading gallery images.', 'error');
+        console.error('Error loading user gallery:', err);
+        showGalleryFeedback('Error loading user gallery images.', 'error');
     }
 }
 
-function renderSectionGrid(section, images, containerId) {
-    const grid = document.getElementById(containerId);
+function renderUserGalleryGrid() {
+    const grid = document.getElementById('user-gallery-grid');
     if (!grid) return;
 
-    if (images.length === 0) {
-        grid.innerHTML = `<p style="color:#6B6B7B;font-size:0.95rem;">No images in ${section === 'user' ? 'User Page Gallery' : 'Landing Page Images'} yet. Upload one above.</p>`;
+    if (userImages.length === 0) {
+        grid.innerHTML = '<p style="color:#6B6B7B;font-size:0.95rem;">No images in User Page Gallery yet. Upload one above.</p>';
         return;
     }
 
-    grid.innerHTML = images.map((img, idx) => {
-        const isHero = section === 'landing' && idx < 4;
-        const badgeText = section === 'landing'
-            ? (isHero ? `Hero Slot #${idx + 1}` : `Full Gallery #${idx + 1}`)
-            : `User Slot #${idx + 1} · ${img.category || 'Artwork'}`;
+    grid.innerHTML = userImages.map((img, idx) => {
+        const badgeText = `Slot #${idx + 1} · ${img.category || 'Artwork'}`;
         const confirmingDelete = pendingDeleteIds.has(img.id);
 
         return `
             <div class="gallery-admin-card" data-card-id="${escapeHtml(img.id)}">
                 <div class="gallery-preview-wrap">
                     <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title)}" class="gallery-admin-preview" onclick="openImageEditor('${escapeHtml(img.id)}')">
-                    <span class="gallery-slot-badge ${isHero ? 'hero' : ''}">${escapeHtml(badgeText)}</span>
+                    <span class="gallery-slot-badge">${escapeHtml(badgeText)}</span>
                 </div>
                 <div>
                     <div class="gallery-card-meta-title">${escapeHtml(img.title || 'Untitled Artwork')}</div>
@@ -280,8 +236,8 @@ function renderSectionGrid(section, images, containerId) {
                         Replace
                         <input type="file" accept="image/*" style="display:none;" onchange="quickReplaceImage('${escapeHtml(img.id)}', this)">
                     </label>
-                    <button type="button" class="btn-gallery-move" title="Move Left" ${idx === 0 ? 'disabled' : ''} onclick="moveGalleryImage('${section}', '${escapeHtml(img.id)}', -1)">&larr;</button>
-                    <button type="button" class="btn-gallery-move" title="Move Right" ${idx === images.length - 1 ? 'disabled' : ''} onclick="moveGalleryImage('${section}', '${escapeHtml(img.id)}', 1)">&rarr;</button>
+                    <button type="button" class="btn-gallery-move" title="Move Left" ${idx === 0 ? 'disabled' : ''} onclick="moveGalleryImage('${escapeHtml(img.id)}', -1)">&larr;</button>
+                    <button type="button" class="btn-gallery-move" title="Move Right" ${idx === userImages.length - 1 ? 'disabled' : ''} onclick="moveGalleryImage('${escapeHtml(img.id)}', 1)">&rarr;</button>
                 </div>
                 <div class="gallery-card-actions">
                     ${confirmingDelete ? `
@@ -301,6 +257,7 @@ async function quickReplaceImage(id, inputEl) {
     if (!file) return;
     const adminToken = localStorage.getItem('adminToken');
     const formData = new FormData();
+    formData.append('section', 'user');
     formData.append('image', file);
 
     try {
@@ -322,8 +279,8 @@ async function quickReplaceImage(id, inputEl) {
     }
 }
 
-async function moveGalleryImage(section, id, delta) {
-    const list = section === 'user' ? [...userImages] : [...landingImages];
+async function moveGalleryImage(id, delta) {
+    const list = [...userImages];
     const idx = list.findIndex(item => item.id === id);
     const targetIdx = idx + delta;
     if (idx < 0 || targetIdx < 0 || targetIdx >= list.length) return;
@@ -340,7 +297,7 @@ async function moveGalleryImage(section, id, delta) {
                 'Authorization': `Bearer ${adminToken}`
             },
             body: JSON.stringify({
-                section,
+                section: 'user',
                 orderedIds: list.map(i => i.id)
             })
         });
@@ -358,14 +315,12 @@ async function moveGalleryImage(section, id, delta) {
 
 function requestRemoveImage(id) {
     pendingDeleteIds.add(id);
-    renderSectionGrid('landing', landingImages, 'landing-gallery-grid');
-    renderSectionGrid('user', userImages, 'user-gallery-grid');
+    renderUserGalleryGrid();
 }
 
 function cancelRemoveImage(id) {
     pendingDeleteIds.delete(id);
-    renderSectionGrid('landing', landingImages, 'landing-gallery-grid');
-    renderSectionGrid('user', userImages, 'user-gallery-grid');
+    renderUserGalleryGrid();
 }
 
 async function removeGalleryImage(id) {
@@ -381,7 +336,7 @@ async function removeGalleryImage(id) {
             return;
         }
         pendingDeleteIds.delete(id);
-        showGalleryFeedback('Image removed from gallery.', 'success');
+        showGalleryFeedback('Image removed from user gallery.', 'success');
         await loadAdminGallery();
     } catch (err) {
         console.error('Delete error:', err);
@@ -391,12 +346,8 @@ async function removeGalleryImage(id) {
 
 /* ==================== INTERACTIVE IMAGE EDITOR ==================== */
 
-function findImageById(id) {
-    return landingImages.find(i => i.id === id) || userImages.find(i => i.id === id);
-}
-
 function openImageEditor(id) {
-    const item = findImageById(id);
+    const item = userImages.find(i => i.id === id);
     if (!item) return;
 
     editorState.id = item.id;
@@ -406,7 +357,6 @@ function openImageEditor(id) {
 
     document.getElementById('editorModalTitle').textContent = `Edit Image — ${item.title || 'Artwork'}`;
     document.getElementById('editorTitle').value = item.title || '';
-    document.getElementById('editorSection').value = item.section || 'landing';
     document.getElementById('editorCategory').value = item.category || 'Portraits';
     document.getElementById('editorDescription').value = item.description || '';
     const replaceInput = document.getElementById('editorReplaceFile');
@@ -539,7 +489,6 @@ function drawEditedImageToCanvas(canvas, maxSide) {
     ctx.save();
     ctx.filter = `brightness(${editorState.brightness}%) contrast(${editorState.contrast}%) saturate(${editorState.saturation}%)`;
 
-    // Cover-fit image inside target aspect canvas, then apply zoom & pan
     const baseScale = Math.max(width / natW, height / natH);
     const scale = baseScale * (editorState.zoom / 100);
     const panScale = maxSide / 520;
@@ -567,13 +516,12 @@ async function saveEditorChanges() {
 
     const adminToken = localStorage.getItem('adminToken');
     const title = document.getElementById('editorTitle').value.trim();
-    const section = document.getElementById('editorSection').value;
     const category = document.getElementById('editorCategory').value;
     const description = document.getElementById('editorDescription').value.trim();
 
     const formData = new FormData();
+    formData.append('section', 'user');
     formData.append('title', title);
-    formData.append('section', section);
     formData.append('category', category);
     formData.append('description', description);
 
@@ -603,7 +551,7 @@ async function saveEditorChanges() {
         }
 
         closeImageEditor();
-        showGalleryFeedback('Gallery image updated!', 'success');
+        showGalleryFeedback('User gallery image updated!', 'success');
         await loadAdminGallery();
     } catch (err) {
         console.error('Save editor error:', err);

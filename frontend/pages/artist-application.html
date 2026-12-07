@@ -359,9 +359,39 @@
             </div>
             <h2 class="success-title">Application Sent</h2>
             <p class="success-message">
-                Thank you for applying to Artreva. Your artist application has been submitted and is now under review.
+                Thank you for applying to Artreva. Your artist application has been received.<br>
+                <strong>A response will be sent within 48 hours &mdash; Artreva.</strong>
             </p>
-            <a href="index.html" class="home-tab-btn">Back to Home Page</a>
+            <div class="success-actions">
+                <a href="signin.html?redirect=account.html" class="home-tab-btn">Go to Login</a>
+                <a href="account.html" class="secondary-tab-btn">View My Account</a>
+                <a href="index.html" class="secondary-tab-btn">Back to Home</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Go to Login Pop-Up Modal -->
+    <div id="application-sent-modal" class="app-popup-backdrop" role="dialog" aria-modal="true" aria-labelledby="appPopupTitle" style="display: none;">
+        <div class="app-popup-modal">
+            <button type="button" id="close-sent-modal" class="app-popup-close" aria-label="Close">&times;</button>
+            <div class="app-popup-icon">
+                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#2e7d32" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="8 12.5 11 15.5 16 9.5"></polyline>
+                </svg>
+            </div>
+            <span class="app-popup-badge">Application Submitted</span>
+            <h2 id="appPopupTitle" class="app-popup-title">Thank you for applying!</h2>
+            <p class="app-popup-message">
+                <strong>A response will be sent within 48 hours &mdash; Artreva.</strong>
+            </p>
+            <p class="app-popup-sub">
+                You can log in right now to view your account and track your artist application status.
+            </p>
+            <div class="app-popup-actions">
+                <a href="signin.html?redirect=account.html" id="popup-goto-login-btn" class="app-popup-btn-primary">Go to Login</a>
+                <a href="account.html" class="app-popup-btn-secondary">See My Account</a>
+            </div>
         </div>
     </div>
 

@@ -44,17 +44,20 @@ document.addEventListener('DOMContentLoaded', async () => {
                         ? (app.artist_activated ? 'Approved & Active' : 'Approved — Check Messages to Accept Update')
                         : app.application_status === 'rejected'
                             ? `Rejected${app.rejection_reason ? `: ${app.rejection_reason}` : ''}`
-                            : 'Pending Review';
+                            : 'Pending Review (A response will be sent within 48 hours — Artreva)';
                     const ctaHref = app.application_status === 'approved'
                         ? (app.artist_activated ? 'artist-studio.html' : 'messages.html')
-                        : 'client-dashboard.html';
+                        : 'account.html';
                     const ctaText = app.application_status === 'approved'
                         ? (app.artist_activated ? 'Open Artist Studio' : 'Go to Messages to Accept')
-                        : 'Back to Dashboard';
+                        : 'View My Account';
                     successBox.innerHTML = `
                         <h3>Application Status: ${statusLabel}</h3>
-                        <p>Your artist application is tied to your signed-in account (${user.email || ''}).</p>
-                        <a href="${ctaHref}" class="home-tab-btn">${ctaText}</a>
+                        <p class="success-message">Your artist application is tied to your account (${user.email || ''}).</p>
+                        <div class="success-actions">
+                            <a href="${ctaHref}" class="home-tab-btn">${ctaText}</a>
+                            <a href="signin.html?redirect=account.html" class="secondary-tab-btn">Go to Login</a>
+                        </div>
                     `;
                     successBox.style.display = 'block';
                 }
@@ -193,6 +196,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             const introText = document.querySelector('.intro-text');
             const formTitle = document.querySelector('.form-title');
             const successBox = document.getElementById('application-success');
+            const sentModal = document.getElementById('application-sent-modal');
+            const closeSentModalBtn = document.getElementById('close-sent-modal');
 
             applicationForm.style.display = 'none';
             if (introText) introText.style.display = 'none';
@@ -200,6 +205,18 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (successBox) {
                 successBox.style.display = 'block';
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+            if (sentModal) {
+                sentModal.style.display = 'flex';
+                const hideModal = () => {
+                    sentModal.style.display = 'none';
+                };
+                if (closeSentModalBtn) {
+                    closeSentModalBtn.onclick = hideModal;
+                }
+                sentModal.onclick = (evt) => {
+                    if (evt.target === sentModal) hideModal();
+                };
             }
         } catch (error) {
             console.error('Artist application submit error:', error);
