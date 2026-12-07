@@ -7,17 +7,17 @@ const storage = multer.memoryStorage();
 // File filter
 const fileFilter = (req, file, cb) => {
   // Allowed image extensions
-  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
+  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif'];
   // Allowed video extensions
   const videoExtensions = ['.mp4', '.mov', '.avi', '.mkv'];
 
   const ext = path.extname(file.originalname).toLowerCase();
 
-  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage') {
+  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage' || file.fieldname === 'image') {
     if (imageExtensions.includes(ext)) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files are allowed for images'), false);
+      cb(new Error('Only image files (JPG, PNG, WEBP, GIF) are allowed'), false);
     }
   } else if (file.fieldname === 'portfolioVideos') {
     if (videoExtensions.includes(ext)) {

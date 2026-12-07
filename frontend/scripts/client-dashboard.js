@@ -10,9 +10,24 @@ document.addEventListener('DOMContentLoaded', async () => {
     const artistsContainer = document.getElementById('artists-container');
     const emptyState = document.getElementById('artists-empty-state');
 
+    const userGalleryContainer = document.getElementById('user-gallery-container');
+    const userGalleryEmpty = document.getElementById('user-gallery-empty');
+    const viewAllGalleryBtn = document.getElementById('user-gallery-view-all-btn');
+    const userLightbox = document.getElementById('user-gallery-lightbox');
+    const lbImg = document.getElementById('user-lb-img');
+    const lbTitle = document.getElementById('user-lb-title');
+    const lbDesc = document.getElementById('user-lb-desc');
+    const lbThumbs = document.getElementById('user-lb-thumbs');
+    const lbClose = document.getElementById('user-lb-close');
+    const lbPrev = document.getElementById('user-lb-prev');
+    const lbNext = document.getElementById('user-lb-next');
+
     let currentCategory = 'All';
     let currentSearch = '';
     let allArtists = [];
+    let allUserGallery = [];
+    let filteredUserGallery = [];
+    let activeGalleryIdx = 0;
 
     // Show small top popup after sign up ("Apply for an artist account" or "Cancel")
     const artistApplyPop = document.getElementById('artist-apply-pop');
@@ -62,6 +77,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             filterTabs.forEach(t => t.classList.remove('active'));
             tab.classList.add('active');
             currentCategory = tab.textContent.trim();
+            renderUserGallery();
             renderArtists();
         });
     });
@@ -70,9 +86,135 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (searchInput) {
         searchInput.addEventListener('input', (e) => {
             currentSearch = e.target.value.trim().toLowerCase();
+            renderUserGallery();
             renderArtists();
         });
     }
+
+    async function loadUserGallery() {
+        try {
+            const res = await fetch('/api/gallery?section=user');
+            const data = await res.json();
+            allUserGallery = data.success && Array.isArray(data.images) ? data.images : [];
+        } catch (err) {
+            console.error('Error loading user gallery:', err);
+            allUserGallery = [];
+        }
+        renderUserGallery();
+    }
+
+    function renderUserGallery() {
+        if (!userGalleryContainer) return;
+        let filtered = [...allUserGallery];
+
+        if (currentCategory && currentCategory.toLowerCase() !== 'all') {
+            const catLower = currentCategory.toLowerCase();
+            filtered = filtered.filter(item => {
+                const cat = (item.category || '').toLowerCase();
+                return cat === catLower || cat.includes(catLower) || catLower.includes(cat);
+            });
+        }
+
+        if (currentSearch) {
+            filtered = filtered.filter(item => {
+                const text = `${item.title || ''} ${item.category || ''} ${item.description || ''}`.toLowerCase();
+                return text.includes(currentSearch);
+            });
+        }
+
+        filteredUserGallery = filtered;
+
+        if (viewAllGalleryBtn) {
+            viewAllGalleryBtn.style.display = filtered.length > 0 ? 'inline-block' : 'none';
+        }
+
+        if (filtered.length === 0) {
+            userGalleryContainer.innerHTML = '';
+            if (userGalleryEmpty) {
+                userGalleryEmpty.style.display = 'flex';
+                userGalleryEmpty.querySelector('p').textContent = allUserGallery.length === 0
+                    ? 'No gallery pieces published yet.'
+                    : 'No gallery pieces match this filter.';
+            }
+            return;
+        }
+
+        if (userGalleryEmpty) userGalleryEmpty.style.display = 'none';
+        userGalleryContainer.innerHTML = filtered.map((item, idx) => `
+            <div class="user-gallery-card" data-gallery-idx="${idx}">
+                <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title)}" class="user-gallery-thumb">
+                <div class="user-gallery-card-body">
+                    <span class="user-gallery-cat">${escapeHtml(item.category || 'Artwork')}</span>
+                    <h3 class="user-gallery-title">${escapeHtml(item.title || 'Featured Piece')}</h3>
+                    ${item.description ? `<p class="user-gallery-desc">${escapeHtml(item.description)}</p>` : ''}
+                </div>
+            </div>
+        `).join('');
+
+        userGalleryContainer.querySelectorAll('.user-gallery-card').forEach(card => {
+            card.addEventListener('click', () => {
+                const idx = parseInt(card.getAttribute('data-gallery-idx') || '0', 10);
+                openUserLightbox(idx);
+            });
+        });
+    }
+
+    function openUserLightbox(index) {
+        if (!userLightbox || !filteredUserGallery.length) return;
+        activeGalleryIdx = (index + filteredUserGallery.length) % filteredUserGallery.length;
+        updateUserLightbox();
+        userLightbox.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+    }
+
+    function updateUserLightbox() {
+        const item = filteredUserGallery[activeGalleryIdx];
+        if (!item) return;
+        if (lbImg) {
+            lbImg.src = item.image_url;
+            lbImg.alt = item.title || 'Gallery image';
+        }
+        if (lbTitle) {
+            lbTitle.textContent = `${item.title || 'Featured Piece'} (${activeGalleryIdx + 1} / ${filteredUserGallery.length})`;
+        }
+        if (lbDesc) {
+            lbDesc.textContent = item.description ? `${item.category ? item.category + ' · ' : ''}${item.description}` : (item.category || '');
+        }
+        if (lbThumbs) {
+            lbThumbs.innerHTML = filteredUserGallery.map((img, idx) => `
+                <div class="user-lb-thumb ${idx === activeGalleryIdx ? 'active' : ''}" data-lb-idx="${idx}">
+                    <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title || 'Artwork')}">
+                </div>
+            `).join('');
+            lbThumbs.querySelectorAll('.user-lb-thumb').forEach(el => {
+                el.addEventListener('click', () => {
+                    openUserLightbox(parseInt(el.getAttribute('data-lb-idx') || '0', 10));
+                });
+            });
+        }
+    }
+
+    function closeUserLightbox() {
+        if (userLightbox) userLightbox.style.display = 'none';
+        document.body.style.overflow = '';
+    }
+
+    if (viewAllGalleryBtn) viewAllGalleryBtn.addEventListener('click', () => openUserLightbox(0));
+    if (lbClose) lbClose.addEventListener('click', closeUserLightbox);
+    if (lbPrev) lbPrev.addEventListener('click', (e) => { e.stopPropagation(); openUserLightbox(activeGalleryIdx - 1); });
+    if (lbNext) lbNext.addEventListener('click', (e) => { e.stopPropagation(); openUserLightbox(activeGalleryIdx + 1); });
+    if (userLightbox) {
+        userLightbox.addEventListener('click', (e) => {
+            if (e.target === userLightbox) closeUserLightbox();
+        });
+    }
+    document.addEventListener('keydown', (e) => {
+        if (userLightbox && userLightbox.style.display === 'flex') {
+            if (e.key === 'Escape') closeUserLightbox();
+            else if (e.key === 'ArrowLeft') openUserLightbox(activeGalleryIdx - 1);
+            else if (e.key === 'ArrowRight') openUserLightbox(activeGalleryIdx + 1);
+        }
+    });
 
     async function loadArtists() {
         try {
@@ -153,7 +295,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         `;
     }
 
-    loadArtists();
+    await Promise.all([loadUserGallery(), loadArtists()]);
 });
 
 function escapeHtml(str) {

@@ -63,7 +63,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function loadGallery() {
         try {
-            const res = await fetch('/api/gallery');
+            const res = await fetch('/api/gallery?section=landing');
             const data = await res.json();
             if (res.ok && data.success && Array.isArray(data.images) && data.images.length > 0) {
                 galleryImages = data.images;

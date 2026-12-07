@@ -1293,3 +1293,379 @@ body {
     color: var(--text-dark);
     font-weight: 500;
 }
+
+/* Admin Feedback Banner */
+.admin-feedback-banner {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.875rem 1.25rem;
+    border-radius: 12px;
+    margin-bottom: 1.25rem;
+    font-size: 0.95rem;
+    font-weight: 500;
+}
+
+.admin-feedback-banner.visible {
+    display: flex;
+}
+
+.admin-feedback-banner.success {
+    background-color: #D1FAE5;
+    color: #065F46;
+    border: 1px solid #A7F3D0;
+}
+
+.admin-feedback-banner.error {
+    background-color: #FEE2E2;
+    color: #991B1B;
+    border: 1px solid #FCA5A5;
+}
+
+.admin-feedback-close {
+    background: transparent;
+    border: none;
+    color: inherit;
+    font-size: 1.25rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 0.25rem;
+}
+
+/* Artist Dropdown Pop Detailed Table */
+.artists-table tbody tr.artist-summary-row.is-expanded {
+    background-color: #FFF9F5;
+    border-bottom: none;
+}
+
+.btn-view {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.btn-view.is-open {
+    background-color: var(--navy);
+    color: var(--white);
+    border-color: var(--navy);
+}
+
+.btn-view.is-open:hover {
+    background-color: var(--navy-light);
+    border-color: var(--navy-light);
+}
+
+.btn-approve-inline {
+    background-color: #D1FAE5;
+    color: #065F46;
+    border-color: #A7F3D0;
+}
+
+.btn-approve-inline:hover {
+    background-color: #A7F3D0;
+    border-color: #10B981;
+}
+
+.btn-reject-inline {
+    background-color: #FEE2E2;
+    color: #991B1B;
+    border-color: #FCA5A5;
+}
+
+.btn-reject-inline:hover {
+    background-color: #FECACA;
+    border-color: #EF4444;
+}
+
+.artists-table tbody tr.artist-dropdown-row {
+    background-color: #F8F7F5;
+    border-bottom: 2px solid #E5E7EB;
+}
+
+.artists-table tbody tr.artist-dropdown-row:hover {
+    background-color: #F8F7F5;
+}
+
+.artists-table tbody tr.artist-dropdown-row > td {
+    padding: 0 1.5rem 1.5rem 1.5rem;
+}
+
+@keyframes dropdownPopIn {
+    from {
+        opacity: 0;
+        transform: translateY(-6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.artist-dropdown-panel {
+    background-color: var(--white);
+    border: 1px solid #E5E7EB;
+    border-top: 3px solid var(--orange);
+    border-radius: 12px;
+    padding: 1.5rem;
+    box-shadow: 0 8px 24px rgba(43, 45, 66, 0.08);
+    animation: dropdownPopIn 0.2s ease-out;
+}
+
+.app-detail-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 1rem;
+    padding-bottom: 1.25rem;
+    margin-bottom: 1.25rem;
+    border-bottom: 1px solid #E5E7EB;
+}
+
+.app-detail-title-group h3 {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 0.25rem;
+}
+
+.app-detail-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem 1.25rem;
+    font-size: 0.875rem;
+    color: var(--text-gray);
+}
+
+.app-detail-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.app-reject-box {
+    display: none;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.625rem;
+    padding: 0.875rem 1rem;
+    margin-bottom: 1.25rem;
+    background-color: #FEF2F2;
+    border: 1px solid #FECACA;
+    border-radius: 10px;
+}
+
+.app-reject-box.open {
+    display: flex;
+}
+
+.app-reject-box input {
+    flex: 1;
+    min-width: 240px;
+    padding: 0.55rem 0.85rem;
+    border: 1px solid #FCA5A5;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    background: var(--white);
+    color: var(--text-dark);
+}
+
+.app-detail-sections {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+}
+
+.app-detail-card {
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: var(--white);
+}
+
+.app-detail-card.full-width {
+    grid-column: 1 / -1;
+}
+
+.app-detail-card-title {
+    background-color: var(--navy);
+    color: var(--white);
+    padding: 0.65rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.app-detail-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.88rem;
+}
+
+.app-detail-table th,
+.app-detail-table td {
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid #F1F5F9;
+    text-align: left;
+    vertical-align: top;
+}
+
+.app-detail-table tr:last-child th,
+.app-detail-table tr:last-child td {
+    border-bottom: none;
+}
+
+.app-detail-table th {
+    width: 38%;
+    font-weight: 600;
+    color: var(--text-gray);
+    background-color: #FAFAF9;
+    text-transform: none;
+    letter-spacing: normal;
+    font-size: 0.85rem;
+}
+
+.app-detail-table td {
+    color: var(--text-dark);
+    word-break: break-word;
+    white-space: pre-wrap;
+}
+
+.app-detail-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.app-detail-tag {
+    display: inline-block;
+    padding: 0.2rem 0.6rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    background-color: var(--cream);
+    color: var(--navy);
+}
+
+.app-detail-link {
+    color: var(--orange);
+    text-decoration: none;
+    font-weight: 500;
+}
+
+.app-detail-link:hover {
+    text-decoration: underline;
+}
+
+.app-detail-portfolio-body {
+    padding: 1rem;
+}
+
+.app-detail-portfolio-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 0.875rem;
+    margin-bottom: 1rem;
+}
+
+.app-portfolio-item {
+    border: 1px solid #E5E7EB;
+    border-radius: 8px;
+    overflow: hidden;
+    background: #FAFAF9;
+}
+
+.app-portfolio-item img,
+.app-portfolio-item video {
+    width: 100%;
+    height: 120px;
+    object-fit: cover;
+    display: block;
+    cursor: pointer;
+}
+
+.app-portfolio-caption {
+    padding: 0.4rem 0.6rem;
+    font-size: 0.78rem;
+    color: var(--text-gray);
+    text-transform: uppercase;
+}
+
+.app-check-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.15rem 0.55rem;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.app-check-badge.yes {
+    background-color: #D1FAE5;
+    color: #065F46;
+}
+
+.app-check-badge.no {
+    background-color: #F3F4F6;
+    color: #6B7280;
+}
+
+/* Portfolio Lightbox Modal inside Admin */
+.admin-media-modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.85);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    z-index: 1000;
+}
+
+.admin-media-modal.open {
+    display: flex;
+}
+
+.admin-media-modal-content {
+    position: relative;
+    max-width: 90vw;
+    max-height: 90vh;
+    background: var(--white);
+    border-radius: 12px;
+    padding: 0.75rem;
+}
+
+.admin-media-modal-content img {
+    max-width: 85vw;
+    max-height: 82vh;
+    display: block;
+    border-radius: 8px;
+}
+
+.admin-media-modal-close {
+    position: absolute;
+    top: -12px;
+    right: -12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: none;
+    background: var(--orange);
+    color: var(--white);
+    font-size: 1.2rem;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+@media (max-width: 1024px) {
+    .app-detail-sections {
+        grid-template-columns: 1fr;
+    }
+}
+

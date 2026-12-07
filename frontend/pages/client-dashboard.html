@@ -53,6 +53,23 @@
             </div>
         </section>
 
+        <!-- User Page Gallery Section -->
+        <section class="artists-section user-gallery-section" id="user-gallery-section">
+            <div class="user-gallery-header">
+                <div>
+                    <h2 class="section-heading" style="margin-bottom:0.25rem;">Featured Art Gallery</h2>
+                    <p class="user-gallery-sub">Browse curated works and styles available to commission.</p>
+                </div>
+                <button type="button" id="user-gallery-view-all-btn" class="btn-sm btn-navy" style="display:none;">Open Lightbox</button>
+            </div>
+            <div class="user-gallery-grid" id="user-gallery-container">
+                <!-- User gallery cards dynamically loaded from /api/gallery?section=user -->
+            </div>
+            <div class="empty-state" id="user-gallery-empty" style="display: none; padding: 1.5rem;">
+                <p>No gallery pieces match this filter.</p>
+            </div>
+        </section>
+
         <!-- Artists Section -->
         <section class="artists-section">
             <h2 class="section-heading">Verified artists</h2>
@@ -102,6 +119,21 @@
                 <span>Account</span>
             </a>
         </nav>
+    </div>
+
+    <!-- User Gallery Lightbox Modal -->
+    <div id="user-gallery-lightbox" class="user-lightbox" style="display:none;">
+        <button type="button" class="user-lightbox-close" id="user-lb-close" aria-label="Close gallery">&times;</button>
+        <div class="user-lightbox-stage">
+            <button type="button" class="user-lb-nav" id="user-lb-prev" aria-label="Previous image">&#10094;</button>
+            <img id="user-lb-img" src="" alt="Gallery image">
+            <button type="button" class="user-lb-nav" id="user-lb-next" aria-label="Next image">&#10095;</button>
+        </div>
+        <div class="user-lb-meta">
+            <h3 id="user-lb-title"></h3>
+            <p id="user-lb-desc"></p>
+        </div>
+        <div class="user-lb-thumbs" id="user-lb-thumbs"></div>
     </div>
 
     <script src="../scripts/client-dashboard.js"></script>

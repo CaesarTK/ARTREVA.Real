@@ -32,29 +32,81 @@ if (isConfigured) {
     gallery_images: [
       {
         id: 'gallery-1',
+        section: 'landing',
         title: 'Hyper-realistic Portrait 1',
+        category: 'Portraits',
+        description: 'Hand-drawn portrait featured on the landing hero.',
         image_url: '/assets/landing-portfolio-1.jpeg',
         sort_order: 1,
         created_at: new Date().toISOString()
       },
       {
         id: 'gallery-2',
+        section: 'landing',
         title: 'Hyper-realistic Portrait 2',
+        category: 'Portraits',
+        description: 'Fine pencil and charcoal portrait commission.',
         image_url: '/assets/landing-portfolio-2.png',
         sort_order: 2,
         created_at: new Date().toISOString()
       },
       {
         id: 'gallery-3',
+        section: 'landing',
         title: 'Hyper-realistic Portrait 3',
+        category: 'Portraits',
+        description: 'Detailed expressive hand-drawn artwork.',
         image_url: '/assets/landing-portfolio-3.jpg',
         sort_order: 3,
         created_at: new Date().toISOString()
       },
       {
         id: 'gallery-4',
+        section: 'landing',
         title: 'Hyper-realistic Portrait 4',
+        category: 'Portraits',
+        description: 'Custom monochrome portrait work.',
         image_url: '/assets/landing-portfolio-4.png',
+        sort_order: 4,
+        created_at: new Date().toISOString()
+      },
+      {
+        id: 'user-gallery-1',
+        section: 'user',
+        title: 'Custom Portrait Study',
+        category: 'Portraits',
+        description: 'Hand-drawn realistic portrait commissioned for family keepsakes.',
+        image_url: '/assets/portrait-example.png',
+        sort_order: 1,
+        created_at: new Date().toISOString()
+      },
+      {
+        id: 'user-gallery-2',
+        section: 'user',
+        title: 'Living Space Accent Piece',
+        category: 'Home decor',
+        description: 'Statement wall art crafted for living rooms and bedrooms.',
+        image_url: '/assets/home-decor-example.jfif',
+        sort_order: 2,
+        created_at: new Date().toISOString()
+      },
+      {
+        id: 'user-gallery-3',
+        section: 'user',
+        title: 'Executive Office Artwork',
+        category: 'Office pieces',
+        description: 'Curated hand-crafted pieces for lobbies and meeting rooms.',
+        image_url: '/assets/office-art-example.jfif',
+        sort_order: 3,
+        created_at: new Date().toISOString()
+      },
+      {
+        id: 'user-gallery-4',
+        section: 'user',
+        title: 'Charcoal Realism Showcase',
+        category: 'Portraits',
+        description: 'High-contrast charcoal portrait finished on archival paper.',
+        image_url: '/assets/landing-portfolio-1.jpeg',
         sort_order: 4,
         created_at: new Date().toISOString()
       }

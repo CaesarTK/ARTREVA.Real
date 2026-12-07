@@ -1,4 +1,4 @@
-const { supabase, supabaseAdmin } = require('../config/supabase');
+const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 const { saveUploadFile } = require('../utils/uploadHelper');
 
 // @desc    Submit artist application (requires signed-in account)
@@ -28,16 +28,68 @@ exports.applyAsArtist = async (req, res) => {
     }
 
     // Normalize fields from both API payloads and artist-application.html form
-    const phoneNumber = req.body.phoneNumber;
-    const state = req.body.state || req.body.cityState;
-    const address = req.body.address || req.body.fullAddress;
+    const fullLegalName = (req.body.fullLegalName || '').trim();
+    const dateOfBirth = (req.body.dateOfBirth || '').trim();
+    const emailAddress = (req.body.emailAddress || req.user?.email || '').trim();
+    const phoneNumber = (req.body.phoneNumber || '').trim();
+    const state = (req.body.state || req.body.cityState || '').trim();
+    const address = (req.body.address || req.body.fullAddress || '').trim();
     const yearsOfExperience = req.body.yearsOfExperience ?? req.body.yearsExperience;
     const completedOrders = req.body.completedOrders ?? req.body.orderCapacity ?? '0';
-    const bankName = req.body.bankName;
+    const bankName = (req.body.bankName || '').trim();
     const accountNumber = (req.body.accountNumber || '').trim();
-    const accountName = req.body.accountName;
-    const signature = req.body.signature;
-    const artistName = (req.body.artistName || req.body.fullLegalName || accountName || 'Artist').trim();
+    const accountName = (req.body.accountName || '').trim();
+    const signature = (req.body.signature || '').trim();
+    const signatureDate = (req.body.signatureDate || '').trim();
+    const applicantName = (req.body.applicantName || fullLegalName || '').trim();
+    const artistName = (req.body.artistName || fullLegalName || accountName || 'Artist').trim();
+
+    const rawArtTypes = req.body.artType;
+    const artTypes = Array.isArray(rawArtTypes)
+      ? rawArtTypes.map(v => String(v).trim()).filter(Boolean)
+      : (rawArtTypes ? [String(rawArtTypes).trim()] : []);
+    const artTypeOther = (req.body.artTypeOther || '').trim();
+    const mainMedium = (req.body.mainMedium || '').trim();
+    const aboutWork = (req.body.aboutWork || '').trim();
+    const sizingPricing = (req.body.sizingPricing || '').trim();
+    const instagramLink = (req.body.instagramLink || '').trim();
+    const tiktokLink = (req.body.tiktokLink || '').trim();
+    const websiteLink = (req.body.websiteLink || '').trim();
+
+    const declarations = {};
+    for (let i = 1; i <= 8; i++) {
+      declarations[`declaration${i}`] = Boolean(req.body[`declaration${i}`]);
+    }
+
+    const applicationFormSnapshot = {
+      fullLegalName,
+      artistName,
+      dateOfBirth,
+      phoneNumber,
+      emailAddress,
+      cityState: state,
+      fullAddress: address,
+      bankName,
+      accountNumber,
+      accountName,
+      artTypes,
+      artTypeOther,
+      mainMedium,
+      yearsExperience: parseInt(yearsOfExperience, 10) || 0,
+      aboutWork,
+      sizingPricing,
+      orderCapacity: parseInt(completedOrders, 10) || 0,
+      portfolioConfirm1: Boolean(req.body.portfolioConfirm1),
+      portfolioConfirm2: Boolean(req.body.portfolioConfirm2),
+      portfolioConfirm3: Boolean(req.body.portfolioConfirm3),
+      instagramLink,
+      tiktokLink,
+      websiteLink,
+      declarations,
+      applicantName,
+      signature,
+      signatureDate
+    };
 
     if (!phoneNumber || !state || !address || yearsOfExperience === undefined || yearsOfExperience === '' ||
         !bankName || !accountNumber || !accountName || !signature) {
@@ -86,30 +138,47 @@ exports.applyAsArtist = async (req, res) => {
       }
     }
 
-    const { data: artist, error } = await supabaseAdmin
+    const coreInsert = {
+      user_id: userId,
+      phone_number: phoneNumber,
+      state,
+      address,
+      years_of_experience: parseInt(yearsOfExperience, 10) || 0,
+      completed_orders: parseInt(completedOrders, 10) || 0,
+      bank_name: bankName,
+      account_number: accountNumber,
+      account_name: accountName,
+      signature,
+      bio: aboutWork,
+      specialties: mainMedium ? [mainMedium] : [],
+      is_available: true,
+      application_status: 'pending'
+    };
+
+    const extendedInsert = {
+      ...coreInsert,
+      artist_name: artistName,
+      starting_price: parseInt(req.body.startingPrice, 10) || 25000,
+      turnaround: req.body.turnaround || '1-2 weeks',
+      artist_activated: false,
+      application_form: applicationFormSnapshot
+    };
+
+    let { data: artist, error } = await supabaseAdmin
       .from('artists')
-      .insert({
-        user_id: userId,
-        artist_name: artistName,
-        phone_number: phoneNumber,
-        state,
-        address,
-        years_of_experience: parseInt(yearsOfExperience, 10) || 0,
-        completed_orders: parseInt(completedOrders, 10) || 0,
-        bank_name: bankName,
-        account_number: accountNumber,
-        account_name: accountName,
-        signature,
-        bio: req.body.aboutWork || '',
-        specialties: req.body.mainMedium ? [req.body.mainMedium.trim()] : [],
-        starting_price: parseInt(req.body.startingPrice, 10) || 25000,
-        turnaround: req.body.turnaround || '1-2 weeks',
-        is_available: true,
-        artist_activated: false,
-        application_status: 'pending'
-      })
+      .insert(extendedInsert)
       .select()
       .single();
+
+    if (error && isSupabaseConfigured) {
+      const retry = await supabaseAdmin
+        .from('artists')
+        .insert(coreInsert)
+        .select()
+        .single();
+      artist = retry.data;
+      error = retry.error;
+    }
 
     if (error) {
       return res.status(400).json({
