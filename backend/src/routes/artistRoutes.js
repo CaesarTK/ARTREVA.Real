@@ -19,16 +19,14 @@ const optionalProtect = async (req, res, next) => {
   next();
 };
 
-// Public routes
+// Public & specific routes
 router.get('/', artistController.getAllArtists);
 router.post('/apply', optionalProtect, portfolioUpload, artistController.applyAsArtist);
+router.get('/application', protect, artistController.getApplicationStatus);
 router.get('/:id', artistController.getArtistById);
 
 // Protected routes
 router.use(protect);
-
-// Artist application status
-router.get('/application', artistController.getApplicationStatus);
 
 // Artist profile (only for approved artists)
 router.put('/profile', restrictTo('artist'), artistController.updateProfile);

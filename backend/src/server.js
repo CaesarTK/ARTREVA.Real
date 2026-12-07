@@ -79,12 +79,14 @@ app.get('/api/health', async (req, res) => {
         await supabaseCheck;
     }
 
-    const available = supabaseStatus === 'connected';
-    const message = available
+    const available = supabaseStatus === 'connected' || supabaseStatus === 'not_configured';
+    const message = supabaseStatus === 'connected'
         ? 'Artreva API is running'
-        : supabaseStatus === 'checking'
-            ? 'Artreva API is running; checking Supabase'
-            : 'Artreva API is running; Supabase is unavailable';
+        : supabaseStatus === 'not_configured'
+            ? 'Artreva API is running in in-memory mock mode'
+            : supabaseStatus === 'checking'
+                ? 'Artreva API is running; checking Supabase'
+                : 'Artreva API is running; Supabase is unavailable';
     res.status(available ? 200 : 503).json({
         success: available,
         message,

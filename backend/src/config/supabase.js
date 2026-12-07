@@ -34,6 +34,38 @@ if (isConfigured) {
 
   const makeId = () => crypto.randomUUID();
 
+  // Seed default mock admin so Admin Portal works in preview without external Supabase
+  const defaultAdminId = makeId();
+  const defaultAdminUser = {
+    id: defaultAdminId,
+    email: 'admin@artreva.com',
+    email_confirmed_at: new Date().toISOString(),
+    created_at: new Date().toISOString(),
+    user_metadata: { full_name: 'Artreva Admin' }
+  };
+  authUsers.set('admin@artreva.com', {
+    user: defaultAdminUser,
+    password: process.env.MOCK_ADMIN_PASSWORD || 'Admin@123'
+  });
+  tables.admins.push({
+    id: defaultAdminId,
+    full_name: 'Artreva Admin',
+    email: 'admin@artreva.com',
+    role: 'super-admin',
+    permissions: [
+      'manage-artists',
+      'manage-commissions',
+      'manage-users',
+      'send-announcements',
+      'send-notifications',
+      'view-analytics',
+      'manage-admins'
+    ],
+    is_active: true,
+    last_login: null,
+    created_at: defaultAdminUser.created_at
+  });
+
   function createQueryBuilder(tableName) {
     let op = 'select';
     let payload = null;

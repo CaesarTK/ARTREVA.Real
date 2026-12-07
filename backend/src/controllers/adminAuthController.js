@@ -15,13 +15,6 @@ exports.signin = async (req, res) => {
       });
     }
 
-    if (!isSupabaseConfigured) {
-      return res.status(503).json({
-        success: false,
-        message: 'Supabase is not connected in this environment. Add SUPABASE_URL, SUPABASE_ANON_KEY, and SUPABASE_SERVICE_KEY to your environment variables / Secrets to use your Supabase admin account.'
-      });
-    }
-
     const normalizedEmail = (email || '').trim().toLowerCase();
 
     // Sign in with Supabase
