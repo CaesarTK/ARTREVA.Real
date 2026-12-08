@@ -5,7 +5,9 @@ const { supabase, supabaseAdmin } = require('../config/supabase');
 // @access  Public
 exports.signup = async (req, res) => {
   try {
-    const { fullName, email, password, confirmPassword } = req.body;
+    const fullName = String(req.body.fullName || '').trim();
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const { password, confirmPassword } = req.body;
 
     // Validation
     if (!fullName || !email || !password || !confirmPassword) {
@@ -47,11 +49,23 @@ exports.signup = async (req, res) => {
       });
     }
 
+    let accessToken = data.session?.access_token || null;
+
+    // If signup returned a user without an active session (e.g. email confirmation enabled in Supabase),
+    // auto-confirm and sign in so the user receives a valid session token immediately.
+    if (!accessToken && data.user?.id) {
+      try {
+        await supabaseAdmin.auth.admin.updateUserById(data.user.id, { email_confirm: true });
+        const { data: signInData } = await supabase.auth.signInWithPassword({ email, password });
+        accessToken = signInData?.session?.access_token || null;
+      } catch (_e) {}
+    }
+
     // Return user data and session
     res.status(201).json({
       success: true,
-      message: 'Account created successfully',
-      token: data.session?.access_token,
+      message: accessToken ? 'Account created successfully' : 'Account created. Please sign in to continue.',
+      token: accessToken,
       user: {
         id: data.user.id,
         fullName: fullName,
@@ -74,7 +88,8 @@ exports.signup = async (req, res) => {
 // @access  Public
 exports.signin = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = String(req.body.email || '').trim().toLowerCase();
+    const { password } = req.body;
 
     // Validation
     if (!email || !password) {
@@ -280,6 +295,7 @@ exports.resendVerification = async (req, res) => {
 // @access  Private
 exports.getMe = async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     const user = req.user;
 
     const [{ data: profile }, { data: artistRecord }] = await Promise.all([

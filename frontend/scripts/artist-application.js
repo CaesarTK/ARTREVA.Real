@@ -2,11 +2,13 @@
 document.addEventListener('DOMContentLoaded', async () => {
     console.log('Artist application form loaded');
 
-    const token = localStorage.getItem('token');
+    const rawToken = localStorage.getItem('token');
+    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
     const user = JSON.parse(localStorage.getItem('user') || '{}');
 
     // Require user to sign up / sign in first before applying as an artist
     if (!token) {
+        localStorage.removeItem('token');
         window.location.replace('signup.html?redirect=artist-application.html');
         return;
     }
@@ -27,6 +29,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Check if user already submitted an application (and validate existing session)
     try {
         const statusRes = await fetch('/api/artists/application', {
+            cache: 'no-store',
             headers: { 'Authorization': `Bearer ${token}` }
         });
         if (statusRes.status === 401 || statusRes.status === 403) {

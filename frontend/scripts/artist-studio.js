@@ -1,7 +1,9 @@
 // Artist Studio JavaScript
 document.addEventListener('DOMContentLoaded', async () => {
-    const token = localStorage.getItem('token');
+    const rawToken = localStorage.getItem('token');
+    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
     if (!token) {
+        localStorage.removeItem('token');
         window.location.href = 'signin.html';
         return;
     }
@@ -9,6 +11,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Verify role & keep localStorage synced
     try {
         const meRes = await fetch('/api/auth/me', {
+            cache: 'no-store',
             headers: { 'Authorization': `Bearer ${token}` }
         });
         if (meRes.status === 401 || meRes.status === 403) {

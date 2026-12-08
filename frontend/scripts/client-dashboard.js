@@ -2,7 +2,12 @@
 document.addEventListener('DOMContentLoaded', async () => {
     console.log('Client dashboard loaded');
 
-    const token = localStorage.getItem('token');
+    const rawToken = localStorage.getItem('token');
+    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
+    if (rawToken && !token) {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+    }
     let user = JSON.parse(localStorage.getItem('user') || '{}');
 
     const filterTabs = document.querySelectorAll('.tab-btn');
@@ -52,6 +57,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (token) {
         try {
             const meRes = await fetch('/api/auth/me', {
+                cache: 'no-store',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (meRes.status === 401 || meRes.status === 403) {

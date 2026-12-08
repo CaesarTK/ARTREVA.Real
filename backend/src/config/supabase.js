@@ -122,8 +122,41 @@ if (isConfigured) {
 
   const authUsers = new Map(); // email -> { user, password }
   const sessions = new Map(); // token -> user object
+  const deletedUserIds = new Set(); // revoked/deleted user IDs
+  const TOKEN_SECRET = process.env.MOCK_TOKEN_SECRET || process.env.JWT_SECRET || 'artreva-local-signing-secret-v1';
 
   const makeId = () => crypto.randomUUID();
+
+  function signToken(user) {
+    const payloadObj = {
+      sub: user.id,
+      email: user.email,
+      fullName: user.user_metadata?.full_name || 'User',
+      iat: Date.now()
+    };
+    const payloadB64 = Buffer.from(JSON.stringify(payloadObj), 'utf8').toString('base64url');
+    const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+    return `mock_jwt.${payloadB64}.${sig}`;
+  }
+
+  function verifySignedToken(token) {
+    if (typeof token !== 'string' || !token.startsWith('mock_jwt.')) return null;
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [, payloadB64, sig] = parts;
+    const expected = crypto.createHmac('sha256', TOKEN_SECRET).update(payloadB64).digest('base64url');
+    const sigBuf = Buffer.from(sig, 'utf8');
+    const expBuf = Buffer.from(expected, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+      return parsed && parsed.sub && parsed.email ? parsed : null;
+    } catch (_err) {
+      return null;
+    }
+  }
 
   function persistStore() {
     try {
@@ -133,7 +166,8 @@ if (isConfigured) {
       const snapshot = {
         tables,
         authUsers: Array.from(authUsers.entries()),
-        sessions: Array.from(sessions.entries()).map(([token, u]) => [token, u?.id]).filter(([, uid]) => Boolean(uid))
+        sessions: Array.from(sessions.entries()).map(([token, u]) => [token, u?.id]).filter(([, uid]) => Boolean(uid)),
+        deletedUserIds: Array.from(deletedUserIds)
       };
       const tmpPath = `${STORE_FILE}.tmp`;
       fs.writeFileSync(tmpPath, JSON.stringify(snapshot, null, 2), 'utf8');
@@ -173,10 +207,15 @@ if (isConfigured) {
       for (const rec of authUsers.values()) {
         usersById.set(rec.user.id, rec.user);
       }
+      if (Array.isArray(parsed.deletedUserIds)) {
+        for (const uid of parsed.deletedUserIds) {
+          if (uid) deletedUserIds.add(uid);
+        }
+      }
       if (Array.isArray(parsed.sessions)) {
         for (const [token, uid] of parsed.sessions) {
           const usr = usersById.get(uid);
-          if (token && usr) {
+          if (token && usr && !deletedUserIds.has(uid)) {
             sessions.set(token, usr);
           }
         }
@@ -419,7 +458,7 @@ if (isConfigured) {
         role: 'client',
         created_at: user.created_at
       });
-      const token = `mock_${makeId()}`;
+      const token = signToken(user);
       sessions.set(token, user);
       persistStore();
       return { data: { user, session: { access_token: token } }, error: null };
@@ -437,21 +476,52 @@ if (isConfigured) {
           error: { message: status === 'deactivated' ? 'Account is deactivated' : 'Account is suspended' }
         };
       }
-      const token = `mock_${makeId()}`;
+      const token = signToken(record.user);
       sessions.set(token, record.user);
       persistStore();
       return { data: { user: record.user, session: { access_token: token } }, error: null };
     },
     async getUser(token) {
-      const user = sessions.get(token) || null;
-      if (!user) {
+      const cleanToken = typeof token === 'string' ? token.trim() : '';
+      if (!cleanToken || cleanToken === 'undefined' || cleanToken === 'null') {
         return { data: { user: null }, error: { message: 'Invalid token' } };
       }
-      for (const rec of authUsers.values()) {
-        if (rec.user.id === user.id) {
-          return { data: { user: rec.user }, error: null };
+
+      const cachedUser = sessions.get(cleanToken) || null;
+      if (cachedUser) {
+        if (deletedUserIds.has(cachedUser.id)) {
+          sessions.delete(cleanToken);
+          return { data: { user: null }, error: { message: 'Invalid token' } };
+        }
+        for (const rec of authUsers.values()) {
+          if (rec.user.id === cachedUser.id) {
+            return { data: { user: rec.user }, error: null };
+          }
         }
       }
+
+      const payload = verifySignedToken(cleanToken);
+      if (payload && !deletedUserIds.has(payload.sub)) {
+        for (const rec of authUsers.values()) {
+          if (rec.user.id === payload.sub || rec.user.email === String(payload.email).toLowerCase()) {
+            sessions.set(cleanToken, rec.user);
+            return { data: { user: rec.user }, error: null };
+          }
+        }
+
+        // Rehydrate session user if token was issued by another instance
+        const normalizedEmail = String(payload.email).trim().toLowerCase();
+        const restoredUser = {
+          id: payload.sub,
+          email: normalizedEmail,
+          email_confirmed_at: new Date().toISOString(),
+          created_at: new Date(payload.iat || Date.now()).toISOString(),
+          user_metadata: { full_name: payload.fullName || 'User' }
+        };
+        sessions.set(cleanToken, restoredUser);
+        return { data: { user: restoredUser }, error: null };
+      }
+
       return { data: { user: null }, error: { message: 'Invalid token' } };
     },
     async verifyOtp() {
@@ -519,6 +589,7 @@ if (isConfigured) {
         return { data: { user: null }, error: { message: 'User not found' } };
       },
       async deleteUser(userId) {
+        if (userId) deletedUserIds.add(userId);
         for (const [email, rec] of authUsers.entries()) {
           if (rec.user.id === userId) {
             authUsers.delete(email);

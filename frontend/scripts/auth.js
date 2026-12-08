@@ -56,24 +56,26 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const response = await fetch(`${API_URL}/auth/signin`, {
                     method: 'POST',
+                    cache: 'no-store',
                     headers: {
                         'Content-Type': 'application/json'
                     },
-                    body: JSON.stringify({ email, password })
+                    body: JSON.stringify({ email: email.trim(), password })
                 });
 
                 const data = await response.json();
 
-                if (data.success) {
+                if (data.success && data.token && data.token !== 'undefined' && data.token !== 'null') {
+                    sessionStorage.removeItem('authNotice');
                     localStorage.setItem('token', data.token);
-                    localStorage.setItem('user', JSON.stringify(data.user));
+                    localStorage.setItem('user', JSON.stringify(data.user || {}));
 
                     if (redirectTarget) {
                         window.location.replace(redirectTarget);
                         return;
                     }
 
-                    if (data.user.role === 'artist') {
+                    if (data.user?.role === 'artist') {
                         window.location.replace('artist-studio.html');
                     } else {
                         window.location.replace('client-dashboard.html');
@@ -122,6 +124,7 @@ document.addEventListener('DOMContentLoaded', () => {
             try {
                 const response = await fetch(`${API_URL}/auth/signup`, {
                     method: 'POST',
+                    cache: 'no-store',
                     headers: {
                         'Content-Type': 'application/json'
                     },
@@ -135,9 +138,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const data = await response.json();
 
-                if (data.success) {
+                if (data.success && data.token && data.token !== 'undefined' && data.token !== 'null') {
+                    sessionStorage.removeItem('authNotice');
                     localStorage.setItem('token', data.token);
-                    localStorage.setItem('user', JSON.stringify(data.user));
+                    localStorage.setItem('user', JSON.stringify(data.user || {}));
 
                     if (redirectTarget) {
                         window.location.replace(redirectTarget);
@@ -147,6 +151,10 @@ document.addEventListener('DOMContentLoaded', () => {
                     // Flag to show the small top prompt on client-dashboard ("Apply for an artist account" or "Cancel")
                     localStorage.setItem('showArtistApplyPrompt', 'true');
                     window.location.replace('client-dashboard.html');
+                } else if (data.success && !data.token) {
+                    showAuthNotice(data.message || 'Account created. Please sign in to continue.');
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Create account';
                 } else {
                     showAuthNotice(data.message || 'Sign up failed. Please try again.');
                     submitBtn.disabled = false;

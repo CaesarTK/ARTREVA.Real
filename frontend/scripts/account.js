@@ -2,16 +2,19 @@
 const API_URL = '/api';
 
 document.addEventListener('DOMContentLoaded', async () => {
-    const token = localStorage.getItem('token');
+    const rawToken = localStorage.getItem('token');
+    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
     let user = JSON.parse(localStorage.getItem('user') || '{}');
 
     if (!token) {
+        localStorage.removeItem('token');
         window.location.href = 'signin.html';
         return;
     }
 
     try {
         const res = await fetch(`${API_URL}/auth/me`, {
+            cache: 'no-store',
             headers: { 'Authorization': `Bearer ${token}` }
         });
         if (res.status === 401 || res.status === 403) {

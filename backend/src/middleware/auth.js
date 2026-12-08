@@ -7,10 +7,11 @@ exports.protect = async (req, res, next) => {
 
     // Check for token in headers
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      token = req.headers.authorization.split(' ')[1];
+      token = req.headers.authorization.split(' ')[1]?.trim();
     }
 
-    if (!token) {
+    if (!token || token === 'undefined' || token === 'null') {
+      res.set('Cache-Control', 'no-store');
       return res.status(401).json({
         success: false,
         message: 'You are not logged in. Please log in to access this resource.'
@@ -21,6 +22,7 @@ exports.protect = async (req, res, next) => {
     const { data: { user }, error } = await supabase.auth.getUser(token);
 
     if (error || !user) {
+      res.set('Cache-Control', 'no-store');
       return res.status(401).json({
         success: false,
         message: 'Invalid token. Please log in again.'
@@ -72,10 +74,11 @@ exports.protectAdmin = async (req, res, next) => {
 
     // Check for token in headers
     if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      token = req.headers.authorization.split(' ')[1];
+      token = req.headers.authorization.split(' ')[1]?.trim();
     }
 
-    if (!token) {
+    if (!token || token === 'undefined' || token === 'null') {
+      res.set('Cache-Control', 'no-store');
       return res.status(401).json({
         success: false,
         message: 'You are not logged in. Please log in to access this resource.'
@@ -86,6 +89,7 @@ exports.protectAdmin = async (req, res, next) => {
     const { data: { user }, error } = await supabase.auth.getUser(token);
 
     if (error || !user) {
+      res.set('Cache-Control', 'no-store');
       return res.status(401).json({
         success: false,
         message: 'Invalid token. Please log in again.'
