@@ -7,14 +7,15 @@ const storage = multer.memoryStorage();
 // File filter
 const fileFilter = (req, file, cb) => {
   // Allowed image extensions
-  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif'];
+  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif', '.avif', '.bmp'];
   // Allowed video extensions
   const videoExtensions = ['.mp4', '.mov', '.avi', '.mkv'];
 
-  const ext = path.extname(file.originalname).toLowerCase();
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const isImageMime = Boolean(file.mimetype && file.mimetype.toLowerCase().startsWith('image/'));
 
   if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage' || file.fieldname === 'image') {
-    if (imageExtensions.includes(ext)) {
+    if (imageExtensions.includes(ext) || isImageMime) {
       cb(null, true);
     } else {
       cb(new Error('Only image files (JPG, PNG, WEBP, GIF) are allowed'), false);

@@ -79,11 +79,8 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!file) return;
             editorState.replacedFile = file;
             editorState.hasVisualChange = true;
-            const reader = new FileReader();
-            reader.onload = () => {
-                loadImageIntoEditor(reader.result);
-            };
-            reader.readAsDataURL(file);
+            const objectUrl = URL.createObjectURL(file);
+            loadImageIntoEditor(objectUrl, true);
         });
     }
 
@@ -390,33 +387,67 @@ function openImageEditor(id) {
 function closeImageEditor() {
     hideEditorFeedback();
     document.getElementById('imageEditorModal').classList.remove('open');
+    if (editorState._objectUrl) {
+        URL.revokeObjectURL(editorState._objectUrl);
+        editorState._objectUrl = null;
+    }
     editorState.id = null;
     editorState.imgEl = null;
     editorState.replacedFile = null;
+    editorState.canExportCanvas = true;
 }
 
-function loadImageIntoEditor(src) {
-    const img = new Image();
-    if (!String(src || '').startsWith('data:')) {
-        img.crossOrigin = 'anonymous';
+async function loadImageIntoEditor(src, isLocalObjectUrl = false) {
+    if (editorState._objectUrl) {
+        URL.revokeObjectURL(editorState._objectUrl);
+        editorState._objectUrl = null;
     }
-    img.onload = () => {
+    editorState.canExportCanvas = true;
+
+    const loadImgEl = (resolvedSrc, allowCorsAttr) => new Promise((resolve, reject) => {
+        const img = new Image();
+        if (allowCorsAttr) img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = resolvedSrc;
+    });
+
+    try {
+        if (isLocalObjectUrl || String(src || '').startsWith('data:') || String(src || '').startsWith('blob:')) {
+            if (isLocalObjectUrl) editorState._objectUrl = src;
+            const img = await loadImgEl(src, false);
+            editorState.imgEl = img;
+            renderEditorCanvas();
+            return;
+        }
+
+        // Fetch image bytes cleanly with no-store to avoid Chrome CORS-cache tainting on <canvas>
+        const res = await fetch(src, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const blob = await res.blob();
+        const objUrl = URL.createObjectURL(blob);
+        editorState._objectUrl = objUrl;
+        const img = await loadImgEl(objUrl, false);
         editorState.imgEl = img;
         renderEditorCanvas();
-    };
-    img.onerror = () => {
-        // Retry without crossOrigin if external image host rejects CORS headers
-        const fallbackImg = new Image();
-        fallbackImg.onload = () => {
-            editorState.imgEl = fallbackImg;
+    } catch (_fetchErr) {
+        // Fallback if remote host blocks fetch CORS
+        try {
+            const img = await loadImgEl(src, true);
+            editorState.imgEl = img;
             renderEditorCanvas();
-        };
-        fallbackImg.onerror = () => {
-            showEditorFeedback('Could not preview the current image, but you can still change its title, category, or upload a replacement.', 'error');
-        };
-        fallbackImg.src = src;
-    };
-    img.src = src;
+        } catch (_corsErr) {
+            try {
+                const img = await loadImgEl(src, false);
+                editorState.imgEl = img;
+                editorState.canExportCanvas = false;
+                renderEditorCanvas();
+            } catch (_finalErr) {
+                editorState.canExportCanvas = false;
+                showEditorFeedback('Could not preview the current image, but you can still change its title, category, or upload a replacement.', 'error');
+            }
+        }
+    }
 }
 
 function resetEditorTransforms(rerender = true) {
@@ -582,6 +613,9 @@ async function saveEditorChanges() {
                 formData.append('image', exportedBlob, `edited_${Date.now()}.jpg`);
             } else if (editorState.replacedFile) {
                 formData.append('image', editorState.replacedFile);
+            } else {
+                showEditorFeedback('Unable to export the edited image from canvas. Please upload a replacement image or reset visual edits before saving.', 'error');
+                return;
             }
         } else if (editorState.replacedFile) {
             formData.append('image', editorState.replacedFile);

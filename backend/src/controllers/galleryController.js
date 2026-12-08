@@ -54,6 +54,21 @@ const DEFAULT_USER_GALLERY = DEFAULT_LANDING_GALLERY.map((item, i) => ({
 }));
 
 const GALLERY_FALLBACK_FILE = path.resolve(__dirname, '../../data/gallery-fallback.json');
+const GALLERY_OVERRIDES_FILE = path.resolve(__dirname, '../../data/gallery-overrides.json');
+
+function writeJsonAtomic(filePath, data) {
+  try {
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) {
+      fs.mkdirSync(dir, { recursive: true });
+    }
+    const tmp = `${filePath}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmp, filePath);
+  } catch (err) {
+    console.error(`Failed to persist ${path.basename(filePath)}:`, err.message);
+  }
+}
 
 function readFallbackGallery() {
   try {
@@ -74,22 +89,73 @@ function readFallbackGallery() {
     ...item,
     created_at: new Date().toISOString()
   }));
-  writeFallbackGallery(seeded);
+  writeJsonAtomic(GALLERY_FALLBACK_FILE, seeded);
   return seeded;
 }
 
 function writeFallbackGallery(items) {
+  writeJsonAtomic(GALLERY_FALLBACK_FILE, items);
+}
+
+function readGalleryOverrides() {
   try {
-    const dir = path.dirname(GALLERY_FALLBACK_FILE);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+    if (fs.existsSync(GALLERY_OVERRIDES_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(GALLERY_OVERRIDES_FILE, 'utf8'));
+      if (parsed && typeof parsed === 'object') {
+        return {
+          updates: parsed.updates && typeof parsed.updates === 'object' ? parsed.updates : {},
+          deleted: Array.isArray(parsed.deleted) ? parsed.deleted : []
+        };
+      }
     }
-    const tmp = `${GALLERY_FALLBACK_FILE}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(items, null, 2), 'utf8');
-    fs.renameSync(tmp, GALLERY_FALLBACK_FILE);
-  } catch (err) {
-    console.error('Failed to persist fallback gallery:', err.message);
+  } catch (_err) {}
+  return { updates: {}, deleted: [] };
+}
+
+function writeGalleryOverrides(overrides) {
+  writeJsonAtomic(GALLERY_OVERRIDES_FILE, overrides);
+}
+
+function applyOverridesAndMerge(dbItems, requestedSection) {
+  const overrides = readGalleryOverrides();
+  const deletedSet = new Set(overrides.deleted || []);
+
+  const mergedDb = (dbItems || [])
+    .filter(img => !deletedSet.has(img.id))
+    .map(img => {
+      const ov = overrides.updates[img.id];
+      return {
+        ...img,
+        ...(ov || {}),
+        section: normalizeSection((ov && ov.section) || img.section),
+        category: (ov && ov.category) || img.category || 'Portraits',
+        description: ''
+      };
+    });
+
+  // If Supabase table only has landing rows (or no user rows), supplement with persistent fallback user rows
+  const hasUserRows = mergedDb.some(img => img.section === 'user');
+  if (!hasUserRows && isSupabaseConfigured) {
+    const fallback = readFallbackGallery();
+    const dbIds = new Set(mergedDb.map(i => i.id));
+    const extraUserRows = fallback.filter(
+      img => img.section === 'user' && !dbIds.has(img.id) && !deletedSet.has(img.id)
+    );
+    mergedDb.push(...extraUserRows);
   }
+
+  // Also include any custom items created in fallback when Supabase insert failed
+  const allIds = new Set(mergedDb.map(i => i.id));
+  if (fs.existsSync(GALLERY_FALLBACK_FILE)) {
+    const fallback = readFallbackGallery();
+    for (const fItem of fallback) {
+      if (fItem.is_custom_fallback && !allIds.has(fItem.id) && !deletedSet.has(fItem.id)) {
+        mergedDb.push(fItem);
+      }
+    }
+  }
+
+  return formatGalleryList(mergedDb, requestedSection);
 }
 
 function formatGalleryList(items, requestedSection) {
@@ -115,6 +181,7 @@ function formatGalleryList(items, requestedSection) {
 // @route   GET /api/gallery?section=landing|user
 // @access  Public / Admin
 exports.getGalleryImages = async (req, res) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   try {
     const requestedSection = req.query.section;
     const { data: images, error } = await supabaseAdmin
@@ -133,7 +200,10 @@ exports.getGalleryImages = async (req, res) => {
       });
     }
 
-    const formatted = formatGalleryList(images, requestedSection);
+    const formatted = isSupabaseConfigured
+      ? applyOverridesAndMerge(images, requestedSection)
+      : formatGalleryList(images, requestedSection);
+
     res.status(200).json({
       success: true,
       images: formatted.resultImages,
@@ -178,16 +248,18 @@ exports.addGalleryImage = async (req, res) => {
       const sectionItems = (existing || []).filter(img => normalizeSection(img.section) === section);
       const maxOrder = sectionItems.reduce((max, item) => Math.max(max, Number(item.sort_order || 0)), 0);
 
+      const insertPayload = {
+        section,
+        title,
+        category,
+        description,
+        image_url: imageUrl,
+        sort_order: maxOrder + 1
+      };
+
       const { data: created, error } = await supabaseAdmin
         .from('gallery_images')
-        .insert({
-          section,
-          title,
-          category,
-          description,
-          image_url: imageUrl,
-          sort_order: maxOrder + 1
-        })
+        .insert(insertPayload)
         .select()
         .single();
 
@@ -195,12 +267,12 @@ exports.addGalleryImage = async (req, res) => {
         return res.status(201).json({
           success: true,
           message: `Image added to ${section === 'user' ? 'User Page Gallery' : 'Landing Page Images'}`,
-          image: { ...created, description: '' }
+          image: { ...created, category, section, description: '' }
         });
       }
     }
 
-    // Persistent fallback if Supabase table is unavailable
+    // Persistent fallback if Supabase table is unavailable or lacks columns/permissions
     const fallback = readFallbackGallery();
     const sectionItems = fallback.filter(img => img.section === section);
     const maxOrder = sectionItems.reduce((max, item) => Math.max(max, Number(item.sort_order || 0)), 0);
@@ -212,6 +284,7 @@ exports.addGalleryImage = async (req, res) => {
       description: '',
       image_url: imageUrl,
       sort_order: maxOrder + 1,
+      is_custom_fallback: isSupabaseConfigured ? true : undefined,
       created_at: new Date().toISOString()
     };
     fallback.push(createdFallback);
@@ -236,55 +309,96 @@ exports.addGalleryImage = async (req, res) => {
 // @access  Private (Admin)
 exports.updateGalleryImage = async (req, res) => {
   try {
+    const targetId = req.params.id;
     const { data: existing, error: fetchErr } = await supabaseAdmin
       .from('gallery_images')
       .select('*')
-      .eq('id', req.params.id)
+      .eq('id', targetId)
       .single();
 
     if (!fetchErr && existing) {
-      const updates = {};
+      const fullUpdates = {};
       if (req.body.title !== undefined) {
-        updates.title = req.body.title.trim() || existing.title;
+        fullUpdates.title = req.body.title.trim() || existing.title;
       }
       if (req.body.category !== undefined) {
-        updates.category = req.body.category.trim() || 'Portraits';
+        fullUpdates.category = req.body.category.trim() || 'Portraits';
       }
-      updates.description = '';
+      fullUpdates.description = '';
       if (req.body.section !== undefined) {
-        updates.section = normalizeSection(req.body.section);
+        fullUpdates.section = normalizeSection(req.body.section);
       }
       if (req.body.sort_order !== undefined && !Number.isNaN(Number(req.body.sort_order))) {
-        updates.sort_order = Number(req.body.sort_order);
+        fullUpdates.sort_order = Number(req.body.sort_order);
       }
 
       if (req.file) {
-        const targetSection = updates.section || normalizeSection(existing.section);
+        const targetSection = fullUpdates.section || normalizeSection(existing.section);
         const fileName = `gallery_${targetSection}_${Date.now()}_${req.file.originalname || 'edited.jpg'}`;
-        updates.image_url = await saveUploadFile('gallery', fileName, req.file);
+        fullUpdates.image_url = await saveUploadFile('gallery', fileName, req.file);
       }
 
-      const { data: updated, error } = await supabaseAdmin
-        .from('gallery_images')
-        .update(updates)
-        .eq('id', req.params.id)
-        .select()
-        .single();
+      // Only send columns that actually exist on the database row so partial Supabase schemas don't error
+      const existingCols = new Set(Object.keys(existing));
+      const dbUpdates = {};
+      const omittedUpdates = {};
+      for (const [k, v] of Object.entries(fullUpdates)) {
+        if (existingCols.has(k)) {
+          dbUpdates[k] = v;
+        } else {
+          omittedUpdates[k] = v;
+        }
+      }
 
-      if (!error && updated) {
+      let dbResult = null;
+      let dbError = null;
+      if (Object.keys(dbUpdates).length > 0) {
+        const resp = await supabaseAdmin
+          .from('gallery_images')
+          .update(dbUpdates)
+          .eq('id', targetId)
+          .select()
+          .single();
+        dbResult = resp.data;
+        dbError = resp.error;
+      }
+
+      if (!dbError && dbResult && Object.keys(omittedUpdates).length === 0) {
+        if (isSupabaseConfigured) {
+          const overrides = readGalleryOverrides();
+          if (overrides.updates[targetId]) {
+            delete overrides.updates[targetId];
+            writeGalleryOverrides(overrides);
+          }
+        }
         return res.status(200).json({
           success: true,
           message: 'Gallery image updated',
-          image: { ...updated, description: '' }
+          image: { ...dbResult, description: '' }
         });
       }
 
-      if (!isSupabaseConfigured) {
-        return res.status(400).json({
-          success: false,
-          message: error?.message || 'Unable to update gallery image'
+      if (isSupabaseConfigured) {
+        // Persist any omitted columns or RLS-blocked updates in overrides so GET reflects the save immediately
+        const overrides = readGalleryOverrides();
+        overrides.updates[targetId] = {
+          ...(overrides.updates[targetId] || {}),
+          ...fullUpdates,
+          updated_at: new Date().toISOString()
+        };
+        writeGalleryOverrides(overrides);
+
+        return res.status(200).json({
+          success: true,
+          message: 'Gallery image updated',
+          image: { ...existing, ...(dbResult || {}), ...overrides.updates[targetId], description: '' }
         });
       }
+
+      return res.status(400).json({
+        success: false,
+        message: dbError?.message || 'Unable to update gallery image'
+      });
     }
 
     if (!isSupabaseConfigured) {
@@ -296,7 +410,7 @@ exports.updateGalleryImage = async (req, res) => {
 
     // Fallback update when Supabase table doesn't exist or holds fallback defaults
     const fallback = readFallbackGallery();
-    const idx = fallback.findIndex(item => item.id === req.params.id);
+    const idx = fallback.findIndex(item => item.id === targetId);
     if (idx === -1) {
       return res.status(404).json({
         success: false,
@@ -364,13 +478,25 @@ exports.reorderGalleryImages = async (req, res) => {
       if (!error) dbUpdated = true;
     }
 
-    if (!dbUpdated && isSupabaseConfigured) {
+    if (isSupabaseConfigured) {
       const fallback = readFallbackGallery();
+      let touchedFallback = false;
       orderedIds.forEach((id, idx) => {
         const item = fallback.find(i => i.id === id);
-        if (item) item.sort_order = idx + 1;
+        if (item) {
+          item.sort_order = idx + 1;
+          touchedFallback = true;
+        }
       });
-      writeFallbackGallery(fallback);
+      if (touchedFallback) writeFallbackGallery(fallback);
+
+      if (!dbUpdated) {
+        const overrides = readGalleryOverrides();
+        orderedIds.forEach((id, idx) => {
+          overrides.updates[id] = { ...(overrides.updates[id] || {}), sort_order: idx + 1 };
+        });
+        writeGalleryOverrides(overrides);
+      }
     }
 
     res.status(200).json({
@@ -391,17 +517,26 @@ exports.reorderGalleryImages = async (req, res) => {
 // @access  Private (Admin)
 exports.deleteGalleryImage = async (req, res) => {
   try {
+    const targetId = req.params.id;
     const { data: existing, error: fetchErr } = await supabaseAdmin
       .from('gallery_images')
       .select('id')
-      .eq('id', req.params.id)
+      .eq('id', targetId)
       .single();
 
     if (!fetchErr && existing) {
-      await supabaseAdmin
+      const { error: delErr } = await supabaseAdmin
         .from('gallery_images')
         .delete()
-        .eq('id', req.params.id);
+        .eq('id', targetId);
+
+      if (delErr && isSupabaseConfigured) {
+        const overrides = readGalleryOverrides();
+        if (!overrides.deleted.includes(targetId)) {
+          overrides.deleted.push(targetId);
+          writeGalleryOverrides(overrides);
+        }
+      }
 
       return res.status(200).json({
         success: true,
@@ -411,7 +546,7 @@ exports.deleteGalleryImage = async (req, res) => {
 
     if (isSupabaseConfigured) {
       const fallback = readFallbackGallery();
-      const next = fallback.filter(item => item.id !== req.params.id);
+      const next = fallback.filter(item => item.id !== targetId);
       if (next.length !== fallback.length) {
         writeFallbackGallery(next);
         return res.status(200).json({
