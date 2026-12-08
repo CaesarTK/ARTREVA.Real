@@ -52,7 +52,6 @@ document.addEventListener('DOMContentLoaded', () => {
             e.preventDefault();
             const title = document.getElementById('user-new-title').value.trim();
             const category = document.getElementById('user-new-category').value;
-            const description = document.getElementById('user-new-desc').value.trim();
             const fileInput = document.getElementById('user-new-file');
             if (!fileInput.files[0]) {
                 showGalleryFeedback('Please select an image file to upload.', 'error');
@@ -62,7 +61,6 @@ document.addEventListener('DOMContentLoaded', () => {
             formData.append('section', 'user');
             formData.append('title', title);
             formData.append('category', category);
-            formData.append('description', description);
             formData.append('image', fileInput.files[0]);
 
             const ok = await submitNewGalleryImage(formData);
@@ -158,6 +156,22 @@ function hideGalleryFeedback() {
     if (banner) banner.className = 'admin-feedback-banner';
 }
 
+function showEditorFeedback(message, type = 'error') {
+    const banner = document.getElementById('editorFeedbackBanner');
+    const textEl = document.getElementById('editorFeedbackText');
+    if (!banner || !textEl) {
+        showGalleryFeedback(message, type);
+        return;
+    }
+    banner.className = `admin-feedback-banner visible ${type}`;
+    textEl.textContent = message;
+}
+
+function hideEditorFeedback() {
+    const banner = document.getElementById('editorFeedbackBanner');
+    if (banner) banner.className = 'admin-feedback-banner';
+}
+
 async function submitNewGalleryImage(formData) {
     const adminToken = localStorage.getItem('adminToken');
     try {
@@ -185,6 +199,7 @@ async function loadAdminGallery() {
     const adminToken = localStorage.getItem('adminToken');
     try {
         const res = await fetch(`${API_URL}/admin/gallery?section=user`, {
+            cache: 'no-store',
             headers: { 'Authorization': `Bearer ${adminToken}` }
         });
         if (res.status === 401 || res.status === 403) {
@@ -228,7 +243,6 @@ function renderUserGalleryGrid() {
                 </div>
                 <div>
                     <div class="gallery-card-meta-title">${escapeHtml(img.title || 'Untitled Artwork')}</div>
-                    ${img.description ? `<div class="gallery-card-meta-sub">${escapeHtml(img.description)}</div>` : ''}
                 </div>
                 <div class="gallery-card-actions">
                     <button type="button" class="btn-gallery-edit" onclick="openImageEditor('${escapeHtml(img.id)}')">Edit Image</button>
@@ -350,6 +364,7 @@ function openImageEditor(id) {
     const item = userImages.find(i => i.id === id);
     if (!item) return;
 
+    hideEditorFeedback();
     editorState.id = item.id;
     editorState.originalUrl = item.image_url;
     editorState.replacedFile = null;
@@ -357,8 +372,14 @@ function openImageEditor(id) {
 
     document.getElementById('editorModalTitle').textContent = `Edit Image — ${item.title || 'Artwork'}`;
     document.getElementById('editorTitle').value = item.title || '';
-    document.getElementById('editorCategory').value = item.category || 'Portraits';
-    document.getElementById('editorDescription').value = item.description || '';
+
+    const catSelect = document.getElementById('editorCategory');
+    const targetCat = (item.category || 'Portraits').trim();
+    const matchedOpt = Array.from(catSelect.options).find(
+        opt => opt.value.toLowerCase() === targetCat.toLowerCase()
+    );
+    catSelect.value = matchedOpt ? matchedOpt.value : 'Portraits';
+
     const replaceInput = document.getElementById('editorReplaceFile');
     if (replaceInput) replaceInput.value = '';
 
@@ -367,6 +388,7 @@ function openImageEditor(id) {
 }
 
 function closeImageEditor() {
+    hideEditorFeedback();
     document.getElementById('imageEditorModal').classList.remove('open');
     editorState.id = null;
     editorState.imgEl = null;
@@ -375,10 +397,24 @@ function closeImageEditor() {
 
 function loadImageIntoEditor(src) {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!String(src || '').startsWith('data:')) {
+        img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
         editorState.imgEl = img;
         renderEditorCanvas();
+    };
+    img.onerror = () => {
+        // Retry without crossOrigin if external image host rejects CORS headers
+        const fallbackImg = new Image();
+        fallbackImg.onload = () => {
+            editorState.imgEl = fallbackImg;
+            renderEditorCanvas();
+        };
+        fallbackImg.onerror = () => {
+            showEditorFeedback('Could not preview the current image, but you can still change its title, category, or upload a replacement.', 'error');
+        };
+        fallbackImg.src = src;
     };
     img.src = src;
 }
@@ -508,6 +544,7 @@ function renderEditorCanvas() {
 
 async function saveEditorChanges() {
     if (!editorState.id) return;
+    hideEditorFeedback();
     const saveBtn = document.getElementById('editorSaveBtn');
     if (saveBtn) {
         saveBtn.disabled = true;
@@ -517,26 +554,37 @@ async function saveEditorChanges() {
     const adminToken = localStorage.getItem('adminToken');
     const title = document.getElementById('editorTitle').value.trim();
     const category = document.getElementById('editorCategory').value;
-    const description = document.getElementById('editorDescription').value.trim();
 
     const formData = new FormData();
     formData.append('section', 'user');
     formData.append('title', title);
     formData.append('category', category);
-    formData.append('description', description);
 
     try {
         if (editorState.hasVisualChange && editorState.imgEl) {
-            const exportCanvas = document.createElement('canvas');
-            const targetSize = Math.min(1400, Math.max(800, editorState.imgEl.naturalWidth || 1000, editorState.imgEl.naturalHeight || 1000));
-            drawEditedImageToCanvas(exportCanvas, targetSize);
+            let exportedBlob = null;
+            try {
+                const exportCanvas = document.createElement('canvas');
+                const targetSize = Math.min(1400, Math.max(800, editorState.imgEl.naturalWidth || 1000, editorState.imgEl.naturalHeight || 1000));
+                drawEditedImageToCanvas(exportCanvas, targetSize);
+                exportedBlob = await new Promise((resolve) => {
+                    try {
+                        exportCanvas.toBlob(resolve, 'image/jpeg', 0.92);
+                    } catch (_err) {
+                        resolve(null);
+                    }
+                });
+            } catch (_canvasErr) {
+                exportedBlob = null;
+            }
 
-            const blob = await new Promise((resolve) => exportCanvas.toBlob(resolve, 'image/jpeg', 0.92));
-            if (blob) {
-                formData.append('image', blob, `edited_${Date.now()}.jpg`);
+            if (exportedBlob) {
+                formData.append('image', exportedBlob, `edited_${Date.now()}.jpg`);
             } else if (editorState.replacedFile) {
                 formData.append('image', editorState.replacedFile);
             }
+        } else if (editorState.replacedFile) {
+            formData.append('image', editorState.replacedFile);
         }
 
         const res = await fetch(`${API_URL}/admin/gallery/${encodeURIComponent(editorState.id)}`, {
@@ -544,9 +592,13 @@ async function saveEditorChanges() {
             headers: { 'Authorization': `Bearer ${adminToken}` },
             body: formData
         });
+        if (res.status === 401 || res.status === 403) {
+            window.location.href = 'admin-signin.html';
+            return;
+        }
         const data = await res.json();
         if (!res.ok || !data.success) {
-            showGalleryFeedback(data.message || 'Unable to save image edits.', 'error');
+            showEditorFeedback(data.message || 'Unable to save image edits.', 'error');
             return;
         }
 
@@ -555,7 +607,7 @@ async function saveEditorChanges() {
         await loadAdminGallery();
     } catch (err) {
         console.error('Save editor error:', err);
-        showGalleryFeedback('Error saving image changes.', 'error');
+        showEditorFeedback('Error saving image changes. Please try again.', 'error');
     } finally {
         if (saveBtn) {
             saveBtn.disabled = false;

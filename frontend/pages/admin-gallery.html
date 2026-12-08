@@ -409,7 +409,7 @@
                         <div class="gallery-form-row">
                             <div class="gallery-field">
                                 <label for="user-new-title">Artwork Title</label>
-                                <input type="text" id="user-new-title" class="gallery-input" placeholder="e.g., Living Space Accent Piece" required>
+                                <input type="text" id="user-new-title" class="gallery-input" placeholder="e.g., Grace in Graphite" required>
                             </div>
                             <div class="gallery-field">
                                 <label for="user-new-category">Category</label>
@@ -419,10 +419,6 @@
                                     <option value="Office pieces">Office pieces</option>
                                     <option value="Featured">Featured</option>
                                 </select>
-                            </div>
-                            <div class="gallery-field">
-                                <label for="user-new-desc">Short Caption (optional)</label>
-                                <input type="text" id="user-new-desc" class="gallery-input" placeholder="e.g., Hand-drawn charcoal on A3 paper">
                             </div>
                             <div class="gallery-field">
                                 <label for="user-new-file">Upload Image File</label>
@@ -456,6 +452,10 @@
                 <h3 id="editorModalTitle">Edit Image</h3>
                 <button type="button" class="editor-close-btn" onclick="closeImageEditor()" aria-label="Close">&times;</button>
             </div>
+            <div id="editorFeedbackBanner" class="admin-feedback-banner" role="alert" style="margin: 0.9rem 1.5rem 0;">
+                <span id="editorFeedbackText"></span>
+                <button type="button" class="admin-feedback-close" onclick="hideEditorFeedback()" aria-label="Close">&times;</button>
+            </div>
             <div class="editor-workspace">
                 <div class="editor-canvas-stage">
                     <canvas id="imageEditorCanvas" width="520" height="390"></canvas>
@@ -475,11 +475,6 @@
                             <option value="Office pieces">Office pieces</option>
                             <option value="Featured">Featured</option>
                         </select>
-                    </div>
-
-                    <div class="gallery-field">
-                        <label for="editorDescription">Caption / Description</label>
-                        <input type="text" id="editorDescription" class="gallery-input" placeholder="Short description shown on gallery">
                     </div>
 
                     <div class="gallery-field">

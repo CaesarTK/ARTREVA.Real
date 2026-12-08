@@ -54,10 +54,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Default fallback items matching initial HTML
     let galleryImages = [
-        { id: 'gallery-1', title: 'Hyper-realistic Portrait 1', image_url: '/assets/landing-portfolio-1.jpeg' },
-        { id: 'gallery-2', title: 'Hyper-realistic Portrait 2', image_url: '/assets/landing-portfolio-2.png' },
-        { id: 'gallery-3', title: 'Hyper-realistic Portrait 3', image_url: '/assets/landing-portfolio-3.jpg' },
-        { id: 'gallery-4', title: 'Hyper-realistic Portrait 4', image_url: '/assets/landing-portfolio-4.png' }
+        { id: 'gallery-1', title: 'Grace in Graphite', image_url: '/assets/landing-portfolio-1.jpeg' },
+        { id: 'gallery-2', title: 'Tethered Hands', image_url: '/assets/landing-portfolio-2.png' },
+        { id: 'gallery-3', title: 'Radiant Smile', image_url: '/assets/landing-portfolio-3.jpg' },
+        { id: 'gallery-4', title: 'Soulful Gaze', image_url: '/assets/landing-portfolio-4.png' }
     ];
     let activeGalleryIndex = 0;
 

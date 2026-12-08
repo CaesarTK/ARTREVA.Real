@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     async function loadUserGallery() {
         try {
-            const res = await fetch('/api/gallery?section=user');
+            const res = await fetch('/api/gallery?section=user', { cache: 'no-store' });
             const data = await res.json();
             allUserGallery = data.success && Array.isArray(data.images) ? data.images : [];
         } catch (err) {
@@ -169,7 +169,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         if (currentSearch) {
             filtered = filtered.filter(item => {
-                const text = `${item.title || ''} ${item.category || ''} ${item.description || ''}`.toLowerCase();
+                const text = `${item.title || ''} ${item.category || ''}`.toLowerCase();
                 return text.includes(currentSearch);
             });
         }
@@ -198,7 +198,6 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <div class="user-gallery-card-body">
                     <span class="user-gallery-cat">${escapeHtml(item.category || 'Artwork')}</span>
                     <h3 class="user-gallery-title">${escapeHtml(item.title || 'Featured Piece')}</h3>
-                    ${item.description ? `<p class="user-gallery-desc">${escapeHtml(item.description)}</p>` : ''}
                 </div>
             </div>
         `).join('');
@@ -230,7 +229,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             lbTitle.textContent = `${item.title || 'Featured Piece'} (${activeGalleryIdx + 1} / ${filteredUserGallery.length})`;
         }
         if (lbDesc) {
-            lbDesc.textContent = item.description ? `${item.category ? item.category + ' · ' : ''}${item.description}` : (item.category || '');
+            lbDesc.textContent = item.category || '';
         }
         if (lbThumbs) {
             lbThumbs.innerHTML = filteredUserGallery.map((img, idx) => `

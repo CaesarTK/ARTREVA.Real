@@ -37,9 +37,9 @@ if (isConfigured) {
     {
       id: 'gallery-1',
       section: 'landing',
-      title: 'Hyper-realistic Portrait 1',
+      title: 'Grace in Graphite',
       category: 'Portraits',
-      description: 'Hand-drawn portrait featured on the landing hero.',
+      description: '',
       image_url: '/assets/landing-portfolio-1.jpeg',
       sort_order: 1,
       created_at: new Date().toISOString()
@@ -47,9 +47,9 @@ if (isConfigured) {
     {
       id: 'gallery-2',
       section: 'landing',
-      title: 'Hyper-realistic Portrait 2',
+      title: 'Tethered Hands',
       category: 'Portraits',
-      description: 'Fine pencil and charcoal portrait commission.',
+      description: '',
       image_url: '/assets/landing-portfolio-2.png',
       sort_order: 2,
       created_at: new Date().toISOString()
@@ -57,9 +57,9 @@ if (isConfigured) {
     {
       id: 'gallery-3',
       section: 'landing',
-      title: 'Hyper-realistic Portrait 3',
+      title: 'Radiant Smile',
       category: 'Portraits',
-      description: 'Detailed expressive hand-drawn artwork.',
+      description: '',
       image_url: '/assets/landing-portfolio-3.jpg',
       sort_order: 3,
       created_at: new Date().toISOString()
@@ -67,9 +67,9 @@ if (isConfigured) {
     {
       id: 'gallery-4',
       section: 'landing',
-      title: 'Hyper-realistic Portrait 4',
+      title: 'Soulful Gaze',
       category: 'Portraits',
-      description: 'Custom monochrome portrait work.',
+      description: '',
       image_url: '/assets/landing-portfolio-4.png',
       sort_order: 4,
       created_at: new Date().toISOString()
@@ -77,9 +77,9 @@ if (isConfigured) {
     {
       id: 'user-gallery-1',
       section: 'user',
-      title: 'Hyper-realistic Portrait 1',
+      title: 'Grace in Graphite',
       category: 'Portraits',
-      description: 'Hand-drawn realistic portrait showcased on the landing page.',
+      description: '',
       image_url: '/assets/landing-portfolio-1.jpeg',
       sort_order: 1,
       created_at: new Date().toISOString()
@@ -87,9 +87,9 @@ if (isConfigured) {
     {
       id: 'user-gallery-2',
       section: 'user',
-      title: 'Hyper-realistic Portrait 2',
+      title: 'Tethered Hands',
       category: 'Portraits',
-      description: 'Fine pencil and charcoal portrait commission showcased on the landing page.',
+      description: '',
       image_url: '/assets/landing-portfolio-2.png',
       sort_order: 2,
       created_at: new Date().toISOString()
@@ -97,9 +97,9 @@ if (isConfigured) {
     {
       id: 'user-gallery-3',
       section: 'user',
-      title: 'Hyper-realistic Portrait 3',
+      title: 'Radiant Smile',
       category: 'Portraits',
-      description: 'Detailed expressive hand-drawn artwork showcased on the landing page.',
+      description: '',
       image_url: '/assets/landing-portfolio-3.jpg',
       sort_order: 3,
       created_at: new Date().toISOString()
@@ -107,9 +107,9 @@ if (isConfigured) {
     {
       id: 'user-gallery-4',
       section: 'user',
-      title: 'Hyper-realistic Portrait 4',
+      title: 'Soulful Gaze',
       category: 'Portraits',
-      description: 'Custom monochrome portrait work showcased on the landing page.',
+      description: '',
       image_url: '/assets/landing-portfolio-4.png',
       sort_order: 4,
       created_at: new Date().toISOString()
@@ -226,6 +226,28 @@ if (isConfigured) {
           if (token && usr && !deletedUserIds.has(uid)) {
             sessions.set(token, usr);
           }
+        }
+      }
+      if (Array.isArray(tables.gallery_images)) {
+        const defaultTitleById = new Map(defaultGalleryImages.map(g => [g.id, g.title]));
+        let galleryChanged = false;
+        tables.gallery_images = tables.gallery_images.map(img => {
+          const isOldDefaultTitle = /^Hyper-realistic Portrait/i.test(img.title || '');
+          const nextTitle = isOldDefaultTitle && defaultTitleById.has(img.id)
+            ? defaultTitleById.get(img.id)
+            : img.title;
+          const nextDesc = '';
+          if (nextTitle !== img.title || (img.description || '') !== '') {
+            galleryChanged = true;
+          }
+          return {
+            ...img,
+            title: nextTitle,
+            description: nextDesc
+          };
+        });
+        if (galleryChanged) {
+          persistStore();
         }
       }
       return true;
