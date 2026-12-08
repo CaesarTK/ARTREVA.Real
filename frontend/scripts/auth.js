@@ -42,6 +42,13 @@ document.addEventListener('DOMContentLoaded', () => {
     // Sign In Form Handler
     const signInForm = document.getElementById('signin-form');
     if (signInForm) {
+        const recentEmail = sessionStorage.getItem('recentSignupEmail');
+        const emailField = document.getElementById('email');
+        if (recentEmail && emailField && !emailField.value) {
+            emailField.value = recentEmail;
+            sessionStorage.removeItem('recentSignupEmail');
+        }
+
         signInForm.addEventListener('submit', async (e) => {
             e.preventDefault();
             if (authNoticeEl) authNoticeEl.style.display = 'none';
@@ -138,23 +145,36 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const data = await response.json();
 
-                if (data.success && data.token && data.token !== 'undefined' && data.token !== 'null') {
+                if (data.success) {
                     sessionStorage.removeItem('authNotice');
-                    localStorage.setItem('token', data.token);
-                    localStorage.setItem('user', JSON.stringify(data.user || {}));
-
-                    if (redirectTarget) {
-                        window.location.replace(redirectTarget);
-                        return;
-                    }
-
-                    // Flag to show the small top prompt on client-dashboard ("Apply for an artist account" or "Cancel")
+                    sessionStorage.setItem('recentSignupEmail', email);
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
                     localStorage.setItem('showArtistApplyPrompt', 'true');
-                    window.location.replace('client-dashboard.html');
-                } else if (data.success && !data.token) {
-                    showAuthNotice(data.message || 'Account created. Please sign in to continue.');
-                    submitBtn.disabled = false;
-                    submitBtn.textContent = 'Create account';
+
+                    const successModal = document.getElementById('signup-success-modal');
+                    const successSubtitle = document.getElementById('signup-success-subtitle');
+                    const continueBtn = document.getElementById('continue-to-signin-btn');
+
+                    const targetSignIn = redirectTarget
+                        ? `signin.html?redirect=${encodeURIComponent(redirectTarget)}`
+                        : 'signin.html';
+
+                    if (successModal && continueBtn) {
+                        if (successSubtitle) {
+                            successSubtitle.textContent = data.requiresEmailVerification
+                                ? 'Please check your email inbox to confirm your account, then continue to sign in.'
+                                : 'Your Artreva account is ready. Continue to sign in to access your dashboard.';
+                        }
+                        successModal.style.display = 'flex';
+                        submitBtn.disabled = false;
+                        submitBtn.textContent = 'Create account';
+                        continueBtn.onclick = () => {
+                            window.location.href = targetSignIn;
+                        };
+                    } else {
+                        window.location.href = targetSignIn;
+                    }
                 } else {
                     showAuthNotice(data.message || 'Sign up failed. Please try again.');
                     submitBtn.disabled = false;

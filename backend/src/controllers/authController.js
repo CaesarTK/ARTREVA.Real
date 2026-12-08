@@ -1,4 +1,4 @@
-const { supabase, supabaseAdmin } = require('../config/supabase');
+const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 
 // @desc    Register user
 // @route   POST /api/auth/signup
@@ -31,47 +31,127 @@ exports.signup = async (req, res) => {
       });
     }
 
-    // Create user in Supabase Auth
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
+    const hasDistinctServiceKey =
+      isSupabaseConfigured &&
+      Boolean(process.env.SUPABASE_SERVICE_KEY && process.env.SUPABASE_SERVICE_KEY.trim()) &&
+      process.env.SUPABASE_SERVICE_KEY.trim() !== (process.env.SUPABASE_ANON_KEY || '').trim();
+
+    let createdUser = null;
+    let accessToken = null;
+
+    if (hasDistinctServiceKey && supabaseAdmin.auth?.admin?.createUser) {
+      // Create already-confirmed user directly when service role key is configured
+      const { data: adminData, error: adminErr } = await supabaseAdmin.auth.admin.createUser({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: {
           full_name: fullName
         }
-      }
-    });
+      });
 
-    if (error) {
+      if (adminErr) {
+        const errMsg = String(adminErr.message || '');
+        if (errMsg.toLowerCase().includes('already') || errMsg.toLowerCase().includes('exists')) {
+          return res.status(400).json({
+            success: false,
+            message: 'An account with this email already exists. Please sign in.'
+          });
+        }
+        return res.status(400).json({
+          success: false,
+          message: errMsg || 'Unable to create account'
+        });
+      }
+
+      createdUser = adminData?.user || null;
+
+      if (createdUser?.id) {
+        try {
+          await supabaseAdmin.from('user_profiles').insert({
+            id: createdUser.id,
+            full_name: fullName,
+            email: createdUser.email || email,
+            role: 'client'
+          });
+        } catch (_e) {}
+
+        const { data: signInData } = await supabase.auth.signInWithPassword({ email, password });
+        accessToken = signInData?.session?.access_token || null;
+      }
+    } else {
+      // Create user in local persistent store or Supabase Auth
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password,
+        options: {
+          data: {
+            full_name: fullName
+          }
+        }
+      });
+
+      if (error) {
+        return res.status(400).json({
+          success: false,
+          message: error.message
+        });
+      }
+
+      // Supabase returns an empty identities array instead of an error when email confirmation is enabled and email already exists
+      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        return res.status(400).json({
+          success: false,
+          message: 'An account with this email already exists. Please sign in.'
+        });
+      }
+
+      createdUser = data?.user || null;
+      accessToken = data?.session?.access_token || null;
+
+      if (isSupabaseConfigured && createdUser?.id) {
+        try {
+          await supabaseAdmin.from('user_profiles').insert({
+            id: createdUser.id,
+            full_name: fullName,
+            email: createdUser.email || email,
+            role: 'client'
+          });
+        } catch (_e) {}
+      }
+
+      if (!accessToken && createdUser?.id && supabaseAdmin.auth?.admin?.updateUserById) {
+        try {
+          await supabaseAdmin.auth.admin.updateUserById(createdUser.id, { email_confirm: true });
+          const { data: signInData } = await supabase.auth.signInWithPassword({ email, password });
+          accessToken = signInData?.session?.access_token || null;
+        } catch (_e) {}
+      }
+    }
+
+    if (!createdUser) {
       return res.status(400).json({
         success: false,
-        message: error.message
+        message: 'Unable to create account. Please try again.'
       });
     }
 
-    let accessToken = data.session?.access_token || null;
-
-    // If signup returned a user without an active session (e.g. email confirmation enabled in Supabase),
-    // auto-confirm and sign in so the user receives a valid session token immediately.
-    if (!accessToken && data.user?.id) {
-      try {
-        await supabaseAdmin.auth.admin.updateUserById(data.user.id, { email_confirm: true });
-        const { data: signInData } = await supabase.auth.signInWithPassword({ email, password });
-        accessToken = signInData?.session?.access_token || null;
-      } catch (_e) {}
-    }
+    const requiresEmailVerification = isSupabaseConfigured && !accessToken;
 
     // Return user data and session
     res.status(201).json({
       success: true,
-      message: accessToken ? 'Account created successfully' : 'Account created. Please sign in to continue.',
+      message: requiresEmailVerification
+        ? 'Account created successfully! Please check your email to confirm your account, then continue to sign in.'
+        : 'Account created successfully',
+      requiresEmailVerification,
       token: accessToken,
       user: {
-        id: data.user.id,
+        id: createdUser.id,
         fullName: fullName,
-        email: data.user.email,
+        email: createdUser.email || email,
         role: 'client',
-        isEmailVerified: data.user.email_confirmed_at ? true : false
+        isEmailVerified: createdUser.email_confirmed_at ? true : false
       }
     });
   } catch (error) {
@@ -107,6 +187,12 @@ exports.signin = async (req, res) => {
 
     if (error) {
       const msg = String(error.message || '').toLowerCase();
+      if (msg.includes('confirm')) {
+        return res.status(403).json({
+          success: false,
+          message: 'Please confirm your email address using the verification link sent to your inbox before signing in.'
+        });
+      }
       if (msg.includes('deactivated')) {
         return res.status(403).json({
           success: false,
