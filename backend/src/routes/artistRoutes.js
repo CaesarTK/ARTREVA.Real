@@ -10,6 +10,7 @@ router.get('/', artistController.getAllArtists);
 // Authenticated routes (must be declared before /:id)
 router.post('/apply', protect, portfolioUpload, artistController.applyAsArtist);
 router.post('/accept-update', protect, artistController.acceptArtistUpdate);
+router.post('/reject-update', protect, artistController.rejectArtistUpdate);
 router.get('/application', protect, artistController.getApplicationStatus);
 router.get('/studio/me', protect, restrictTo('artist'), artistController.getMyArtistStudio);
 router.put('/profile', protect, restrictTo('artist'), artistController.updateProfile);

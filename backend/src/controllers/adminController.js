@@ -180,7 +180,7 @@ exports.approveArtistApplication = async (req, res) => {
       });
     }
 
-    // Send approval message so user can accept the update to switch to their Artist Page
+    // Send approval notification so user gets immediate popup & can accept/reject switching to Artist Page
     await supabaseAdmin.from('messages').insert({
       recipient_id: artist.user_id,
       recipient_name: artist.artist_name || artist.account_name || 'Artist',
@@ -188,7 +188,7 @@ exports.approveArtistApplication = async (req, res) => {
       sender_name: 'Artreva Team',
       type: 'artist_approval',
       title: 'Artist Application Approved!',
-      body: 'Congratulations! Your artist application has been approved. Accept this update to switch your profile to your Artist Page, where you can post artworks (with categories, sizes, and descriptions) and view client messages and commission requests.',
+      body: 'Congratulations, you are approved to be an artist on Artreva. Welcome on board!',
       metadata: {
         artistId: artist.id
       },

@@ -1290,4 +1290,230 @@ body {
     cursor: pointer;
 }
 
+/* Artist Approval Immediate Pop-up Modal & Notification */
+.artist-approval-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(17, 24, 39, 0.72);
+    z-index: 10050;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.artist-approval-modal-card {
+    width: 100%;
+    max-width: 460px;
+    background: var(--white);
+    border-radius: 20px;
+    padding: 2rem 1.85rem 1.85rem;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.3);
+    text-align: center;
+    border-top: 6px solid #16A34A;
+}
+
+.artist-approval-modal-badge {
+    display: inline-block;
+    background: #DCFCE7;
+    color: #166534;
+    font-size: 0.76rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    padding: 0.3rem 0.75rem;
+    border-radius: 999px;
+    margin-bottom: 0.85rem;
+}
+
+.artist-approval-modal-icon {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 1rem;
+    border-radius: 50%;
+    background: #DCFCE7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.artist-approval-modal-title {
+    color: var(--navy);
+    font-size: 1.45rem;
+    font-weight: 800;
+    margin-bottom: 0.65rem;
+}
+
+.artist-approval-modal-message {
+    color: var(--navy);
+    font-size: 1.04rem;
+    font-weight: 600;
+    line-height: 1.5;
+    margin-bottom: 0.55rem;
+}
+
+.artist-approval-modal-sub {
+    color: var(--text-gray);
+    font-size: 0.9rem;
+    line-height: 1.5;
+    margin-bottom: 1.4rem;
+}
+
+.artist-approval-modal-actions {
+    display: flex;
+    gap: 0.85rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.artist-approval-btn-accept {
+    flex: 1 1 150px;
+    background: #16A34A;
+    color: var(--white);
+    border: none;
+    padding: 0.9rem 1.25rem;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.artist-approval-btn-accept:hover {
+    background: #15803D;
+}
+
+.artist-approval-btn-reject {
+    flex: 1 1 130px;
+    background: #FEE2E2;
+    color: #991B1B;
+    border: 1.5px solid #FCA5A5;
+    padding: 0.9rem 1.25rem;
+    border-radius: 12px;
+    font-weight: 700;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.artist-approval-btn-reject:hover {
+    background: #FECACA;
+}
+
+.nav-notif-dot {
+    position: absolute;
+    top: 4px;
+    right: 18%;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: var(--orange);
+    color: var(--white);
+    font-size: 0.7rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+/* Artist Studio Summary & Commission Notifications */
+.studio-notif-banner {
+    margin: 0 1.5rem 1.25rem;
+    padding: 1.05rem 1.25rem;
+    border-radius: 16px;
+    background: #FFF7ED;
+    border: 1.5px solid #FDBA74;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.studio-notif-banner strong {
+    color: #9A3412;
+    font-size: 1rem;
+    display: block;
+    margin-bottom: 0.2rem;
+}
+
+.studio-notif-banner span {
+    color: var(--navy);
+    font-size: 0.9rem;
+}
+
+.studio-profile-summary {
+    background: var(--white);
+    border-radius: 18px;
+    padding: 1.35rem 1.5rem;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
+    margin: 0 1.5rem 1.35rem;
+}
+
+.studio-profile-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin-bottom: 1rem;
+}
+
+.studio-verified-pill {
+    display: inline-block;
+    background: #DCFCE7;
+    color: #166534;
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.28rem 0.7rem;
+    border-radius: 8px;
+    margin-top: 0.35rem;
+}
+
+.studio-stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 0.95rem;
+}
+
+.studio-stat-pill {
+    background: var(--cream);
+    border-radius: 12px;
+    padding: 0.7rem 0.9rem;
+}
+
+.studio-stat-pill label {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--text-gray);
+    margin-bottom: 0.2rem;
+}
+
+.studio-stat-pill strong {
+    font-size: 1rem;
+    color: var(--navy);
+}
+
+.studio-inline-feedback {
+    margin: 0 1.5rem 1rem;
+    padding: 0.85rem 1.1rem;
+    border-radius: 12px;
+    font-size: 0.92rem;
+    font-weight: 600;
+}
+
+.studio-inline-feedback.success {
+    background: #DCFCE7;
+    color: #166534;
+    border: 1px solid #86EFAC;
+}
+
+.studio-inline-feedback.error {
+    background: #FEE2E2;
+    color: #991B1B;
+    border: 1px solid #FCA5A5;
+}
+
+
 

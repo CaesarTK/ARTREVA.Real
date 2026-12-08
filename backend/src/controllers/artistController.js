@@ -300,6 +300,84 @@ exports.acceptArtistUpdate = async (req, res) => {
   }
 };
 
+// @desc    User declines approval update and keeps regular user account
+// @route   POST /api/artists/reject-update
+// @access  Private
+exports.rejectArtistUpdate = async (req, res) => {
+  try {
+    const userId = req.user.id;
+
+    const { data: artist, error: fetchErr } = await supabaseAdmin
+      .from('artists')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (fetchErr || !artist) {
+      return res.status(404).json({
+        success: false,
+        message: 'Artist application not found'
+      });
+    }
+
+    await updateWithSchemaFallback(
+      supabaseAdmin,
+      'artists',
+      { artist_activated: false, is_available: false },
+      'id',
+      artist.id
+    );
+
+    await supabaseAdmin
+      .from('user_profiles')
+      .update({ role: 'client' })
+      .eq('id', userId);
+
+    const { data: msgs } = await supabaseAdmin
+      .from('messages')
+      .select('*')
+      .eq('recipient_id', userId);
+
+    for (const m of (msgs || [])) {
+      if (m.type === 'artist_approval' && m.action_status === 'pending') {
+        await supabaseAdmin
+          .from('messages')
+          .update({ action_status: 'rejected', is_read: true })
+          .eq('id', m.id);
+      }
+    }
+
+    const { data: profile } = await supabaseAdmin
+      .from('user_profiles')
+      .select('full_name, role')
+      .eq('id', userId)
+      .single();
+
+    res.status(200).json({
+      success: true,
+      message: 'Artist invitation declined. Your account remains a client account.',
+      user: {
+        id: userId,
+        fullName: profile?.full_name || req.user.user_metadata?.full_name || 'User',
+        email: req.user.email,
+        role: 'client',
+        isEmailVerified: Boolean(req.user.email_confirmed_at)
+      },
+      artist: {
+        ...artist,
+        artist_activated: false,
+        approval_action_status: 'rejected'
+      }
+    });
+  } catch (error) {
+    console.error('Reject artist update error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error updating artist invitation status'
+    });
+  }
+};
+
 // @desc    Get artist application status
 // @route   GET /api/artists/application
 // @access  Private
@@ -333,16 +411,20 @@ exports.getApplicationStatus = async (req, res) => {
       artist.artist_activated = isActivated;
     }
 
+    let approvalActionStatus = isActivated ? 'accepted' : 'pending';
+
     // Ensure existing approved-but-unactivated artists always have their interactive approval message
-    if (artist.application_status === 'approved' && isActivated === false) {
+    if (artist.application_status === 'approved') {
       try {
         const { data: existingMsgs } = await supabaseAdmin
           .from('messages')
           .select('id, type, action_status')
           .eq('recipient_id', req.user.id);
 
-        const hasApprovalMsg = (existingMsgs || []).some(m => m.type === 'artist_approval');
-        if (!hasApprovalMsg) {
+        const approvalMsg = (existingMsgs || []).find(m => m.type === 'artist_approval');
+        if (approvalMsg) {
+          approvalActionStatus = approvalMsg.action_status || approvalActionStatus;
+        } else if (isActivated === false) {
           await supabaseAdmin.from('messages').insert({
             recipient_id: req.user.id,
             recipient_name: artist.artist_name || artist.account_name || 'Artist',
@@ -350,7 +432,7 @@ exports.getApplicationStatus = async (req, res) => {
             sender_name: 'Artreva Team',
             type: 'artist_approval',
             title: 'Artist Application Approved!',
-            body: 'Congratulations! Your artist application has been approved. Accept this update to switch your profile to your Artist Page, where you can post artworks (with categories, sizes, and descriptions) and view client messages and commission requests.',
+            body: 'Congratulations, you are approved to be an artist on Artreva. Welcome on board!',
             metadata: { artistId: artist.id },
             action_status: 'pending',
             is_read: false
@@ -358,6 +440,8 @@ exports.getApplicationStatus = async (req, res) => {
         }
       } catch (_e) {}
     }
+
+    artist.approval_action_status = approvalActionStatus;
 
     res.status(200).json({
       success: true,
@@ -379,7 +463,10 @@ exports.getMyArtistStudio = async (req, res) => {
   try {
     const { data: artist, error } = await supabaseAdmin
       .from('artists')
-      .select('*')
+      .select(`
+        *,
+        portfolio_files (*)
+      `)
       .eq('user_id', req.user.id)
       .single();
 
@@ -622,12 +709,17 @@ exports.getAllArtists = async (req, res) => {
     }
 
     let enrichedArtists = (artists || [])
-      .filter(a =>
-        a.artist_activated !== false &&
-        a.account_status !== 'suspended' &&
-        a.account_status !== 'deactivated' &&
-        !restrictedUserIds.has(a.user_id)
-      )
+      .filter(a => {
+        const prof = profileMap.get(a.user_id);
+        const activated = a.artist_activated === true ||
+          (a.artist_activated === undefined && (!prof || prof.role === 'artist'));
+        return (
+          activated &&
+          a.account_status !== 'suspended' &&
+          a.account_status !== 'deactivated' &&
+          !restrictedUserIds.has(a.user_id)
+        );
+      })
       .map(a => {
         const prof = profileMap.get(a.user_id);
         const works = a.artworks || artworksByArtist.get(a.id) || [];

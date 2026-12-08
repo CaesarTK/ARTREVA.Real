@@ -76,13 +76,18 @@ async function loadMessages() {
                     <div class="message-title">${escapeHtml(m.title || 'Message')}</div>
                     <p class="message-body">${escapeHtml(m.body || '')}</p>
                     ${isPendingApproval ? `
-                        <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
-                            <button type="button" class="btn-sm btn-green" onclick="acceptArtistUpdate(this)">Accept Update & Switch to Artist Page</button>
+                        <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; margin-top: 0.5rem;">
+                            <button type="button" class="btn-sm btn-green" onclick="acceptArtistUpdate(this)">Accept</button>
+                            <button type="button" class="btn-sm btn-outline" style="border-color:#FCA5A5;color:#991B1B;" onclick="rejectArtistUpdate(this)">Reject</button>
                         </div>
                     ` : isApproval && m.action_status === 'accepted' ? `
-                        <div style="display: flex; gap: 0.6rem; align-items: center;">
+                        <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
                             <span class="status-badge accepted">Accepted · Artist Page Active</span>
                             <a href="artist-studio.html" class="btn-sm btn-navy" style="text-decoration: none;">Open Artist Page</a>
+                        </div>
+                    ` : isApproval && (m.action_status === 'rejected' || m.action_status === 'declined') ? `
+                        <div style="display: flex; gap: 0.6rem; align-items: center;">
+                            <span class="status-badge declined">Rejected · Regular User Account</span>
                         </div>
                     ` : ''}
                     ${canReply ? `
@@ -101,6 +106,20 @@ async function loadMessages() {
     }
 }
 
+function showMessagesNotice(text, isError = true) {
+    let notice = document.getElementById('messages-inline-notice');
+    if (!notice) {
+        notice = document.createElement('div');
+        notice.id = 'messages-inline-notice';
+        notice.className = 'studio-inline-feedback';
+        const section = document.querySelector('.messages-section');
+        if (section) section.insertBefore(notice, section.firstChild);
+    }
+    notice.className = `studio-inline-feedback ${isError ? 'error' : 'success'}`;
+    notice.textContent = text;
+    notice.style.display = 'block';
+}
+
 async function acceptArtistUpdate(btn) {
     const token = localStorage.getItem('token');
     if (btn) {
@@ -117,10 +136,10 @@ async function acceptArtistUpdate(btn) {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            alert(data.message || 'Unable to activate artist profile.');
+            showMessagesNotice(data.message || 'Unable to activate artist profile.');
             if (btn) {
                 btn.disabled = false;
-                btn.textContent = 'Accept Update & Switch to Artist Page';
+                btn.textContent = 'Accept';
             }
             return;
         }
@@ -128,13 +147,56 @@ async function acceptArtistUpdate(btn) {
         if (data.user) {
             localStorage.setItem('user', JSON.stringify(data.user));
         }
-        window.location.href = 'artist-studio.html';
+        window.location.replace('artist-studio.html');
     } catch (error) {
         console.error('Accept update error:', error);
-        alert('Unable to connect to server.');
+        showMessagesNotice('Unable to connect to server.');
         if (btn) {
             btn.disabled = false;
-            btn.textContent = 'Accept Update & Switch to Artist Page';
+            btn.textContent = 'Accept';
+        }
+    }
+}
+
+async function rejectArtistUpdate(btn) {
+    const token = localStorage.getItem('token');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Updating...';
+    }
+
+    try {
+        const res = await fetch('/api/artists/reject-update', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${token}`
+            }
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            showMessagesNotice(data.message || 'Unable to update decision.');
+            if (btn) {
+                btn.disabled = false;
+                btn.textContent = 'Reject';
+            }
+            return;
+        }
+
+        if (data.user) {
+            localStorage.setItem('user', JSON.stringify(data.user));
+        }
+        const notifBar = document.getElementById('artist-approval-notif-bar');
+        if (notifBar) notifBar.style.display = 'none';
+        const modal = document.getElementById('artist-approved-popup-modal');
+        if (modal) modal.style.display = 'none';
+        document.body.style.overflow = '';
+        await loadMessages();
+    } catch (error) {
+        console.error('Reject update error:', error);
+        showMessagesNotice('Unable to connect to server.');
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Reject';
         }
     }
 }
@@ -163,7 +225,7 @@ async function sendInlineReply(e, recipientId, prevTitle) {
         input.value = '';
         await loadMessages();
     } else {
-        alert(data.message || 'Unable to send reply.');
+        showMessagesNotice(data.message || 'Unable to send reply.');
     }
 }
 

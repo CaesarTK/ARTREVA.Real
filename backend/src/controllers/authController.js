@@ -264,8 +264,12 @@ exports.signin = async (req, res) => {
     }
 
     let resolvedRole = profileData?.role || 'client';
-    if (artistRecord?.application_status === 'approved' && artistRecord?.artist_activated !== false) {
+    const isArtistActivated = artistRecord?.artist_activated === true ||
+      (artistRecord?.artist_activated === undefined && profileData?.role === 'artist');
+    if (artistRecord?.application_status === 'approved' && isArtistActivated) {
       resolvedRole = 'artist';
+    } else if (resolvedRole === 'artist' && artistRecord?.artist_activated === false) {
+      resolvedRole = 'client';
     }
 
     const resolvedFullName =
@@ -412,8 +416,12 @@ exports.getMe = async (req, res) => {
     ]);
 
     let resolvedRole = profile?.role || 'client';
-    if (artistRecord?.application_status === 'approved' && artistRecord?.artist_activated !== false) {
+    const isArtistActivated = artistRecord?.artist_activated === true ||
+      (artistRecord?.artist_activated === undefined && profile?.role === 'artist');
+    if (artistRecord?.application_status === 'approved' && isArtistActivated) {
       resolvedRole = 'artist';
+    } else if (resolvedRole === 'artist' && artistRecord?.artist_activated === false) {
+      resolvedRole = 'client';
     }
 
     const resolvedFullName =

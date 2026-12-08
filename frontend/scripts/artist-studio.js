@@ -1,4 +1,44 @@
-// Artist Studio JavaScript
+// Artist Page / Studio JavaScript
+let studioArtworks = [];
+let studioPortfolioFiles = [];
+let studioGalleryFilter = 'All';
+let pendingDeleteWorkId = null;
+
+function showStudioFeedback(message, isError = false) {
+    const banner = document.getElementById('studio-feedback-banner');
+    if (!banner) return;
+    banner.className = `studio-inline-feedback ${isError ? 'error' : 'success'}`;
+    banner.textContent = message;
+    banner.style.display = 'block';
+    banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function hideStudioFeedback() {
+    const banner = document.getElementById('studio-feedback-banner');
+    if (banner) {
+        banner.style.display = 'none';
+        banner.textContent = '';
+    }
+}
+
+function activateStudioTab(targetTab) {
+    const tabBtns = document.querySelectorAll('[data-studio-tab]');
+    const tabSections = {
+        works: document.getElementById('studio-tab-works'),
+        requests: document.getElementById('studio-tab-requests'),
+        messages: document.getElementById('studio-tab-messages'),
+        profile: document.getElementById('studio-tab-profile')
+    };
+
+    const resolved = tabSections[targetTab] ? targetTab : 'works';
+    tabBtns.forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-studio-tab') === resolved);
+    });
+    Object.entries(tabSections).forEach(([key, el]) => {
+        if (el) el.style.display = key === resolved ? 'flex' : 'none';
+    });
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     const rawToken = localStorage.getItem('token');
     const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
@@ -27,7 +67,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (meData.success && meData.user) {
                 localStorage.setItem('user', JSON.stringify(meData.user));
                 if (meData.user.role !== 'artist') {
-                    window.location.href = 'client-dashboard.html';
+                    window.location.replace('client-dashboard.html');
                     return;
                 }
             }
@@ -36,41 +76,75 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Tab switching
     const tabBtns = document.querySelectorAll('[data-studio-tab]');
-    const tabSections = {
-        works: document.getElementById('studio-tab-works'),
-        requests: document.getElementById('studio-tab-requests'),
-        messages: document.getElementById('studio-tab-messages'),
-        profile: document.getElementById('studio-tab-profile')
-    };
-
     tabBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-            tabBtns.forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            const target = btn.getAttribute('data-studio-tab');
-            Object.entries(tabSections).forEach(([key, el]) => {
-                if (el) el.style.display = key === target ? 'flex' : 'none';
-            });
+            activateStudioTab(btn.getAttribute('data-studio-tab'));
         });
     });
 
-    await loadStudioData();
+    // Bottom nav quick-tab switching
+    document.querySelectorAll('.bottom-nav [data-nav-tab]').forEach(navLink => {
+        navLink.addEventListener('click', (e) => {
+            const navTab = navLink.getAttribute('data-nav-tab');
+            if (navTab === 'overview') return;
+            e.preventDefault();
+            activateStudioTab(navTab);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+    });
+
+    // Support initial ?tab=... query parameter
+    const urlTab = new URLSearchParams(window.location.search).get('tab');
+    if (urlTab) {
+        activateStudioTab(urlTab);
+    }
+
+    // Quick Edit Profile button on Profile Summary Card
+    const quickEditBtn = document.getElementById('quick-edit-profile-btn');
+    if (quickEditBtn) {
+        quickEditBtn.addEventListener('click', () => {
+            activateStudioTab('profile');
+            document.getElementById('studio-tab-profile')?.scrollIntoView({ behavior: 'smooth' });
+        });
+    }
+
+    // Notification banner Review Requests button
+    const notifReviewBtn = document.getElementById('studio-notif-review-btn');
+    if (notifReviewBtn) {
+        notifReviewBtn.addEventListener('click', () => {
+            activateStudioTab('requests');
+            document.getElementById('studio-tab-requests')?.scrollIntoView({ behavior: 'smooth' });
+        });
+    }
+
+    // Gallery category filter buttons
+    document.querySelectorAll('[data-gallery-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            document.querySelectorAll('[data-gallery-cat]').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            studioGalleryFilter = btn.getAttribute('data-gallery-cat') || 'All';
+            renderArtistWorks();
+        });
+    });
+
+    await Promise.all([loadStudioData(), loadPlatformGallery()]);
 
     // Post new artwork form
     const postWorkForm = document.getElementById('post-work-form');
     if (postWorkForm) {
         postWorkForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            hideStudioFeedback();
             const submitBtn = postWorkForm.querySelector('button[type="submit"]');
             const mediaInput = document.getElementById('work-media');
             const sizes = Array.from(document.querySelectorAll('input[name="work-sizes"]:checked')).map(cb => cb.value);
 
             if (!mediaInput.files[0]) {
-                alert('Please select an image or video file.');
+                showStudioFeedback('Please select an image or video file.', true);
                 return;
             }
             if (sizes.length === 0) {
-                alert('Please select at least one available size.');
+                showStudioFeedback('Please select at least one available size.', true);
                 return;
             }
 
@@ -94,14 +168,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
                 const data = await res.json();
                 if (!res.ok || !data.success) {
-                    alert(data.message || 'Unable to publish artwork.');
+                    showStudioFeedback(data.message || 'Unable to publish artwork.', true);
                 } else {
                     postWorkForm.reset();
+                    showStudioFeedback('Artwork published to your gallery!');
                     await loadStudioData();
                 }
             } catch (err) {
                 console.error('Upload artwork error:', err);
-                alert('Unable to connect to server.');
+                showStudioFeedback('Unable to connect to server.', true);
             } finally {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Publish Artwork';
@@ -114,40 +189,169 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (profileForm) {
         profileForm.addEventListener('submit', async (e) => {
             e.preventDefault();
+            hideStudioFeedback();
             const specsRaw = document.getElementById('prof-specialties').value;
             const specialties = specsRaw.split(',').map(s => s.trim()).filter(Boolean);
 
-            const res = await fetch('/api/artists/profile', {
-                method: 'PUT',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    artistName: document.getElementById('prof-name').value.trim(),
-                    state: document.getElementById('prof-state').value.trim(),
-                    specialties,
-                    startingPrice: document.getElementById('prof-price').value,
-                    turnaround: document.getElementById('prof-turnaround').value.trim(),
-                    bio: document.getElementById('prof-bio').value.trim(),
-                    isAvailable: document.getElementById('prof-available').checked
-                })
-            });
-            const data = await res.json();
-            if (res.ok && data.success) {
-                alert('Artist profile updated!');
-                await loadStudioData();
-            } else {
-                alert(data.message || 'Unable to update profile.');
+            try {
+                const res = await fetch('/api/artists/profile', {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        artistName: document.getElementById('prof-name').value.trim(),
+                        state: document.getElementById('prof-state').value.trim(),
+                        specialties,
+                        startingPrice: document.getElementById('prof-price').value,
+                        turnaround: document.getElementById('prof-turnaround').value.trim(),
+                        bio: document.getElementById('prof-bio').value.trim(),
+                        isAvailable: document.getElementById('prof-available').checked
+                    })
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showStudioFeedback('Artist profile updated!');
+                    await loadStudioData();
+                } else {
+                    showStudioFeedback(data.message || 'Unable to update profile.', true);
+                }
+            } catch (_err) {
+                showStudioFeedback('Unable to connect to server.', true);
             }
         });
     }
 });
 
+async function loadPlatformGallery() {
+    const container = document.getElementById('studio-platform-gallery');
+    const emptyEl = document.getElementById('studio-platform-gallery-empty');
+    if (!container) return;
+
+    try {
+        const res = await fetch('/api/gallery?section=user', { cache: 'no-store' });
+        const data = await res.json();
+        const items = data.success && Array.isArray(data.images) ? data.images : [];
+        if (items.length === 0) {
+            container.innerHTML = '';
+            if (emptyEl) emptyEl.style.display = 'block';
+            return;
+        }
+        if (emptyEl) emptyEl.style.display = 'none';
+        container.innerHTML = items.map(item => `
+            <div class="user-gallery-card" style="cursor: default;">
+                <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title || 'Gallery piece')}" class="user-gallery-thumb">
+                <div class="user-gallery-card-body">
+                    <span class="user-gallery-cat">${escapeHtml(item.category || 'Artwork')}</span>
+                    <h3 class="user-gallery-title">${escapeHtml(item.title || 'Featured Piece')}</h3>
+                </div>
+            </div>
+        `).join('');
+    } catch (_err) {
+        container.innerHTML = '';
+        if (emptyEl) emptyEl.style.display = 'block';
+    }
+}
+
+function renderArtistWorks() {
+    const worksContainer = document.getElementById('studio-works-container');
+    const worksEmpty = document.getElementById('studio-works-empty');
+    if (!worksContainer || !worksEmpty) return;
+
+    let items = [...studioArtworks];
+    if (studioGalleryFilter && studioGalleryFilter !== 'All') {
+        const target = studioGalleryFilter.toLowerCase();
+        items = items.filter(w => {
+            const c = (w.category || '').toLowerCase();
+            return c === target || c.includes(target) || target.includes(c);
+        });
+    }
+
+    const portfolioFallback = (studioGalleryFilter === 'All' && items.length === 0) ? studioPortfolioFiles : [];
+
+    if (items.length === 0 && portfolioFallback.length === 0) {
+        worksContainer.innerHTML = '';
+        worksEmpty.style.display = 'block';
+        return;
+    }
+
+    worksEmpty.style.display = 'none';
+    const workCards = items.map(w => {
+        const isConfirming = pendingDeleteWorkId === w.id;
+        return `
+            <div class="work-card">
+                <div class="work-media">
+                    ${w.media_type === 'video'
+                        ? `<video src="${escapeHtml(w.media_url)}" controls></video>`
+                        : `<img src="${escapeHtml(w.media_url)}" alt="${escapeHtml(w.title)}">`}
+                </div>
+                <div class="work-info">
+                    <div class="work-title">${escapeHtml(w.title)}</div>
+                    <div class="work-meta">${escapeHtml(w.category)} · Sizes: ${escapeHtml((w.sizes || []).join(', '))}</div>
+                    <div class="work-price">₦${Number(w.price || 0).toLocaleString()} · ${escapeHtml(w.turnaround || '')}</div>
+                    <p class="work-desc">${escapeHtml(w.description)}</p>
+                    ${isConfirming ? `
+                        <div style="display:flex;gap:0.45rem;align-items:center;margin-top:0.5rem;flex-wrap:wrap;">
+                            <span style="font-size:0.82rem;color:#991B1B;font-weight:600;">Remove artwork?</span>
+                            <button type="button" class="btn-sm" style="background:#DC2626;" onclick="confirmDeleteWork('${escapeHtml(w.id)}')">Yes, Remove</button>
+                            <button type="button" class="btn-sm btn-outline" onclick="cancelDeleteWork()">Cancel</button>
+                        </div>
+                    ` : `
+                        <button type="button" class="btn-sm btn-outline" style="margin-top: 0.4rem;" onclick="promptDeleteWork('${escapeHtml(w.id)}')">Delete</button>
+                    `}
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    const portfolioCards = portfolioFallback.map((f, idx) => `
+        <div class="work-card">
+            <div class="work-media">
+                ${f.file_type === 'video'
+                    ? `<video src="${escapeHtml(f.file_path)}" controls></video>`
+                    : `<img src="${escapeHtml(f.file_path)}" alt="Portfolio sample ${idx + 1}">`}
+            </div>
+            <div class="work-info">
+                <div class="work-title">Submitted Portfolio Piece ${idx + 1}</div>
+                <div class="work-meta">From Approved Application</div>
+            </div>
+        </div>
+    `).join('');
+
+    worksContainer.innerHTML = workCards + portfolioCards;
+}
+
+window.promptDeleteWork = function (workId) {
+    pendingDeleteWorkId = workId;
+    renderArtistWorks();
+};
+
+window.cancelDeleteWork = function () {
+    pendingDeleteWorkId = null;
+    renderArtistWorks();
+};
+
+window.confirmDeleteWork = async function (workId) {
+    const token = localStorage.getItem('token');
+    const res = await fetch(`/api/artists/works/${encodeURIComponent(workId)}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+    });
+    pendingDeleteWorkId = null;
+    if (res.ok) {
+        showStudioFeedback('Artwork removed from your gallery.');
+        await loadStudioData();
+    } else {
+        showStudioFeedback('Unable to remove artwork.', true);
+    }
+};
+
 async function loadStudioData() {
     const token = localStorage.getItem('token');
     try {
         const res = await fetch('/api/artists/studio/me', {
+            cache: 'no-store',
             headers: { 'Authorization': `Bearer ${token}` }
         });
         const data = await res.json();
@@ -156,18 +360,43 @@ async function loadStudioData() {
         }
 
         const { artist, artworks = [], commissions = [], messages = [] } = data;
+        studioArtworks = artworks;
+        studioPortfolioFiles = artist.portfolio_files || [];
         const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
 
+        const displayName = artist.artist_name || currentUser.fullName || artist.account_name || 'Artist Studio';
+        const specsText = (artist.specialties && artist.specialties.length > 0)
+            ? artist.specialties.join(', ')
+            : 'Hand-drawn art';
+
         const titleEl = document.getElementById('studio-artist-name');
-        if (titleEl) {
-            titleEl.textContent = artist.artist_name || currentUser.fullName || 'Artist Studio';
-        }
+        if (titleEl) titleEl.textContent = displayName;
+        const subtitleEl = document.getElementById('studio-artist-subtitle');
+        if (subtitleEl) subtitleEl.textContent = `${artist.state || 'Nigeria'} · ${specsText}`;
+
         const previewLink = document.getElementById('preview-public-profile');
         if (previewLink && artist.id) {
             previewLink.href = `artist-profile.html?id=${encodeURIComponent(artist.id)}`;
         }
 
-        // Fill profile form
+        // Fill Profile Overview Summary Card
+        const sumName = document.getElementById('summary-artist-name');
+        const sumMeta = document.getElementById('summary-artist-meta');
+        const sumPrice = document.getElementById('summary-price');
+        const sumTurnaround = document.getElementById('summary-turnaround');
+        const sumCompleted = document.getElementById('summary-completed');
+        const sumAvail = document.getElementById('summary-availability');
+        const sumBio = document.getElementById('summary-bio');
+
+        if (sumName) sumName.textContent = displayName;
+        if (sumMeta) sumMeta.textContent = `${artist.state || 'Nigeria'} · ${specsText}`;
+        if (sumPrice) sumPrice.textContent = `₦${Number(artist.starting_price || 25000).toLocaleString()}`;
+        if (sumTurnaround) sumTurnaround.textContent = artist.turnaround || '1-2 weeks';
+        if (sumCompleted) sumCompleted.textContent = String(artist.completed_orders || 0);
+        if (sumAvail) sumAvail.textContent = artist.is_available === false ? 'Paused' : 'Available';
+        if (sumBio) sumBio.textContent = artist.bio || 'Verified Artreva artist creating custom hand-drawn works.';
+
+        // Fill profile settings form
         document.getElementById('prof-name').value = artist.artist_name || '';
         document.getElementById('prof-state').value = artist.state || '';
         document.getElementById('prof-specialties').value = (artist.specialties || []).join(', ');
@@ -176,30 +405,31 @@ async function loadStudioData() {
         document.getElementById('prof-bio').value = artist.bio || '';
         document.getElementById('prof-available').checked = artist.is_available !== false;
 
-        // Render works
-        const worksContainer = document.getElementById('studio-works-container');
-        const worksEmpty = document.getElementById('studio-works-empty');
-        if (artworks.length === 0) {
-            worksContainer.innerHTML = '';
-            worksEmpty.style.display = 'block';
+        renderArtistWorks();
+
+        // Commission request notifications
+        const pendingCommissions = commissions.filter(c => (c.status || 'pending') === 'pending');
+        const notifBanner = document.getElementById('studio-commission-notif-banner');
+        const notifTitle = document.getElementById('studio-notif-title');
+        const notifBody = document.getElementById('studio-notif-body');
+        const navBadge = document.getElementById('nav-requests-badge');
+
+        if (pendingCommissions.length > 0) {
+            if (notifBanner) notifBanner.style.display = 'flex';
+            if (notifTitle) {
+                notifTitle.textContent = `Commission Request Notification (${pendingCommissions.length} New)`;
+            }
+            if (notifBody) {
+                const latest = pendingCommissions[0];
+                notifBody.textContent = `${latest.client_name || 'A client'} requested ${latest.size || 'a custom piece'} (${latest.budget || 'budget shared'}).`;
+            }
+            if (navBadge) {
+                navBadge.textContent = String(pendingCommissions.length);
+                navBadge.style.display = 'flex';
+            }
         } else {
-            worksEmpty.style.display = 'none';
-            worksContainer.innerHTML = artworks.map(w => `
-                <div class="work-card">
-                    <div class="work-media">
-                        ${w.media_type === 'video'
-                            ? `<video src="${escapeHtml(w.media_url)}" controls></video>`
-                            : `<img src="${escapeHtml(w.media_url)}" alt="${escapeHtml(w.title)}">`}
-                    </div>
-                    <div class="work-info">
-                        <div class="work-title">${escapeHtml(w.title)}</div>
-                        <div class="work-meta">${escapeHtml(w.category)} · Sizes: ${escapeHtml((w.sizes || []).join(', '))}</div>
-                        <div class="work-price">₦${Number(w.price || 0).toLocaleString()} · ${escapeHtml(w.turnaround || '')}</div>
-                        <p class="work-desc">${escapeHtml(w.description)}</p>
-                        <button type="button" class="btn-sm btn-outline" style="margin-top: 0.4rem;" onclick="deleteWork('${escapeHtml(w.id)}')">Delete</button>
-                    </div>
-                </div>
-            `).join('');
+            if (notifBanner) notifBanner.style.display = 'none';
+            if (navBadge) navBadge.style.display = 'none';
         }
 
         // Render commission requests
@@ -275,18 +505,6 @@ async function loadStudioData() {
     }
 }
 
-async function deleteWork(workId) {
-    if (!confirm('Remove this artwork from your page?')) return;
-    const token = localStorage.getItem('token');
-    const res = await fetch(`/api/artists/works/${encodeURIComponent(workId)}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
-    });
-    if (res.ok) {
-        await loadStudioData();
-    }
-}
-
 async function updateCommissionStatus(id, status) {
     const token = localStorage.getItem('token');
     const res = await fetch(`/api/commissions/${encodeURIComponent(id)}/status`, {
@@ -298,7 +516,10 @@ async function updateCommissionStatus(id, status) {
         body: JSON.stringify({ status })
     });
     if (res.ok) {
+        showStudioFeedback(`Commission request marked as ${status}.`);
         await loadStudioData();
+    } else {
+        showStudioFeedback('Unable to update commission status.', true);
     }
 }
 
@@ -323,7 +544,10 @@ async function replyToClient(e, recipientId, prevTitle) {
     });
     if (res.ok) {
         input.value = '';
+        showStudioFeedback('Reply sent to client.');
         await loadStudioData();
+    } else {
+        showStudioFeedback('Unable to send reply.', true);
     }
 }
 

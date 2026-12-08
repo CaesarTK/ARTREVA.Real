@@ -159,6 +159,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (meData.success && meData.user) {
                     user = meData.user;
                     localStorage.setItem('user', JSON.stringify(user));
+                    if (user.role === 'artist') {
+                        window.location.replace('artist-studio.html');
+                        return;
+                    }
                 }
             }
         } catch (_err) {}
@@ -166,6 +170,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         let appStatus = null;
         try {
             const appRes = await fetch('/api/artists/application', {
+                cache: 'no-store',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (appRes.ok) {
@@ -178,23 +183,31 @@ document.addEventListener('DOMContentLoaded', async () => {
 
         const approvedBanner = document.getElementById('artist-approved-banner');
         let hasPendingApproval = Boolean(
-            appStatus && appStatus.application_status === 'approved' && !appStatus.artist_activated
+            appStatus &&
+            appStatus.application_status === 'approved' &&
+            !appStatus.artist_activated &&
+            appStatus.approval_action_status !== 'rejected' &&
+            appStatus.approval_action_status !== 'declined'
         );
 
         try {
             const msgRes = await fetch('/api/messages', {
+                cache: 'no-store',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (msgRes.ok) {
                 const msgData = await msgRes.json();
-                if ((msgData.messages || []).some(m => m.type === 'artist_approval' && m.action_status === 'pending')) {
-                    hasPendingApproval = true;
+                const approvalMsg = (msgData.messages || []).find(m => m.type === 'artist_approval');
+                if (approvalMsg) {
+                    hasPendingApproval = approvalMsg.action_status === 'pending';
                 }
             }
         } catch (_err) {}
 
-        if (hasPendingApproval && approvedBanner) {
-            approvedBanner.style.display = 'flex';
+        if (hasPendingApproval) {
+            if (approvedBanner && !document.getElementById('artist-approval-notif-bar')) {
+                approvedBanner.style.display = 'flex';
+            }
             if (artistApplyPop) artistApplyPop.style.display = 'none';
         } else if (
             artistApplyPop &&

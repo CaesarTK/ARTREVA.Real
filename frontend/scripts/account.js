@@ -66,21 +66,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 let borderColor = '#D94F30';
                 let actionHtml = `<a href="artist-application.html" class="btn-sm btn-outline" style="display:inline-block;margin-top:0.65rem;text-decoration:none;">View Application Status</a>`;
 
-                if (st === 'approved' && !app.artist_activated) {
+                if (st === 'approved' && !app.artist_activated && app.approval_action_status !== 'rejected' && app.approval_action_status !== 'declined') {
                     heading = 'Artist Application Approved!';
-                    bodyText = 'Your artist application was approved! Accept the update below or open Messages to switch your account to your Artist Page.';
+                    bodyText = 'Congratulations, you are approved to be an artist on Artreva. Welcome on board!';
                     borderColor = '#16A34A';
                     actionHtml = `
                         <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.65rem;">
-                            <button type="button" class="btn-sm btn-green" onclick="acceptArtistUpdateFromAccount(this)">Accept Update & Switch to Artist Page</button>
+                            <button type="button" class="btn-sm btn-green" onclick="acceptArtistUpdateFromAccount(this)">Accept</button>
+                            <button type="button" class="btn-sm btn-outline" style="border-color:#FCA5A5;color:#991B1B;" onclick="rejectArtistUpdateFromAccount(this)">Reject</button>
                             <a href="messages.html" class="btn-sm btn-outline" style="display:inline-block;text-decoration:none;">Open Messages</a>
                         </div>
                     `;
+                } else if (st === 'approved' && (app.approval_action_status === 'rejected' || app.approval_action_status === 'declined')) {
+                    heading = 'Artist Invitation Declined';
+                    bodyText = 'You declined the switch to an Artist Page. Your account remains a regular user account.';
+                    borderColor = '#6B7280';
+                    actionHtml = '';
                 } else if (st === 'approved' && app.artist_activated) {
                     heading = 'Verified Artist Account Active';
-                    bodyText = 'Your Artist Studio is live. Post works and manage commission requests.';
+                    bodyText = 'Your Artist Page is live. Manage your artist profile, gallery, and commission requests.';
                     borderColor = '#16A34A';
-                    actionHtml = `<a href="artist-studio.html" class="btn-sm btn-navy" style="display:inline-block;margin-top:0.65rem;text-decoration:none;">Open Artist Studio</a>`;
+                    actionHtml = `<a href="artist-studio.html" class="btn-sm btn-navy" style="display:inline-block;margin-top:0.65rem;text-decoration:none;">Open Artist Page</a>`;
                 } else if (st === 'rejected') {
                     heading = 'Artist Application Declined';
                     bodyText = app.rejection_reason ? `Reason: ${app.rejection_reason}` : 'Your artist application was declined.';
@@ -98,10 +104,10 @@ document.addEventListener('DOMContentLoaded', async () => {
                 if (artistBtn && user.role !== 'artist') {
                     const title = artistBtn.querySelector('.option-title');
                     const desc = artistBtn.querySelector('.option-desc');
-                    if (title) title.textContent = st === 'approved' ? 'Activate Artist Page' : 'Artist Application Status';
+                    if (title) title.textContent = st === 'approved' ? 'Artist Approval Status' : 'Artist Application Status';
                     if (desc) desc.textContent = st === 'pending'
                         ? 'Under review — response within 48 hours'
-                        : (st === 'approved' ? 'Accept update to switch to your Artist Page' : 'View application status');
+                        : (st === 'approved' ? 'Accept or reject switching to your Artist Page' : 'View application status');
                 }
             }
         }
@@ -123,7 +129,7 @@ async function acceptArtistUpdateFromAccount(btn) {
         const data = await res.json();
         if (res.ok && data.success) {
             if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
-            window.location.href = 'artist-studio.html';
+            window.location.replace('artist-studio.html');
             return;
         }
         showAccountNotice(data.message || 'Unable to activate artist profile.');
@@ -132,7 +138,35 @@ async function acceptArtistUpdateFromAccount(btn) {
     }
     if (btn) {
         btn.disabled = false;
-        btn.textContent = 'Accept Update & Switch to Artist Page';
+        btn.textContent = 'Accept';
+    }
+}
+
+async function rejectArtistUpdateFromAccount(btn) {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Updating...';
+    }
+    try {
+        const res = await fetch(`${API_URL}/artists/reject-update`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+            if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
+            window.location.reload();
+            return;
+        }
+        showAccountNotice(data.message || 'Unable to update invitation.');
+    } catch (_err) {
+        showAccountNotice('Unable to connect to server.');
+    }
+    if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Reject';
     }
 }
 
