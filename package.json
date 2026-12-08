@@ -10,6 +10,7 @@
     "build": "echo 'Build complete'",
     "dev": "node backend/src/server.js",
     "start": "node backend/src/server.js",
+    "lint": "node -e \"const fs=require('fs'),path=require('path'),cp=require('child_process');const walk=d=>fs.readdirSync(d,{withFileTypes:true}).flatMap(e=>e.name==='node_modules'?[]:e.isDirectory()?walk(path.join(d,e.name)):e.name.endsWith('.js')?[path.join(d,e.name)]:[]);for(const f of [...walk('backend/src'),...walk('frontend/scripts')])cp.execFileSync(process.execPath,['--check',f],{stdio:'inherit'});\"",
     "update-urls": "node update-api-urls.js"
   },
   "keywords": [
