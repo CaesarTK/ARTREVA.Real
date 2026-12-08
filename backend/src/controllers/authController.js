@@ -31,10 +31,15 @@ exports.signup = async (req, res) => {
       });
     }
 
+    const rawServiceKey = (
+      process.env.SUPABASE_SERVICE_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      ''
+    ).trim();
     const hasDistinctServiceKey =
       isSupabaseConfigured &&
-      Boolean(process.env.SUPABASE_SERVICE_KEY && process.env.SUPABASE_SERVICE_KEY.trim()) &&
-      process.env.SUPABASE_SERVICE_KEY.trim() !== (process.env.SUPABASE_ANON_KEY || '').trim();
+      Boolean(rawServiceKey) &&
+      rawServiceKey !== (process.env.SUPABASE_ANON_KEY || '').trim();
 
     let createdUser = null;
     let accessToken = null;
@@ -187,7 +192,10 @@ exports.signin = async (req, res) => {
 
     if (error) {
       const msg = String(error.message || '').toLowerCase();
-      if (msg.includes('confirm')) {
+      const errCode = String(error.code || '').toLowerCase();
+      console.warn('Signin error:', error.code || error.status || '', error.message);
+
+      if (errCode === 'email_not_confirmed' || msg.includes('confirm') || msg.includes('verif')) {
         return res.status(403).json({
           success: false,
           message: 'Please confirm your email address using the verification link sent to your inbox before signing in.'
@@ -205,9 +213,15 @@ exports.signin = async (req, res) => {
           message: 'Your account has been suspended. Please contact support.'
         });
       }
-      return res.status(401).json({
+      if (errCode === 'invalid_credentials' || msg.includes('invalid login credentials') || msg.includes('invalid email or password')) {
+        return res.status(401).json({
+          success: false,
+          message: 'Invalid email or password'
+        });
+      }
+      return res.status(error.status || 401).json({
         success: false,
-        message: 'Invalid email or password'
+        message: error.message || 'Unable to sign in. Please try again.'
       });
     }
 

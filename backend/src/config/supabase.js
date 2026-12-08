@@ -5,7 +5,11 @@ const path = require('path');
 
 const supabaseUrl = (process.env.SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.SUPABASE_ANON_KEY || '').trim();
-const supabaseServiceKey = (process.env.SUPABASE_SERVICE_KEY || supabaseAnonKey).trim();
+const supabaseServiceKey = (
+  process.env.SUPABASE_SERVICE_KEY ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  supabaseAnonKey
+).trim();
 
 const isConfigured =
   /^https?:\/\/.+/.test(supabaseUrl) &&
@@ -17,8 +21,12 @@ let supabase;
 let supabaseAdmin;
 
 if (isConfigured) {
-  supabase = createClient(supabaseUrl.trim(), supabaseAnonKey.trim());
-  supabaseAdmin = createClient(supabaseUrl.trim(), supabaseServiceKey.trim());
+  supabase = createClient(supabaseUrl.trim(), supabaseAnonKey.trim(), {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
+  supabaseAdmin = createClient(supabaseUrl.trim(), supabaseServiceKey.trim(), {
+    auth: { persistSession: false, autoRefreshToken: false }
+  });
 } else {
   console.warn('[AI Studio] Supabase not configured — using persistent local store');
 
