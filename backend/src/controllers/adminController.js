@@ -1,4 +1,5 @@
 const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
+const { updateWithSchemaFallback } = require('../utils/supabaseHelpers');
 
 async function attachProfiles(artists) {
   if (!Array.isArray(artists) || artists.length === 0) return artists || [];
@@ -159,17 +160,18 @@ exports.approveArtistApplication = async (req, res) => {
     }
 
     // Update artist status (wait for user to accept update in Messages)
-    const { data: updatedArtist, error: updateError } = await supabaseAdmin
-      .from('artists')
-      .update({
+    const { data: updatedArtist, error: updateError } = await updateWithSchemaFallback(
+      supabaseAdmin,
+      'artists',
+      {
         application_status: 'approved',
         artist_activated: false,
         approved_at: new Date().toISOString(),
         approved_by: req.admin.id
-      })
-      .eq('id', req.params.id)
-      .select()
-      .single();
+      },
+      'id',
+      req.params.id
+    );
 
     if (updateError) {
       return res.status(400).json({
@@ -336,26 +338,16 @@ exports.updateArtistStatus = async (req, res) => {
       }
     }
 
-    let { data: updatedArtist, error: updateError } = await supabaseAdmin
-      .from('artists')
-      .update({
+    const { data: updatedArtist, error: updateError } = await updateWithSchemaFallback(
+      supabaseAdmin,
+      'artists',
+      {
         account_status: requestedStatus,
         is_available: isRestoring
-      })
-      .eq('id', artistId)
-      .select()
-      .single();
-
-    if (updateError && isSupabaseConfigured) {
-      const retry = await supabaseAdmin
-        .from('artists')
-        .update({ is_available: isRestoring })
-        .eq('id', artistId)
-        .select()
-        .single();
-      updatedArtist = retry.data;
-      updateError = retry.error;
-    }
+      },
+      'id',
+      artistId
+    );
 
     if (updateError) {
       return res.status(400).json({

@@ -67,7 +67,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         return index >= 1;
     }
 
-    function openSignUpModal(titleText, messageText) {
+    let modalPrimaryAction = () => {
+        window.location.href = 'signup.html';
+    };
+    let modalSecondaryAction = () => {
+        closeRegistrationModal();
+    };
+
+    function openSignUpModal(titleText, messageText, options = {}) {
         if (!registrationModal) return;
         if (registrationModalTitle) {
             registrationModalTitle.textContent = titleText || 'Register to explore more';
@@ -75,6 +82,19 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (registrationModalMessage) {
             registrationModalMessage.textContent = messageText || 'Register to explore more and get full view of all images on your account.';
         }
+        if (registerBtn) {
+            registerBtn.textContent = options.primaryLabel || 'Sign Up Now';
+        }
+        if (cancelBtn) {
+            cancelBtn.textContent = options.secondaryLabel || 'Cancel';
+        }
+        modalPrimaryAction = typeof options.onPrimary === 'function'
+            ? options.onPrimary
+            : () => { window.location.href = 'signup.html'; };
+        modalSecondaryAction = typeof options.onSecondary === 'function'
+            ? options.onSecondary
+            : closeRegistrationModal;
+
         registrationModal.style.display = 'block';
         document.body.style.overflow = 'hidden';
     }
@@ -219,10 +239,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     if (modalClose) modalClose.addEventListener('click', closeRegistrationModal);
-    if (cancelBtn) cancelBtn.addEventListener('click', closeRegistrationModal);
+    if (cancelBtn) {
+        cancelBtn.addEventListener('click', () => {
+            modalSecondaryAction();
+        });
+    }
     if (registerBtn) {
         registerBtn.addEventListener('click', () => {
-            window.location.href = 'signup.html';
+            modalPrimaryAction();
         });
     }
 
@@ -245,13 +269,45 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.body.style.overflow = 'auto';
     }
 
-    // Require sign up before artist application if not signed in
+    // Require sign up before artist application (prompting even if an older user session exists)
     document.querySelectorAll('a[href="artist-application.html"]').forEach(link => {
         link.addEventListener('click', (e) => {
+            e.preventDefault();
             if (!isUserSignedIn()) {
-                e.preventDefault();
-                window.location.href = 'signup.html?redirect=artist-application.html';
+                openSignUpModal(
+                    'Sign up first to apply',
+                    'Please sign up for an account first, then sign in to apply as an artist.',
+                    {
+                        primaryLabel: 'Sign Up First',
+                        secondaryLabel: 'Cancel',
+                        onPrimary: () => {
+                            window.location.href = 'signup.html?redirect=artist-application.html';
+                        }
+                    }
+                );
+                return;
             }
+            let currentUser = {};
+            try {
+                currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+            } catch (_err) {}
+            const accountLabel = currentUser.email ? ` (${currentUser.email})` : '';
+            openSignUpModal(
+                'Sign up first to apply as an artist',
+                `You are currently signed in${accountLabel}. Sign up a new account first to apply as an artist, or continue with your current account.`,
+                {
+                    primaryLabel: 'Sign Up First',
+                    secondaryLabel: 'Continue Current Account',
+                    onPrimary: () => {
+                        localStorage.removeItem('token');
+                        localStorage.removeItem('user');
+                        window.location.href = 'signup.html?redirect=artist-application.html';
+                    },
+                    onSecondary: () => {
+                        window.location.href = 'artist-application.html';
+                    }
+                }
+            );
         });
     });
 });

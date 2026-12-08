@@ -32,6 +32,13 @@
             Thank you for applying to sell on <strong>Artreva.</strong> Please complete every section. We review quality, originality, and communication, and we will reply within [2] working days. Approval is at our discretion, and we may decline an application without detailed reasons.
         </p>
 
+        <div id="applicant-account-bar" style="display:none;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.85rem 1.15rem;margin-bottom:1.25rem;border-radius:10px;background:#FFF7ED;border:1px solid #FDBA74;color:#2B2D42;font-size:0.92rem;">
+            <span>Applying with account: <strong id="applicant-account-email"></strong></span>
+            <button type="button" id="switch-signup-btn" style="background:#2B2D42;color:#fff;border:none;padding:0.45rem 0.9rem;border-radius:8px;font-weight:600;cursor:pointer;font-size:0.85rem;">Sign Up New Account</button>
+        </div>
+
+        <div id="application-error-banner" role="alert" style="display:none;padding:0.9rem 1.15rem;margin-bottom:1.25rem;border-radius:10px;background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;font-size:0.94rem;font-weight:500;"></div>
+
         <!-- Application Form -->
         <form id="artist-application-form">
             <!-- Section 1: Personal Details -->
@@ -395,6 +402,6 @@
         </div>
     </div>
 
-    <script src="../scripts/artist-application.js"></script>
+    <script src="../scripts/artist-application.js?v=3"></script>
 </body>
 </html>

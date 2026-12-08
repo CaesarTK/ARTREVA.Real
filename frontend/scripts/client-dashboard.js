@@ -39,9 +39,95 @@ document.addEventListener('DOMContentLoaded', async () => {
     const popApplyBtn = document.getElementById('top-pop-apply-btn');
     const popCancelBtn = document.getElementById('top-pop-cancel-btn');
 
+    const artistSignupModal = document.getElementById('artist-signup-modal');
+    const artistSignupModalTitle = document.getElementById('artist-signup-modal-title');
+    const artistSignupModalMessage = document.getElementById('artist-signup-modal-message');
+    const artistSignupModalPrimary = document.getElementById('artist-signup-modal-primary');
+    const artistSignupModalSecondary = document.getElementById('artist-signup-modal-secondary');
+    const artistSignupModalClose = document.getElementById('artist-signup-modal-close');
+
+    let onModalPrimary = () => {
+        window.location.href = 'signup.html?redirect=artist-application.html';
+    };
+    let onModalSecondary = () => {
+        closeArtistSignupModal();
+    };
+
+    function closeArtistSignupModal() {
+        if (artistSignupModal) {
+            artistSignupModal.style.display = 'none';
+            document.body.style.overflow = '';
+        }
+    }
+
+    function openArtistSignupModal(title, message, options = {}) {
+        if (!artistSignupModal) {
+            window.location.href = 'signup.html?redirect=artist-application.html';
+            return;
+        }
+        if (artistSignupModalTitle) artistSignupModalTitle.textContent = title;
+        if (artistSignupModalMessage) artistSignupModalMessage.textContent = message;
+        if (artistSignupModalPrimary) artistSignupModalPrimary.textContent = options.primaryLabel || 'Sign Up First';
+        if (artistSignupModalSecondary) artistSignupModalSecondary.textContent = options.secondaryLabel || 'Cancel';
+        onModalPrimary = typeof options.onPrimary === 'function'
+            ? options.onPrimary
+            : () => { window.location.href = 'signup.html?redirect=artist-application.html'; };
+        onModalSecondary = typeof options.onSecondary === 'function'
+            ? options.onSecondary
+            : closeArtistSignupModal;
+        artistSignupModal.style.display = 'flex';
+        document.body.style.overflow = 'hidden';
+    }
+
+    if (artistSignupModalClose) artistSignupModalClose.addEventListener('click', closeArtistSignupModal);
+    if (artistSignupModalPrimary) artistSignupModalPrimary.addEventListener('click', () => onModalPrimary());
+    if (artistSignupModalSecondary) artistSignupModalSecondary.addEventListener('click', () => onModalSecondary());
+    if (artistSignupModal) {
+        artistSignupModal.addEventListener('click', (e) => {
+            if (e.target === artistSignupModal) closeArtistSignupModal();
+        });
+    }
+
     if (popApplyBtn) {
-        popApplyBtn.addEventListener('click', () => {
+        popApplyBtn.addEventListener('click', (e) => {
+            e.preventDefault();
             localStorage.removeItem('showArtistApplyPrompt');
+            const activeToken = (localStorage.getItem('token') || '').trim();
+            if (!activeToken || activeToken === 'undefined' || activeToken === 'null') {
+                openArtistSignupModal(
+                    'Sign up first to apply',
+                    'Please sign up for an account first, then sign in to apply as an artist.',
+                    {
+                        primaryLabel: 'Sign Up First',
+                        secondaryLabel: 'Cancel',
+                        onPrimary: () => {
+                            window.location.href = 'signup.html?redirect=artist-application.html';
+                        }
+                    }
+                );
+                return;
+            }
+
+            let signedUser = {};
+            try {
+                signedUser = JSON.parse(localStorage.getItem('user') || '{}');
+            } catch (_err) {}
+            openArtistSignupModal(
+                'Sign up first to apply as an artist',
+                `You are currently signed in${signedUser.email ? ` as ${signedUser.email}` : ''}. Would you like to sign up a new account first to apply as an artist, or apply with this account?`,
+                {
+                    primaryLabel: 'Sign Up First',
+                    secondaryLabel: 'Use Current Account',
+                    onPrimary: () => {
+                        localStorage.removeItem('token');
+                        localStorage.removeItem('user');
+                        window.location.href = 'signup.html?redirect=artist-application.html';
+                    },
+                    onSecondary: () => {
+                        window.location.href = 'artist-application.html';
+                    }
+                }
+            );
         });
     }
 
@@ -119,7 +205,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         ) {
             artistApplyPop.style.display = 'flex';
         }
-    } else if (artistApplyPop && localStorage.getItem('showArtistApplyPrompt') === 'true') {
+    } else if (
+        artistApplyPop &&
+        (localStorage.getItem('showArtistApplyPrompt') === 'true' ||
+            localStorage.getItem('dismissedArtistApplyPrompt') !== 'true')
+    ) {
         artistApplyPop.style.display = 'flex';
     }
 

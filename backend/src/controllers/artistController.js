@@ -1,5 +1,6 @@
 const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 const { saveUploadFile } = require('../utils/uploadHelper');
+const { insertWithSchemaFallback, updateWithSchemaFallback } = require('../utils/supabaseHelpers');
 
 // @desc    Submit artist application (requires signed-in account)
 // @route   POST /api/artists/apply
@@ -164,21 +165,11 @@ exports.applyAsArtist = async (req, res) => {
       application_form: applicationFormSnapshot
     };
 
-    let { data: artist, error } = await supabaseAdmin
-      .from('artists')
-      .insert(extendedInsert)
-      .select()
-      .single();
-
-    if (error && isSupabaseConfigured) {
-      const retry = await supabaseAdmin
-        .from('artists')
-        .insert(coreInsert)
-        .select()
-        .single();
-      artist = retry.data;
-      error = retry.error;
-    }
+    const { data: artist, error } = await insertWithSchemaFallback(
+      supabaseAdmin,
+      'artists',
+      extendedInsert
+    );
 
     if (error) {
       return res.status(400).json({
@@ -251,10 +242,13 @@ exports.acceptArtistUpdate = async (req, res) => {
       });
     }
 
-    await supabaseAdmin
-      .from('artists')
-      .update({ artist_activated: true, is_available: true })
-      .eq('id', artist.id);
+    await updateWithSchemaFallback(
+      supabaseAdmin,
+      'artists',
+      { artist_activated: true, is_available: true },
+      'id',
+      artist.id
+    );
 
     await supabaseAdmin
       .from('user_profiles')
@@ -327,8 +321,20 @@ exports.getApplicationStatus = async (req, res) => {
       });
     }
 
+    // Derive artist_activated from user_profiles.role when column is absent in Supabase schema
+    let isActivated = artist.artist_activated;
+    if (isActivated === undefined) {
+      const { data: prof } = await supabaseAdmin
+        .from('user_profiles')
+        .select('role')
+        .eq('id', req.user.id)
+        .single();
+      isActivated = Boolean(prof?.role === 'artist');
+      artist.artist_activated = isActivated;
+    }
+
     // Ensure existing approved-but-unactivated artists always have their interactive approval message
-    if (artist.application_status === 'approved' && artist.artist_activated === false) {
+    if (artist.application_status === 'approved' && isActivated === false) {
       try {
         const { data: existingMsgs } = await supabaseAdmin
           .from('messages')
@@ -495,10 +501,13 @@ exports.uploadArtwork = async (req, res) => {
 
     // Update artist starting_price if this work is lower or unset
     if (!artist.starting_price || price < artist.starting_price) {
-      await supabaseAdmin
-        .from('artists')
-        .update({ starting_price: price })
-        .eq('id', artist.id);
+      await updateWithSchemaFallback(
+        supabaseAdmin,
+        'artists',
+        { starting_price: price },
+        'id',
+        artist.id
+      );
     }
 
     res.status(201).json({
@@ -786,12 +795,13 @@ exports.updateProfile = async (req, res) => {
     if (turnaround !== undefined) updates.turnaround = turnaround;
     if (isAvailable !== undefined) updates.is_available = isAvailable;
 
-    const { data: updatedArtist, error } = await supabaseAdmin
-      .from('artists')
-      .update(updates)
-      .eq('id', artist.id)
-      .select()
-      .single();
+    const { data: updatedArtist, error } = await updateWithSchemaFallback(
+      supabaseAdmin,
+      'artists',
+      updates,
+      'id',
+      artist.id
+    );
 
     if (error) {
       return res.status(400).json({

@@ -5,7 +5,8 @@ document.addEventListener('DOMContentLoaded', () => {
     console.log('Auth page loaded');
 
     const params = new URLSearchParams(window.location.search);
-    const redirectTarget = params.get('redirect');
+    const rawRedirect = params.get('redirect');
+    const redirectTarget = rawRedirect && /^[a-z0-9\-]+\.html$/i.test(rawRedirect) ? rawRedirect : null;
 
     const authNoticeEl = document.getElementById('auth-notice');
     const showAuthNotice = (msg) => {
@@ -27,6 +28,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const base = link.getAttribute('href');
             link.setAttribute('href', `${base}?redirect=${encodeURIComponent(redirectTarget)}`);
         });
+        if (redirectTarget === 'artist-application.html' && document.getElementById('signup-form')) {
+            const subtitleEl = document.querySelector('.auth-subtitle');
+            if (subtitleEl) {
+                subtitleEl.textContent = 'Create an account first, then sign in to apply as an artist.';
+            }
+        }
     }
 
     // Toggle password visibility
@@ -162,9 +169,15 @@ document.addEventListener('DOMContentLoaded', () => {
 
                     if (successModal && continueBtn) {
                         if (successSubtitle) {
-                            successSubtitle.textContent = data.requiresEmailVerification
-                                ? 'Please check your email inbox to confirm your account, then continue to sign in.'
-                                : 'Your Artreva account is ready. Continue to sign in to access your dashboard.';
+                            if (redirectTarget === 'artist-application.html') {
+                                successSubtitle.textContent = data.requiresEmailVerification
+                                    ? 'Please check your email inbox to confirm your account, then sign in to complete your artist application.'
+                                    : 'Account created successfully! Continue to sign in to complete your artist application.';
+                            } else {
+                                successSubtitle.textContent = data.requiresEmailVerification
+                                    ? 'Please check your email inbox to confirm your account, then continue to sign in.'
+                                    : 'Your Artreva account is ready. Continue to sign in to access your dashboard.';
+                            }
                         }
                         successModal.style.display = 'flex';
                         submitBtn.disabled = false;

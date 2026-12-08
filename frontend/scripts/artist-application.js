@@ -18,7 +18,36 @@ document.addEventListener('DOMContentLoaded', async () => {
     const applicationForm = document.getElementById('artist-application-form');
     const portfolioFilesInput = document.getElementById('portfolioFiles');
     const filePreview = document.getElementById('filePreview');
+    const errorBanner = document.getElementById('application-error-banner');
+    const accountBar = document.getElementById('applicant-account-bar');
+    const accountEmailEl = document.getElementById('applicant-account-email');
+    const switchSignupBtn = document.getElementById('switch-signup-btn');
     let uploadedFiles = [];
+
+    const showApplicationError = (msg) => {
+        if (!errorBanner) return;
+        errorBanner.textContent = msg;
+        errorBanner.style.display = 'block';
+        errorBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+    const hideApplicationError = () => {
+        if (errorBanner) {
+            errorBanner.style.display = 'none';
+            errorBanner.textContent = '';
+        }
+    };
+
+    if (accountBar && user.email) {
+        if (accountEmailEl) accountEmailEl.textContent = user.email;
+        accountBar.style.display = 'flex';
+    }
+    if (switchSignupBtn) {
+        switchSignupBtn.addEventListener('click', () => {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.href = 'signup.html?redirect=artist-application.html';
+        });
+    }
 
     // Prefill signed-in user's name and email
     const nameInput = document.querySelector('input[name="fullLegalName"]');
@@ -67,10 +96,19 @@ document.addEventListener('DOMContentLoaded', async () => {
                         <p class="success-message">Your artist application is tied to your account (${user.email || ''}).</p>
                         <div class="success-actions">
                             <a href="${ctaHref}" class="home-tab-btn">${ctaText}</a>
+                            <button type="button" id="status-switch-signup-btn" class="secondary-tab-btn" style="cursor:pointer;">Sign Up New Account</button>
                             <a href="signin.html?redirect=account.html" class="secondary-tab-btn">Go to Login</a>
                         </div>
                     `;
                     successBox.style.display = 'block';
+                    const statusSwitchBtn = document.getElementById('status-switch-signup-btn');
+                    if (statusSwitchBtn) {
+                        statusSwitchBtn.addEventListener('click', () => {
+                            localStorage.removeItem('token');
+                            localStorage.removeItem('user');
+                            window.location.href = 'signup.html?redirect=artist-application.html';
+                        });
+                    }
                 }
                 document.documentElement.classList.remove('loading-application');
                 return;
@@ -141,6 +179,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Form submission
     applicationForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        hideApplicationError();
 
         // Validate all required checkboxes in declarations
         const declarations = [
@@ -151,13 +190,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (const decId of declarations) {
             const checkbox = document.querySelector(`input[name="${decId}"]`);
             if (checkbox && !checkbox.checked) {
-                alert('Please tick all declaration boxes to proceed.');
+                showApplicationError('Please tick all declaration boxes to proceed.');
                 checkbox.focus();
                 return;
             }
         }
-
-        // Portfolio files, process proof, and profile links are optional during testing
 
         // Validate age (must be 18 or older)
         const dobInput = document.querySelector('input[name="dateOfBirth"]');
@@ -168,7 +205,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const monthDiff = today.getMonth() - dob.getMonth();
             
             if (age < 18 || (age === 18 && monthDiff < 0)) {
-                alert('You must be at least 18 years old to apply.');
+                showApplicationError('You must be at least 18 years old to apply.');
                 return;
             }
         }
@@ -182,10 +219,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         try {
-            const token = localStorage.getItem('token');
+            const currentToken = localStorage.getItem('token');
             const headers = {};
-            if (token) {
-                headers['Authorization'] = `Bearer ${token}`;
+            if (currentToken) {
+                headers['Authorization'] = `Bearer ${currentToken}`;
             }
 
             const response = await fetch('/api/artists/apply', {
@@ -196,7 +233,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const data = await response.json();
 
             if (!response.ok || !data.success) {
-                alert(data.message || 'Unable to submit application. Please check your details.');
+                showApplicationError(data.message || 'Unable to submit application. Please check your details.');
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Submit Application';
@@ -211,6 +248,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const closeSentModalBtn = document.getElementById('close-sent-modal');
 
             applicationForm.style.display = 'none';
+            if (accountBar) accountBar.style.display = 'none';
             if (introText) introText.style.display = 'none';
             if (formTitle) formTitle.style.display = 'none';
             if (successBox) {
@@ -231,7 +269,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         } catch (error) {
             console.error('Artist application submit error:', error);
-            alert('Unable to connect to server. Please try again.');
+            showApplicationError('Unable to connect to server. Please try again.');
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Application';
