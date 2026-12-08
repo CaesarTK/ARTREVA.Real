@@ -267,6 +267,42 @@ a {
     cursor: zoom-in;
 }
 
+.portfolio-card.is-locked-card {
+    cursor: pointer;
+}
+
+.portfolio-lock-badge {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: rgba(43, 45, 66, 0.86);
+    color: #F4C430;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    pointer-events: none;
+    z-index: 2;
+}
+
+.gallery-thumb.is-locked-thumb {
+    position: relative;
+}
+
+.gallery-thumb-lock {
+    position: absolute;
+    inset: 0;
+    background: rgba(43, 45, 66, 0.45);
+    color: #F4C430;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+}
+
 .card-yellow-light {
     background-color: var(--yellow-light);
 }

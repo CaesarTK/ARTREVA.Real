@@ -39,7 +39,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    // Gallery & Lightbox functionality (accessible to all users without signup)
+    // Gallery & Lightbox functionality
     const heroGrid = document.getElementById('hero-portfolio-grid');
     const openFullGalleryBtn = document.getElementById('open-full-gallery-btn');
     const lightbox = document.getElementById('lightbox');
@@ -50,7 +50,37 @@ document.addEventListener('DOMContentLoaded', async () => {
     const nextBtn = document.getElementById('gallery-next-btn');
     const closeBtn = document.querySelector('.lightbox-close');
 
+    const registrationModal = document.getElementById('registrationModal');
+    const registrationModalTitle = document.getElementById('registrationModalTitle');
+    const registrationModalMessage = document.getElementById('registrationModalMessage');
+    const registerBtn = document.getElementById('registerBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const modalClose = document.querySelector('.modal-close');
+
     const cardColors = ['card-yellow-light', 'card-orange', 'card-gray-light', 'card-yellow'];
+
+    function isUserSignedIn() {
+        const raw = localStorage.getItem('token');
+        return Boolean(raw && raw !== 'undefined' && raw !== 'null' && raw.trim().length > 0);
+    }
+
+    function isGalleryIndexLocked(index) {
+        return !isUserSignedIn() && index >= 1;
+    }
+
+    function openSignUpModal(titleText, messageText) {
+        if (!registrationModal) return;
+        if (registrationModalTitle) {
+            registrationModalTitle.textContent = titleText || 'Registration Required';
+        }
+        if (registrationModalMessage) {
+            registrationModalMessage.textContent = messageText || 'Please sign up to continue.';
+        }
+        registrationModal.style.display = 'block';
+        document.body.style.overflow = 'hidden';
+    }
+
+    const LOCK_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
 
     // Default fallback items matching initial HTML
     let galleryImages = [
@@ -76,15 +106,26 @@ document.addEventListener('DOMContentLoaded', async () => {
     function renderHeroCards() {
         if (!heroGrid) return;
         const previewItems = galleryImages.slice(0, 4);
-        heroGrid.innerHTML = previewItems.map((item, idx) => `
-            <div class="portfolio-card ${cardColors[idx % cardColors.length]} clickable-image" data-index="${idx}">
-                <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title || `Portfolio work ${idx + 1}`)}" class="portfolio-img">
-            </div>
-        `).join('');
+        heroGrid.innerHTML = previewItems.map((item, idx) => {
+            const locked = isGalleryIndexLocked(idx);
+            return `
+                <div class="portfolio-card ${cardColors[idx % cardColors.length]} ${locked ? 'is-locked-card' : 'clickable-image'}" data-index="${idx}" ${locked ? 'title="Sign up to view full image"' : ''}>
+                    <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title || `Portfolio work ${idx + 1}`)}" class="portfolio-img">
+                    ${locked ? `<span class="portfolio-lock-badge" aria-label="Sign up required for full view">${LOCK_ICON_SVG}</span>` : ''}
+                </div>
+            `;
+        }).join('');
 
-        heroGrid.querySelectorAll('.clickable-image').forEach(card => {
+        heroGrid.querySelectorAll('.portfolio-card').forEach(card => {
             card.addEventListener('click', () => {
                 const idx = parseInt(card.getAttribute('data-index') || '0', 10);
+                if (isGalleryIndexLocked(idx)) {
+                    openSignUpModal(
+                        'Sign Up for Full View',
+                        'Create a free Artreva account to unlock full-screen artwork previews and browse the complete gallery.'
+                    );
+                    return;
+                }
                 openGalleryAt(idx);
             });
         });
@@ -96,7 +137,16 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function openGalleryAt(index) {
         if (!galleryImages.length) return;
-        activeGalleryIndex = (index + galleryImages.length) % galleryImages.length;
+        const normalizedIndex = (index + galleryImages.length) % galleryImages.length;
+        if (isGalleryIndexLocked(normalizedIndex)) {
+            closeLightbox();
+            openSignUpModal(
+                'Sign Up for Full View',
+                'Create a free Artreva account to unlock full-screen artwork previews and browse the complete gallery.'
+            );
+            return;
+        }
+        activeGalleryIndex = normalizedIndex;
         updateGalleryModal();
         lightbox.style.display = 'block';
         document.body.classList.add('lightbox-open');
@@ -113,11 +163,15 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         if (galleryThumbs) {
-            galleryThumbs.innerHTML = galleryImages.map((img, idx) => `
-                <div class="gallery-thumb ${idx === activeGalleryIndex ? 'active' : ''}" data-thumb-index="${idx}">
-                    <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title || 'Artwork')}">
-                </div>
-            `).join('');
+            galleryThumbs.innerHTML = galleryImages.map((img, idx) => {
+                const locked = isGalleryIndexLocked(idx);
+                return `
+                    <div class="gallery-thumb ${idx === activeGalleryIndex ? 'active' : ''} ${locked ? 'is-locked-thumb' : ''}" data-thumb-index="${idx}" ${locked ? 'title="Sign up to unlock full view"' : ''}>
+                        <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title || 'Artwork')}">
+                        ${locked ? `<span class="gallery-thumb-lock">${LOCK_ICON_SVG}</span>` : ''}
+                    </div>
+                `;
+            }).join('');
 
             galleryThumbs.querySelectorAll('.gallery-thumb').forEach(el => {
                 el.addEventListener('click', () => {
@@ -129,7 +183,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function closeLightbox() {
-        lightbox.style.display = 'none';
+        if (lightbox) lightbox.style.display = 'none';
         document.body.classList.remove('lightbox-open');
     }
 
@@ -174,18 +228,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadGallery();
 
     // Handle "Request a commission" button with custom modal
-    const registrationModal = document.getElementById('registrationModal');
-    const registerBtn = document.getElementById('registerBtn');
-    const cancelBtn = document.getElementById('cancelBtn');
-    const modalClose = document.querySelector('.modal-close');
-
     const requestCommissionBtns = document.querySelectorAll('.btn-primary');
     requestCommissionBtns.forEach(btn => {
         if (btn.textContent.trim().toLowerCase().includes('request')) {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
-                registrationModal.style.display = 'block';
-                document.body.style.overflow = 'hidden';
+                openSignUpModal(
+                    'Registration Required',
+                    'Please register to continue the commission request process.'
+                );
             });
         }
     });
@@ -220,8 +271,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Require sign up before artist application if not signed in
     document.querySelectorAll('a[href="artist-application.html"]').forEach(link => {
         link.addEventListener('click', (e) => {
-            const token = localStorage.getItem('token');
-            if (!token) {
+            if (!isUserSignedIn()) {
                 e.preventDefault();
                 window.location.href = 'signup.html?redirect=artist-application.html';
             }
