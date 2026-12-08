@@ -92,15 +92,14 @@ exports.applyAsArtist = async (req, res) => {
       signatureDate
     };
 
-    if (!phoneNumber || !state || !address || yearsOfExperience === undefined || yearsOfExperience === '' ||
-        !bankName || !accountNumber || !accountName || !signature) {
+    if (!phoneNumber || !state || !address || yearsOfExperience === undefined || yearsOfExperience === '' || !signature) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields'
       });
     }
 
-    if (!/^\d{10}$/.test(accountNumber)) {
+    if (accountNumber && !/^\d{10}$/.test(accountNumber)) {
       return res.status(400).json({
         success: false,
         message: 'Account number must be 10 digits'
@@ -146,9 +145,9 @@ exports.applyAsArtist = async (req, res) => {
       address,
       years_of_experience: parseInt(yearsOfExperience, 10) || 0,
       completed_orders: parseInt(completedOrders, 10) || 0,
-      bank_name: bankName,
-      account_number: accountNumber,
-      account_name: accountName,
+      bank_name: bankName || 'Not required',
+      account_number: /^\d{10}$/.test(accountNumber) ? accountNumber : '0000000000',
+      account_name: accountName || fullLegalName || artistName || 'Artist',
       signature,
       bio: aboutWork,
       specialties: mainMedium ? [mainMedium] : [],

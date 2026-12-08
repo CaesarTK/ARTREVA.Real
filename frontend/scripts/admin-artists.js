@@ -404,17 +404,19 @@ function renderApplicationDropdownRow(app) {
                             </table>
                         </div>
 
-                        <!-- Section 2: Payout Details & Section 6: Signature -->
+                        <!-- Signature & Verification -->
                         <div class="app-detail-card">
                             <div class="app-detail-card-title">
-                                <span>Section 2: Payout Details &amp; Verification</span>
+                                <span>Verification &amp; Signature</span>
                             </div>
                             <table class="app-detail-table">
                                 <tbody>
-                                    <tr><th>Bank Name</th><td>${escapeHtml(bankName)}</td></tr>
-                                    <tr><th>Account Number</th><td>${escapeHtml(accountNumber)}</td></tr>
-                                    <tr><th>Account Name</th><td>${escapeHtml(accountName)}</td></tr>
-                                    <tr><th>Applicant Name (Sec. 6)</th><td>${escapeHtml(form.applicantName || fullLegalName)}</td></tr>
+                                    ${(bankName && bankName !== 'N/A' && bankName !== 'Not required' && bankName !== 'Not provided') ? `
+                                        <tr><th>Bank Name</th><td>${escapeHtml(bankName)}</td></tr>
+                                        <tr><th>Account Number</th><td>${escapeHtml(accountNumber)}</td></tr>
+                                        <tr><th>Account Name</th><td>${escapeHtml(accountName)}</td></tr>
+                                    ` : ''}
+                                    <tr><th>Applicant Name</th><td>${escapeHtml(form.applicantName || fullLegalName)}</td></tr>
                                     <tr><th>Signed Signature</th><td><strong>${escapeHtml(form.signature || app.signature || 'N/A')}</strong></td></tr>
                                     <tr><th>Signature Date</th><td>${escapeHtml(form.signatureDate || (app.created_at ? app.created_at.slice(0, 10) : 'N/A'))}</td></tr>
                                     <tr><th>Application ID</th><td style="font-family:monospace;font-size:0.82rem;">${escapeHtml(app.id)}</td></tr>
