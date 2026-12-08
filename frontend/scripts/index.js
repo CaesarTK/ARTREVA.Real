@@ -41,7 +41,6 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // Gallery & Lightbox functionality
     const heroGrid = document.getElementById('hero-portfolio-grid');
-    const openFullGalleryBtn = document.getElementById('open-full-gallery-btn');
     const lightbox = document.getElementById('lightbox');
     const lightboxImg = document.getElementById('lightbox-img');
     const lightboxCaption = document.getElementById('lightbox-caption');
@@ -71,10 +70,10 @@ document.addEventListener('DOMContentLoaded', async () => {
     function openSignUpModal(titleText, messageText) {
         if (!registrationModal) return;
         if (registrationModalTitle) {
-            registrationModalTitle.textContent = titleText || 'Registration Required';
+            registrationModalTitle.textContent = titleText || 'Register to explore more';
         }
         if (registrationModalMessage) {
-            registrationModalMessage.textContent = messageText || 'Please sign up to continue.';
+            registrationModalMessage.textContent = messageText || 'Register to explore more and get full view of all images on your account.';
         }
         registrationModal.style.display = 'block';
         document.body.style.overflow = 'hidden';
@@ -109,9 +108,9 @@ document.addEventListener('DOMContentLoaded', async () => {
         heroGrid.innerHTML = previewItems.map((item, idx) => {
             const locked = isGalleryIndexLocked(idx);
             return `
-                <div class="portfolio-card ${cardColors[idx % cardColors.length]} ${locked ? 'is-locked-card' : 'clickable-image'}" data-index="${idx}" ${locked ? 'title="Sign up to view full image"' : ''}>
+                <div class="portfolio-card ${cardColors[idx % cardColors.length]} ${locked ? 'is-locked-card' : 'clickable-image'}" data-index="${idx}" ${locked ? 'title="Register to explore more"' : ''}>
                     <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title || `Portfolio work ${idx + 1}`)}" class="portfolio-img">
-                    ${locked ? `<span class="portfolio-lock-badge" aria-label="Sign up required for full view">${LOCK_ICON_SVG}</span>` : ''}
+                    ${locked ? `<span class="portfolio-lock-badge" aria-label="Register to explore more">${LOCK_ICON_SVG}</span>` : ''}
                 </div>
             `;
         }).join('');
@@ -121,18 +120,14 @@ document.addEventListener('DOMContentLoaded', async () => {
                 const idx = parseInt(card.getAttribute('data-index') || '0', 10);
                 if (isGalleryIndexLocked(idx)) {
                     openSignUpModal(
-                        'Sign Up for Full View',
-                        'Create a free Artreva account to unlock full-screen artwork previews and browse the complete gallery.'
+                        'Register to explore more',
+                        'Register to explore more and enjoy full view of all artworks on your account.'
                     );
                     return;
                 }
                 openGalleryAt(idx);
             });
         });
-
-        if (openFullGalleryBtn) {
-            openFullGalleryBtn.textContent = `View Full Gallery (${galleryImages.length})`;
-        }
     }
 
     function openGalleryAt(index) {
@@ -141,8 +136,8 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (isGalleryIndexLocked(normalizedIndex)) {
             closeLightbox();
             openSignUpModal(
-                'Sign Up for Full View',
-                'Create a free Artreva account to unlock full-screen artwork previews and browse the complete gallery.'
+                'Register to explore more',
+                'Register to explore more and enjoy full view of all artworks on your account.'
             );
             return;
         }
@@ -156,22 +151,30 @@ document.addEventListener('DOMContentLoaded', async () => {
         const item = galleryImages[activeGalleryIndex];
         if (!item) return;
 
+        const signedIn = isUserSignedIn();
         lightboxImg.src = item.image_url;
         lightboxImg.alt = item.title || 'Portfolio artwork';
         if (lightboxCaption) {
-            lightboxCaption.textContent = `${item.title || 'Featured Artwork'} (${activeGalleryIndex + 1} / ${galleryImages.length})`;
+            lightboxCaption.textContent = signedIn
+                ? `${item.title || 'Featured Artwork'} (${activeGalleryIndex + 1} / ${galleryImages.length})`
+                : (item.title || 'Featured Artwork');
         }
 
+        if (prevBtn) prevBtn.style.display = signedIn ? 'flex' : 'none';
+        if (nextBtn) nextBtn.style.display = signedIn ? 'flex' : 'none';
+
         if (galleryThumbs) {
-            galleryThumbs.innerHTML = galleryImages.map((img, idx) => {
-                const locked = isGalleryIndexLocked(idx);
-                return `
-                    <div class="gallery-thumb ${idx === activeGalleryIndex ? 'active' : ''} ${locked ? 'is-locked-thumb' : ''}" data-thumb-index="${idx}" ${locked ? 'title="Sign up to unlock full view"' : ''}>
-                        <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title || 'Artwork')}">
-                        ${locked ? `<span class="gallery-thumb-lock">${LOCK_ICON_SVG}</span>` : ''}
-                    </div>
-                `;
-            }).join('');
+            if (!signedIn) {
+                galleryThumbs.style.display = 'none';
+                galleryThumbs.innerHTML = '';
+                return;
+            }
+            galleryThumbs.style.display = 'flex';
+            galleryThumbs.innerHTML = galleryImages.map((img, idx) => `
+                <div class="gallery-thumb ${idx === activeGalleryIndex ? 'active' : ''}" data-thumb-index="${idx}">
+                    <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title || 'Artwork')}">
+                </div>
+            `).join('');
 
             galleryThumbs.querySelectorAll('.gallery-thumb').forEach(el => {
                 el.addEventListener('click', () => {
@@ -185,10 +188,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     function closeLightbox() {
         if (lightbox) lightbox.style.display = 'none';
         document.body.classList.remove('lightbox-open');
-    }
-
-    if (openFullGalleryBtn) {
-        openFullGalleryBtn.addEventListener('click', () => openGalleryAt(0));
     }
 
     if (prevBtn) {
@@ -220,8 +219,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('keydown', (e) => {
         if (lightbox && lightbox.style.display === 'block') {
             if (e.key === 'Escape') closeLightbox();
-            else if (e.key === 'ArrowLeft') openGalleryAt(activeGalleryIndex - 1);
-            else if (e.key === 'ArrowRight') openGalleryAt(activeGalleryIndex + 1);
+            else if (e.key === 'ArrowLeft' && isUserSignedIn()) openGalleryAt(activeGalleryIndex - 1);
+            else if (e.key === 'ArrowRight' && isUserSignedIn()) openGalleryAt(activeGalleryIndex + 1);
         }
     });
 
