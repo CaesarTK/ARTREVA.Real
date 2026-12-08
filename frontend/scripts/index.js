@@ -64,7 +64,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     function isGalleryIndexLocked(index) {
-        return !isUserSignedIn() && index >= 1;
+        return index >= 1;
     }
 
     function openSignUpModal(titleText, messageText) {
@@ -91,15 +91,15 @@ document.addEventListener('DOMContentLoaded', async () => {
     let activeGalleryIndex = 0;
 
     async function loadGallery() {
+        renderHeroCards();
         try {
             const res = await fetch('/api/gallery?section=landing', { cache: 'no-store' });
             const data = await res.json();
             if (res.ok && data.success && Array.isArray(data.images) && data.images.length > 0) {
                 galleryImages = data.images;
+                renderHeroCards();
             }
         } catch (_err) {}
-
-        renderHeroCards();
     }
 
     function renderHeroCards() {
@@ -151,37 +151,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         const item = galleryImages[activeGalleryIndex];
         if (!item) return;
 
-        const signedIn = isUserSignedIn();
         lightboxImg.src = item.image_url;
         lightboxImg.alt = item.title || 'Portfolio artwork';
         if (lightboxCaption) {
-            lightboxCaption.textContent = signedIn
-                ? `${item.title || 'Featured Artwork'} (${activeGalleryIndex + 1} / ${galleryImages.length})`
-                : (item.title || 'Featured Artwork');
+            lightboxCaption.textContent = item.title || 'Featured Artwork';
         }
 
-        if (prevBtn) prevBtn.style.display = signedIn ? 'flex' : 'none';
-        if (nextBtn) nextBtn.style.display = signedIn ? 'flex' : 'none';
-
+        if (prevBtn) prevBtn.style.display = 'none';
+        if (nextBtn) nextBtn.style.display = 'none';
         if (galleryThumbs) {
-            if (!signedIn) {
-                galleryThumbs.style.display = 'none';
-                galleryThumbs.innerHTML = '';
-                return;
-            }
-            galleryThumbs.style.display = 'flex';
-            galleryThumbs.innerHTML = galleryImages.map((img, idx) => `
-                <div class="gallery-thumb ${idx === activeGalleryIndex ? 'active' : ''}" data-thumb-index="${idx}">
-                    <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title || 'Artwork')}">
-                </div>
-            `).join('');
-
-            galleryThumbs.querySelectorAll('.gallery-thumb').forEach(el => {
-                el.addEventListener('click', () => {
-                    const idx = parseInt(el.getAttribute('data-thumb-index') || '0', 10);
-                    openGalleryAt(idx);
-                });
-            });
+            galleryThumbs.style.display = 'none';
+            galleryThumbs.innerHTML = '';
         }
     }
 
@@ -219,8 +199,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.addEventListener('keydown', (e) => {
         if (lightbox && lightbox.style.display === 'block') {
             if (e.key === 'Escape') closeLightbox();
-            else if (e.key === 'ArrowLeft' && isUserSignedIn()) openGalleryAt(activeGalleryIndex - 1);
-            else if (e.key === 'ArrowRight' && isUserSignedIn()) openGalleryAt(activeGalleryIndex + 1);
         }
     });
 
