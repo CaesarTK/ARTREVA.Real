@@ -22,7 +22,7 @@
             <p class="form-progress">Your details · 1 of 2</p>
             <div id="auth-notice" style="display:none;padding:0.8rem 1rem;margin-bottom:1rem;border-radius:10px;background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;font-size:0.9rem;font-weight:500;"></div>
 
-            <form id="signup-form" class="auth-form" autocomplete="off">
+            <form id="signup-form" class="auth-form">
                 <div class="form-group">
                     <label for="fullname">Full name</label>
                     <input 
@@ -30,7 +30,7 @@
                         id="fullname" 
                         name="fullname" 
                         placeholder="Your name"
-                        autocomplete="off"
+                        autocomplete="name"
                         required
                     >
                 </div>
@@ -42,7 +42,7 @@
                         id="email" 
                         name="email" 
                         placeholder="you@example.com"
-                        autocomplete="off"
+                        autocomplete="email"
                         required
                     >
                 </div>
@@ -71,7 +71,7 @@
 
                 <div class="checkbox-group">
                     <input type="checkbox" id="terms" name="terms" required>
-                    <label for="terms">I agree to the Terms of Service and Privacy Policy</label>
+                    <label for="terms">I agree to the <a href="terms.html" class="link-primary">Terms of Service</a> and <a href="privacy.html" class="link-primary">Privacy Policy</a></label>
                 </div>
 
                 <button type="submit" class="btn btn-primary btn-full">Create account</button>

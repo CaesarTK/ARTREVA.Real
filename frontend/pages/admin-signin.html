@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
     <title>Admin Sign In - Artreva</title>
     <link rel="stylesheet" href="../styles/admin.css">
 </head>
@@ -35,7 +36,7 @@
                 <h2 class="form-title">Admin sign in</h2>
                 <p class="form-subtitle">Use your administrator account to continue.</p>
 
-                <form id="admin-signin-form" class="admin-form" autocomplete="off">
+                <form id="admin-signin-form" class="admin-form">
                     <div class="form-group">
                         <label for="work-email">Work email</label>
                         <div class="input-with-icon">
@@ -48,7 +49,7 @@
                                 id="work-email" 
                                 name="email" 
                                 placeholder="admin@artreva.com"
-                                autocomplete="off"
+                                autocomplete="email"
                                 required
                             >
                         </div>
@@ -66,7 +67,7 @@
                                 id="admin-password" 
                                 name="password" 
                                 placeholder="Enter your password"
-                                autocomplete="new-password"
+                                autocomplete="current-password"
                                 required
                             >
                             <button type="button" class="toggle-password">
@@ -83,7 +84,7 @@
                             <input type="checkbox" id="remember" name="remember">
                             <label for="remember">Remember this device</label>
                         </div>
-                        <a href="#" class="forgot-link">Forgot password?</a>
+                        <a href="mailto:support@artreva.com?subject=Artreva%20Admin%20Password%20Reset" class="forgot-link">Forgot password?</a>
                     </div>
 
                     <div id="admin-login-error" style="display:none; padding: 0.75rem 1rem; margin-bottom: 1rem; border-radius: 8px; background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; font-size: 0.9rem;"></div>

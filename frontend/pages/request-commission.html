@@ -11,7 +11,7 @@
         <!-- Header -->
         <div class="form-header">
             <h1 class="form-title">Request a commission</h1>
-            <p class="form-subtitle">To [Artist name]</p>
+            <p class="form-subtitle">To Selected Artist</p>
         </div>
 
         <!-- Commission Form -->
@@ -49,7 +49,7 @@
                     type="text" 
                     id="budget" 
                     name="budget" 
-                    placeholder="₦[min] to ₦[max]" 
+                    placeholder="e.g. ₦25,000 - ₦50,000" 
                     class="form-input"
                     required
                 >
@@ -62,7 +62,6 @@
                     type="date" 
                     id="deadline" 
                     name="deadline" 
-                    placeholder="[Date]" 
                     class="form-input"
                     required
                 >
@@ -72,18 +71,18 @@
             <div class="payment-info">
                 <div class="payment-row">
                     <span>Deposit now</span>
-                    <span class="payment-amount">₦[amount]</span>
+                    <span class="payment-amount">₦0</span>
                 </div>
                 <div class="payment-row">
                     <span>Balance after approval</span>
-                    <span class="payment-amount">₦[amount]</span>
+                    <span class="payment-amount">₦0</span>
                 </div>
             </div>
 
             <!-- Terms Checkbox -->
             <div class="checkbox-group">
                 <input type="checkbox" id="commission-terms" name="terms" required>
-                <label for="commission-terms">I agree to the commission terms, including [N] revisions.</label>
+                <label for="commission-terms">I agree to the commission terms, including artist revisions.</label>
             </div>
 
             <!-- Submit Button -->
