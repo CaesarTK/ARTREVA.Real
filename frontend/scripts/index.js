@@ -133,18 +133,31 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (slotEl) {
                         slotEl.style.display = '';
                         const imgEl = slotEl.querySelector('img');
-                        if (imgEl && item.imageUrl) {
-                            imgEl.src = item.imageUrl;
-                            if (item.title) imgEl.alt = item.title;
-                        }
-                        if (slotEl.hasAttribute('data-image') && item.imageUrl) {
-                            slotEl.setAttribute('data-image', item.imageUrl);
-                        }
-                        if (item.slot.startsWith('cat-')) {
+                        const isCategorySlot = item.slot.startsWith('cat-');
+                        const hasCustomImage = Boolean(item.imageUrl && (!item.defaultImageUrl || item.imageUrl !== item.defaultImageUrl));
+
+                        if (isCategorySlot) {
+                            if (hasCustomImage) {
+                                const imageBox = slotEl.querySelector('.category-image');
+                                if (imgEl) {
+                                    imgEl.src = item.imageUrl;
+                                    if (item.title) imgEl.alt = item.title;
+                                } else if (imageBox) {
+                                    imageBox.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img">`;
+                                }
+                            }
                             const h3 = slotEl.querySelector('h3');
                             const p = slotEl.querySelector('p');
                             if (h3 && item.title) h3.textContent = item.title;
                             if (p && item.caption) p.textContent = item.caption;
+                        } else {
+                            if (imgEl && item.imageUrl) {
+                                imgEl.src = item.imageUrl;
+                                if (item.title) imgEl.alt = item.title;
+                            }
+                            if (slotEl.hasAttribute('data-image') && item.imageUrl) {
+                                slotEl.setAttribute('data-image', item.imageUrl);
+                            }
                         }
                     }
                 } else if (item.imageUrl) {
@@ -152,8 +165,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
-            // Hide any hero or category slot that has been deleted by admin
-            document.querySelectorAll('[data-slot^="hero-"], [data-slot^="cat-"]').forEach(el => {
+            // Hide any hero slot that has been deleted by admin
+            document.querySelectorAll('[data-slot^="hero-"]').forEach(el => {
                 const slotName = el.getAttribute('data-slot');
                 if (slotName && !activeSlots.has(slotName)) {
                     el.style.display = 'none';

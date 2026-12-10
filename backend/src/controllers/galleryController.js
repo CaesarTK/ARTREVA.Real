@@ -87,11 +87,11 @@ const DEFAULT_CATEGORY_SLOTS = [
     id: 'cat-office-art',
     slot: 'cat-office-art',
     section: 'category',
-    title: 'Office art',
+    title: 'Office works',
     caption: 'Artwork for lobbies, meeting rooms, and workspaces.',
     imageUrl: '/assets/office-art-example.jfif',
     defaultImageUrl: '/assets/office-art-example.jfif',
-    category: 'Office art',
+    category: 'Office works',
     order: 7
   }
 ];
@@ -131,6 +131,12 @@ async function ensureGalleryBucket() {
 async function loadOrSeedManifest() {
   const existing = await readJson(GALLERY_MANIFEST_KEY, null);
   if (existing && Array.isArray(existing.items)) {
+    existing.items = existing.items.map(item => {
+      if (item.slot === 'cat-office-art' && item.title === 'Office art') {
+        return { ...item, title: 'Office works', category: 'Office works' };
+      }
+      return item;
+    });
     return existing;
   }
 
