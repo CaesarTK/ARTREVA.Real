@@ -21,6 +21,28 @@ function hideStudioFeedback() {
     }
 }
 
+function renderAvatarElement(el, imageUrl, name) {
+    if (!el) return;
+    if (imageUrl) {
+        el.innerHTML = `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(name || 'Artist profile')}">`;
+    } else {
+        const initial = String(name || 'Artist').trim().charAt(0).toUpperCase() || 'A';
+        el.textContent = initial;
+    }
+}
+
+function validateAvatarFile(file) {
+    if (!file) return null;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+    if (!allowed.includes(file.type)) {
+        return 'Profile image must be JPEG, PNG, WEBP, or GIF.';
+    }
+    if (file.size > 2 * 1024 * 1024) {
+        return 'Profile image must be under 2MB.';
+    }
+    return null;
+}
+
 function activateStudioTab(targetTab) {
     const tabBtns = document.querySelectorAll('[data-studio-tab]');
     const tabSections = {
@@ -184,7 +206,62 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
-    // Save artist profile form
+    // Quick profile image upload directly from Profile Overview card
+    const quickAvatarInput = document.getElementById('quick-avatar-input');
+    if (quickAvatarInput) {
+        quickAvatarInput.addEventListener('change', async (e) => {
+            hideStudioFeedback();
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const errMsg = validateAvatarFile(file);
+            if (errMsg) {
+                showStudioFeedback(errMsg, true);
+                quickAvatarInput.value = '';
+                return;
+            }
+            const formData = new FormData();
+            formData.append('profileImage', file);
+            try {
+                const res = await fetch('/api/artists/profile', {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    body: formData
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    showStudioFeedback('Profile photo updated!');
+                    await loadStudioData();
+                } else {
+                    showStudioFeedback(data.message || 'Unable to update profile photo.', true);
+                }
+            } catch (_err) {
+                showStudioFeedback('Unable to connect to server.', true);
+            } finally {
+                quickAvatarInput.value = '';
+            }
+        });
+    }
+
+    // Live preview for Profile Settings image input
+    const profAvatarInput = document.getElementById('prof-avatar-input');
+    const profAvatarPreview = document.getElementById('prof-avatar-preview');
+    if (profAvatarInput && profAvatarPreview) {
+        profAvatarInput.addEventListener('change', (e) => {
+            hideStudioFeedback();
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const errMsg = validateAvatarFile(file);
+            if (errMsg) {
+                showStudioFeedback(errMsg, true);
+                profAvatarInput.value = '';
+                return;
+            }
+            const objectUrl = URL.createObjectURL(file);
+            profAvatarPreview.innerHTML = `<img src="${objectUrl}" alt="Profile preview">`;
+        });
+    }
+
+    // Save artist profile form (multipart so profile image uploads seamlessly)
     const profileForm = document.getElementById('artist-profile-form');
     if (profileForm) {
         profileForm.addEventListener('submit', async (e) => {
@@ -192,26 +269,40 @@ document.addEventListener('DOMContentLoaded', async () => {
             hideStudioFeedback();
             const specsRaw = document.getElementById('prof-specialties').value;
             const specialties = specsRaw.split(',').map(s => s.trim()).filter(Boolean);
+            const selectedFile = profAvatarInput?.files?.[0];
+            const errMsg = validateAvatarFile(selectedFile);
+            if (errMsg) {
+                showStudioFeedback(errMsg, true);
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('artistName', document.getElementById('prof-name').value.trim());
+            formData.append('state', document.getElementById('prof-state').value.trim());
+            formData.append('specialties', JSON.stringify(specialties));
+            formData.append('startingPrice', document.getElementById('prof-price').value);
+            formData.append('turnaround', document.getElementById('prof-turnaround').value.trim());
+            formData.append('bio', document.getElementById('prof-bio').value.trim());
+            formData.append('isAvailable', String(document.getElementById('prof-available').checked));
+            if (selectedFile) {
+                formData.append('profileImage', selectedFile);
+            }
+
+            const submitBtn = profileForm.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Saving...';
+            }
 
             try {
                 const res = await fetch('/api/artists/profile', {
                     method: 'PUT',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
-                    },
-                    body: JSON.stringify({
-                        artistName: document.getElementById('prof-name').value.trim(),
-                        state: document.getElementById('prof-state').value.trim(),
-                        specialties,
-                        startingPrice: document.getElementById('prof-price').value,
-                        turnaround: document.getElementById('prof-turnaround').value.trim(),
-                        bio: document.getElementById('prof-bio').value.trim(),
-                        isAvailable: document.getElementById('prof-available').checked
-                    })
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    body: formData
                 });
                 const data = await res.json();
                 if (res.ok && data.success) {
+                    if (profAvatarInput) profAvatarInput.value = '';
                     showStudioFeedback('Artist profile updated!');
                     await loadStudioData();
                 } else {
@@ -219,6 +310,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                 }
             } catch (_err) {
                 showStudioFeedback('Unable to connect to server.', true);
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Save Artist Profile';
+                }
             }
         });
     }
@@ -400,6 +496,10 @@ async function loadStudioData() {
         if (sumCompleted) sumCompleted.textContent = String(artist.completed_orders || 0);
         if (sumAvail) sumAvail.textContent = artist.is_available === false ? 'Paused' : 'Available';
         if (sumBio) sumBio.textContent = artist.bio || 'Verified Artreva artist creating custom hand-drawn works.';
+
+        const avatarUrl = artist.profile_image_url || artist.application_form?.profileImageUrl || '';
+        renderAvatarElement(document.getElementById('summary-avatar'), avatarUrl, displayName);
+        renderAvatarElement(document.getElementById('prof-avatar-preview'), avatarUrl, displayName);
 
         // Fill profile settings form
         document.getElementById('prof-name').value = artist.artist_name || '';

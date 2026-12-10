@@ -39,6 +39,35 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Profile Image Preview & Validation
+    const profileImageInput = document.getElementById('profileImageInput');
+    const profileImagePreview = document.getElementById('profileImagePreview');
+    if (profileImageInput && profileImagePreview) {
+        profileImageInput.addEventListener('change', (e) => {
+            hideApplicationError();
+            const file = e.target.files?.[0];
+            if (!file) {
+                profileImagePreview.innerHTML = '<span>Photo</span>';
+                return;
+            }
+            const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+            if (!allowedTypes.includes(file.type)) {
+                showApplicationError('Profile image must be a JPEG, PNG, WEBP, or GIF image.');
+                profileImageInput.value = '';
+                profileImagePreview.innerHTML = '<span>Photo</span>';
+                return;
+            }
+            if (file.size > 2 * 1024 * 1024) {
+                showApplicationError('Profile image must be under 2MB.');
+                profileImageInput.value = '';
+                profileImagePreview.innerHTML = '<span>Photo</span>';
+                return;
+            }
+            const objectUrl = URL.createObjectURL(file);
+            profileImagePreview.innerHTML = `<img src="${objectUrl}" alt="Profile preview" style="width:100%;height:100%;object-fit:cover;display:block;">`;
+        });
+    }
+
     // File Upload Handling
     if (portfolioFilesInput) {
         portfolioFilesInput.addEventListener('change', (e) => {

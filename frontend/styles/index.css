@@ -756,6 +756,22 @@ body.lightbox-open {
     border-radius: 16px;
 }
 
+.category-placeholder-frame {
+    width: 100%;
+    height: 100%;
+    border: 2px dashed rgba(43, 45, 66, 0.25);
+    border-radius: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    color: var(--navy);
+    opacity: 0.78;
+    font-weight: 600;
+    font-size: 0.98rem;
+}
+
 .category-yellow-light {
     background-color: var(--yellow-light);
 }

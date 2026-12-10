@@ -62,6 +62,20 @@
                             <td><input type="text" name="artistName" required></td>
                         </tr>
                         <tr>
+                            <td>Profile image (optional, max 2MB)</td>
+                            <td>
+                                <div style="display:flex;align-items:center;gap:0.9rem;flex-wrap:wrap;">
+                                    <div id="profileImagePreview" style="width:60px;height:60px;border-radius:50%;background:#F5E6D3;border:2px solid #2B2D42;display:flex;align-items:center;justify-content:center;overflow:hidden;font-weight:700;color:#2B2D42;font-size:0.78rem;flex-shrink:0;">
+                                        <span>Photo</span>
+                                    </div>
+                                    <div style="flex:1;min-width:180px;">
+                                        <input type="file" name="profileImage" id="profileImageInput" accept="image/jpeg,image/png,image/webp,image/gif" style="font-size:0.88rem;">
+                                        <div style="font-size:0.78rem;color:#6B6B7B;margin-top:0.2rem;">JPEG, PNG, WEBP or GIF up to 2MB</div>
+                                    </div>
+                                </div>
+                            </td>
+                        </tr>
+                        <tr>
                             <td>Date of birth (you must be 18 or older)</td>
                             <td><input type="date" name="dateOfBirth" required></td>
                         </tr>
@@ -292,20 +306,20 @@
                     <polyline points="8 12.5 11 15.5 16 9.5"></polyline>
                 </svg>
             </div>
-            <h2 class="success-title">Application Sent</h2>
+            <h2 class="success-title">Application Submitted</h2>
             <p class="success-message">
-                Thank you for applying to Artreva. Your artist application has been received.<br>
-                <strong>A response will be sent within 48 hours &mdash; Artreva.</strong>
+                Thank you for applying to Artreva.<br>
+                <strong>Application submitted, response will be sent within 48 hours.</strong>
             </p>
             <div class="success-actions">
-                <a href="signin.html?redirect=account.html" class="home-tab-btn">Go to Login</a>
-                <a href="account.html" class="secondary-tab-btn">View My Account</a>
+                <a href="account.html" class="home-tab-btn">View My Account</a>
+                <a href="client-dashboard.html" class="secondary-tab-btn">Explore Gallery</a>
                 <a href="index.html" class="secondary-tab-btn">Back to Home</a>
             </div>
         </div>
     </div>
 
-    <!-- Go to Login Pop-Up Modal -->
+    <!-- Application Submitted Pop-Up Modal -->
     <div id="application-sent-modal" class="app-popup-backdrop" role="dialog" aria-modal="true" aria-labelledby="appPopupTitle" style="display: none;">
         <div class="app-popup-modal">
             <button type="button" id="close-sent-modal" class="app-popup-close" aria-label="Close">&times;</button>
@@ -316,20 +330,20 @@
                 </svg>
             </div>
             <span class="app-popup-badge">Application Submitted</span>
-            <h2 id="appPopupTitle" class="app-popup-title">Thank you for applying!</h2>
+            <h2 id="appPopupTitle" class="app-popup-title">Application Submitted</h2>
             <p class="app-popup-message">
-                <strong>A response will be sent within 48 hours &mdash; Artreva.</strong>
+                <strong>Application submitted, response will be sent within 48 hours.</strong>
             </p>
             <p class="app-popup-sub">
-                You can log in right now to view your account and track your artist application status.
+                Your application is now linked to your account. We will notify you on your account as soon as it is reviewed.
             </p>
             <div class="app-popup-actions">
-                <a href="signin.html?redirect=account.html" id="popup-goto-login-btn" class="app-popup-btn-primary">Go to Login</a>
-                <a href="account.html" class="app-popup-btn-secondary">See My Account</a>
+                <a href="account.html" id="popup-goto-account-btn" class="app-popup-btn-primary">View My Account</a>
+                <a href="client-dashboard.html" class="app-popup-btn-secondary">Explore Gallery</a>
             </div>
         </div>
     </div>
 
-    <script src="../scripts/artist-application.js?v=3"></script>
+    <script src="../scripts/artist-application.js?v=4"></script>
 </body>
 </html>

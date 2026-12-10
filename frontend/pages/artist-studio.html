@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Artist Page - Artreva</title>
-    <link rel="stylesheet" href="../styles/dashboard.css?v=3">
+    <link rel="stylesheet" href="../styles/dashboard.css?v=4">
 </head>
 <body>
     <div class="dashboard-container">
@@ -38,10 +38,17 @@
         <!-- Artist Profile Overview Card -->
         <section class="studio-profile-summary" id="studio-profile-summary">
             <div class="studio-profile-top">
-                <div>
-                    <h2 style="color: var(--navy); font-size: 1.25rem; margin-bottom: 0.2rem;" id="summary-artist-name">Artist Profile</h2>
-                    <p style="color: var(--text-gray); font-size: 0.9rem;" id="summary-artist-meta">Nigeria · Hand-drawn art</p>
-                    <span class="studio-verified-pill">Hand-drawn, verified by Artreva</span>
+                <div style="display:flex;align-items:center;gap:1rem;flex-wrap:wrap;">
+                    <div id="summary-avatar" class="artist-avatar-circle artist-avatar-lg">A</div>
+                    <div>
+                        <h2 style="color: var(--navy); font-size: 1.25rem; margin-bottom: 0.2rem;" id="summary-artist-name">Artist Profile</h2>
+                        <p style="color: var(--text-gray); font-size: 0.9rem;" id="summary-artist-meta">Nigeria · Hand-drawn art</p>
+                        <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;margin-top:0.2rem;">
+                            <span class="studio-verified-pill">Hand-drawn, verified by Artreva</span>
+                            <label for="quick-avatar-input" class="studio-photo-upload-btn">Add / Change Photo</label>
+                            <input type="file" id="quick-avatar-input" accept="image/jpeg,image/png,image/webp,image/gif" style="display:none;">
+                        </div>
+                    </div>
                 </div>
                 <button type="button" id="quick-edit-profile-btn" class="btn-sm btn-navy">Edit Profile</button>
             </div>
@@ -173,6 +180,16 @@
             <div class="studio-card">
                 <h2 class="section-heading" style="margin-bottom: 1rem; font-size: 1.35rem;">Artist Profile Settings</h2>
                 <form id="artist-profile-form">
+                    <div class="form-group">
+                        <label for="prof-avatar-input">Profile Image</label>
+                        <div class="studio-avatar-upload-row">
+                            <div id="prof-avatar-preview" class="artist-avatar-circle artist-avatar-lg">A</div>
+                            <div style="flex:1;min-width:200px;">
+                                <input type="file" id="prof-avatar-input" accept="image/jpeg,image/png,image/webp,image/gif" class="form-input">
+                                <small style="color:var(--text-gray);display:block;margin-top:0.35rem;">Upload your artist headshot or studio logo (JPEG, PNG, WEBP, GIF up to 2MB).</small>
+                            </div>
+                        </div>
+                    </div>
                     <div class="form-group">
                         <label for="prof-name">Artist / Brand Name</label>
                         <input type="text" id="prof-name" class="form-input" required>
