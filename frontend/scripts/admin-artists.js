@@ -7,13 +7,24 @@ let pendingReplaceTarget = null;
 let portfolioLightboxItems = [];
 let portfolioLightboxIndex = 0;
 
+function getAdminToken() {
+    const raw = localStorage.getItem('adminToken');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToAdminSignin() {
+    localStorage.removeItem('adminToken');
+    localStorage.removeItem('adminLoggedIn');
+    window.location.href = 'admin-signin.html';
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
     const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
 
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
-        window.location.href = 'admin-signin.html';
+        redirectToAdminSignin();
         return;
     }
 
@@ -614,14 +625,27 @@ function initPortfolioControls() {
 }
 
 async function adminDeletePortfolioFile(artistId, fileId, btn) {
-    const adminToken = localStorage.getItem('adminToken');
-    if (btn) btn.disabled = true;
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
+    const originalText = btn ? btn.textContent : 'Delete';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Deleting...';
+    }
     try {
         const res = await fetch(`${API_URL}/admin/artists/${encodeURIComponent(artistId)}/portfolio/${encodeURIComponent(fileId)}`, {
             method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${adminToken}` }
+            headers: { 'Authorization': `Bearer ${adminToken}` },
+            cache: 'no-store'
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             throw new Error(data.message || 'Unable to remove portfolio image');
         }
@@ -630,7 +654,10 @@ async function adminDeletePortfolioFile(artistId, fileId, btn) {
         showModalPortfolioBanner('Portfolio image deleted.', false);
     } catch (err) {
         showModalPortfolioBanner(err.message || 'Error deleting image.', true);
-        if (btn) btn.disabled = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = originalText;
+        }
     }
 }
 

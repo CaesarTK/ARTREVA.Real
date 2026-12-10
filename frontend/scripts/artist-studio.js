@@ -230,9 +230,14 @@ async function loadPlatformGallery() {
     if (!container) return;
 
     try {
-        const res = await fetch('/api/gallery?section=user', { cache: 'no-store' });
+        const res = await fetch(`/api/gallery?_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
-        const items = data.success && Array.isArray(data.images) ? data.images : [];
+        const rawItems = Array.isArray(data.items)
+            ? data.items
+            : (Array.isArray(data.images) ? data.images : []);
+        const items = data.success
+            ? rawItems.filter(item => (item.imageUrl || item.image_url) && (item.section === 'gallery' || item.section === 'user' || !item.slot || item.slot === 'community'))
+            : [];
         if (items.length === 0) {
             container.innerHTML = '';
             if (emptyEl) emptyEl.style.display = 'block';
@@ -241,7 +246,7 @@ async function loadPlatformGallery() {
         if (emptyEl) emptyEl.style.display = 'none';
         container.innerHTML = items.map(item => `
             <div class="user-gallery-card" style="cursor: default;">
-                <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title || 'Gallery piece')}" class="user-gallery-thumb">
+                <img src="${escapeHtml(item.imageUrl || item.image_url)}" alt="${escapeHtml(item.title || 'Gallery piece')}" class="user-gallery-thumb">
                 <div class="user-gallery-card-body">
                     <span class="user-gallery-cat">${escapeHtml(item.category || 'Artwork')}</span>
                     <h3 class="user-gallery-title">${escapeHtml(item.title || 'Featured Piece')}</h3>

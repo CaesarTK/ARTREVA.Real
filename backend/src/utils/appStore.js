@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const { supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 
 const APP_DATA_BUCKET = 'app-data';
@@ -8,6 +9,17 @@ function sanitizeKey(key) {
   return String(key || '')
     .replace(/\.\./g, '')
     .replace(/[^a-zA-Z0-9_.\-/]/g, '_');
+}
+
+function getSupabaseRestAuth() {
+  const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+  const serviceKey = (
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_ANON_KEY ||
+    ''
+  ).trim();
+  return { url, serviceKey };
 }
 
 async function ensureAppDataBucket() {
@@ -33,6 +45,36 @@ async function readJson(key, fallbackValue = null) {
 
   try {
     await ensureAppDataBucket();
+    const { url, serviceKey } = getSupabaseRestAuth();
+
+    if (url && serviceKey) {
+      const encodedPath = safeKey.split('/').map(encodeURIComponent).join('/');
+      const cb = `${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+      const res = await fetch(
+        `${url}/storage/v1/object/authenticated/${APP_DATA_BUCKET}/${encodedPath}?cb=${cb}`,
+        {
+          method: 'GET',
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            'Cache-Control': 'no-cache, no-store',
+            Pragma: 'no-cache'
+          },
+          cache: 'no-store'
+        }
+      );
+
+      if (res.status === 404 || res.status === 400) {
+        return fallbackValue;
+      }
+
+      if (res.ok) {
+        const text = await res.text();
+        if (!text) return fallbackValue;
+        return JSON.parse(text);
+      }
+    }
+
     const { data, error } = await supabaseAdmin.storage
       .from(APP_DATA_BUCKET)
       .download(safeKey);

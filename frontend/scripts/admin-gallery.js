@@ -4,14 +4,34 @@ const API_URL = '/api';
 let galleryItems = [];
 let pendingReplaceItemId = null;
 let lightboxIdx = 0;
+let bannerTimer = null;
+
+function getAdminToken() {
+    const raw = localStorage.getItem('adminToken');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToAdminSignin() {
+    localStorage.removeItem('adminToken');
+    localStorage.removeItem('adminLoggedIn');
+    window.location.href = 'admin-signin.html';
+}
+
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
-    const adminToken = localStorage.getItem('adminToken');
-    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+    const adminToken = getAdminToken();
+    const storedAdmin = safeParseJson(localStorage.getItem('admin'), {});
 
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
-        window.location.href = 'admin-signin.html';
+        redirectToAdminSignin();
         return;
     }
 
@@ -159,15 +179,21 @@ function initReplaceInput() {
         const itemId = pendingReplaceItemId;
         pendingReplaceItemId = null;
 
-        const adminToken = localStorage.getItem('adminToken');
-        const replaceBtn = document.querySelector(`[data-replace-id="${itemId}"]`);
+        const adminToken = getAdminToken();
+        if (!adminToken) {
+            redirectToAdminSignin();
+            return;
+        }
+        const replaceBtn = Array.from(document.querySelectorAll('[data-replace-id]'))
+            .find(b => b.getAttribute('data-replace-id') === itemId);
         if (replaceBtn) {
             replaceBtn.disabled = true;
             replaceBtn.textContent = 'Replacing...';
         }
 
         try {
-            const card = document.querySelector(`.gallery-item-card[data-item-id="${itemId}"]`);
+            const card = Array.from(document.querySelectorAll('.gallery-item-card'))
+                .find(c => c.getAttribute('data-item-id') === itemId);
             const title = card?.querySelector('.title-input')?.value.trim();
             const caption = card?.querySelector('.caption-input')?.value.trim();
 
@@ -183,11 +209,11 @@ function initReplaceInput() {
             });
 
             if (res.status === 401 || res.status === 403) {
-                window.location.href = 'admin-signin.html';
+                redirectToAdminSignin();
                 return;
             }
 
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
                 throw new Error(data.message || 'Failed to replace image');
             }
@@ -207,7 +233,11 @@ function initReplaceInput() {
 }
 
 async function updateGalleryMetadata(itemId, title, caption, btn) {
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
     if (btn) {
         btn.disabled = true;
         btn.textContent = 'Saving...';
@@ -222,7 +252,11 @@ async function updateGalleryMetadata(itemId, title, caption, btn) {
             },
             body: JSON.stringify({ title, caption })
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             throw new Error(data.message || 'Failed to update text');
         }
@@ -239,15 +273,28 @@ async function updateGalleryMetadata(itemId, title, caption, btn) {
 }
 
 async function deleteOrResetGalleryItem(itemId, btn) {
-    const adminToken = localStorage.getItem('adminToken');
-    if (btn) btn.disabled = true;
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
+    const originalLabel = btn ? btn.textContent : 'Delete';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = originalLabel.trim().toLowerCase() === 'reset' ? 'Resetting...' : 'Deleting...';
+    }
 
     try {
         const res = await fetch(`${API_URL}/gallery/${encodeURIComponent(itemId)}`, {
             method: 'DELETE',
-            headers: { 'Authorization': `Bearer ${adminToken}` }
+            headers: { 'Authorization': `Bearer ${adminToken}` },
+            cache: 'no-store'
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             throw new Error(data.message || 'Unable to remove image');
         }
@@ -255,7 +302,10 @@ async function deleteOrResetGalleryItem(itemId, btn) {
         await loadGalleryItems();
     } catch (err) {
         showBanner(err.message || 'Error updating gallery.', true);
-        if (btn) btn.disabled = false;
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = originalLabel;
+        }
     }
 }
 
@@ -286,7 +336,11 @@ function initAddModal() {
             const file = document.getElementById('new-gallery-file')?.files?.[0];
             if (!file) return;
 
-            const adminToken = localStorage.getItem('adminToken');
+            const adminToken = getAdminToken();
+            if (!adminToken) {
+                redirectToAdminSignin();
+                return;
+            }
             const submitBtn = document.getElementById('submit-add-gallery-btn');
             if (submitBtn) {
                 submitBtn.disabled = true;
@@ -305,7 +359,11 @@ function initAddModal() {
                     headers: { 'Authorization': `Bearer ${adminToken}` },
                     body: fd
                 });
-                const data = await res.json();
+                if (res.status === 401 || res.status === 403) {
+                    redirectToAdminSignin();
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Failed to upload image');
                 }
@@ -370,10 +428,15 @@ function closeLightbox() {
 function showBanner(msg, isError) {
     const banner = document.getElementById('gallery-action-banner');
     if (!banner) return;
+    if (bannerTimer) {
+        clearTimeout(bannerTimer);
+        bannerTimer = null;
+    }
     banner.textContent = msg;
     banner.className = `gallery-banner ${isError ? 'error' : 'success'}`;
     banner.style.display = 'block';
-    setTimeout(() => {
+    banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    bannerTimer = setTimeout(() => {
         banner.style.display = 'none';
     }, 5000);
 }

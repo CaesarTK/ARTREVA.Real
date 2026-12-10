@@ -6,6 +6,13 @@ const { readJson, writeJson } = require('../utils/appStore');
 const GALLERY_MANIFEST_KEY = 'gallery-manifest.json';
 const GALLERY_BUCKET = 'gallery';
 
+let manifestLock = Promise.resolve();
+function withManifestLock(fn) {
+  const next = manifestLock.then(fn, fn);
+  manifestLock = next.catch(() => {});
+  return next;
+}
+
 const DEFAULT_HERO_SLOTS = [
   {
     id: 'hero-1',
@@ -237,26 +244,30 @@ exports.addGalleryItem = async (req, res) => {
       });
     }
 
-    const manifest = await loadOrSeedManifest();
-    const { storagePath, publicUrl } = await uploadToGalleryBucket(req.file, 'gallery_admin');
+    const newItem = await withManifestLock(async () => {
+      const manifest = await loadOrSeedManifest();
+      const { storagePath, publicUrl } = await uploadToGalleryBucket(req.file, 'gallery_admin');
 
-    const newItem = {
-      id: `gal-${crypto.randomUUID().slice(0, 8)}`,
-      slot: 'community',
-      section: 'gallery',
-      title: (req.body.title || 'Gallery Artwork').trim(),
-      caption: (req.body.caption || '').trim(),
-      category: (req.body.category || 'Curated').trim(),
-      imageUrl: publicUrl,
-      storagePath,
-      order: (manifest.items?.length || 0) + 1,
-      updatedAt: new Date().toISOString()
-    };
+      const created = {
+        id: `gal-${crypto.randomUUID().slice(0, 8)}`,
+        slot: 'community',
+        section: 'gallery',
+        title: (req.body.title || 'Gallery Artwork').trim(),
+        caption: (req.body.caption || '').trim(),
+        category: (req.body.category || 'Curated').trim(),
+        imageUrl: publicUrl,
+        storagePath,
+        order: (manifest.items?.length || 0) + 1,
+        updatedAt: new Date().toISOString()
+      };
 
-    manifest.items = [...(manifest.items || []), newItem];
-    manifest.updatedAt = new Date().toISOString();
-    await writeJson(GALLERY_MANIFEST_KEY, manifest);
+      manifest.items = [...(manifest.items || []), created];
+      manifest.updatedAt = new Date().toISOString();
+      await writeJson(GALLERY_MANIFEST_KEY, manifest);
+      return created;
+    });
 
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(201).json({
       success: true,
       message: 'Gallery image added successfully',
@@ -276,52 +287,62 @@ exports.addGalleryItem = async (req, res) => {
 // @access  Private (Admin)
 exports.updateGalleryItem = async (req, res) => {
   try {
-    const itemId = req.params.id;
-    const manifest = await loadOrSeedManifest();
-    const index = (manifest.items || []).findIndex(i => i.id === itemId);
+    const itemId = String(req.params.id || '').trim();
+    const result = await withManifestLock(async () => {
+      const manifest = await loadOrSeedManifest();
+      const index = (manifest.items || []).findIndex(i => i.id === itemId);
 
-    if (index === -1) {
+      if (index === -1) {
+        return { notFound: true };
+      }
+
+      const current = manifest.items[index];
+      let nextImageUrl = current.imageUrl;
+      let nextStoragePath = current.storagePath || extractStoragePathFromUrl(current.imageUrl, GALLERY_BUCKET);
+      const oldStoragePath = nextStoragePath;
+
+      if (req.file) {
+        const uploaded = await uploadToGalleryBucket(req.file, `gallery_${itemId}`);
+        nextImageUrl = uploaded.publicUrl;
+        nextStoragePath = uploaded.storagePath;
+
+        // Delete old custom file from storage so bucket stays clean and no stale cache remains
+        if (isSupabaseConfigured && oldStoragePath && oldStoragePath !== nextStoragePath) {
+          const { error: rmErr } = await supabaseAdmin.storage.from(GALLERY_BUCKET).remove([oldStoragePath]);
+          if (rmErr) {
+            console.warn('Gallery old storage cleanup warning:', rmErr.message);
+          }
+        }
+      }
+
+      const updatedItem = {
+        ...current,
+        title: req.body.title !== undefined ? String(req.body.title).trim() : current.title,
+        caption: req.body.caption !== undefined ? String(req.body.caption).trim() : current.caption,
+        category: req.body.category !== undefined ? String(req.body.category).trim() : current.category,
+        imageUrl: nextImageUrl,
+        storagePath: nextStoragePath,
+        updatedAt: new Date().toISOString()
+      };
+
+      manifest.items[index] = updatedItem;
+      manifest.updatedAt = new Date().toISOString();
+      await writeJson(GALLERY_MANIFEST_KEY, manifest);
+      return { updatedItem };
+    });
+
+    if (result.notFound) {
       return res.status(404).json({
         success: false,
         message: 'Gallery item not found'
       });
     }
 
-    const current = manifest.items[index];
-    let nextImageUrl = current.imageUrl;
-    let nextStoragePath = current.storagePath || extractStoragePathFromUrl(current.imageUrl, GALLERY_BUCKET);
-    const oldStoragePath = nextStoragePath;
-
-    if (req.file) {
-      const uploaded = await uploadToGalleryBucket(req.file, `gallery_${itemId}`);
-      nextImageUrl = uploaded.publicUrl;
-      nextStoragePath = uploaded.storagePath;
-
-      // Delete old custom file from storage so bucket stays clean and no stale cache remains
-      if (isSupabaseConfigured && oldStoragePath && oldStoragePath !== nextStoragePath) {
-        await supabaseAdmin.storage.from(GALLERY_BUCKET).remove([oldStoragePath]).catch(() => {});
-      }
-    }
-
-    const updatedItem = {
-      ...current,
-      title: req.body.title !== undefined ? String(req.body.title).trim() : current.title,
-      caption: req.body.caption !== undefined ? String(req.body.caption).trim() : current.caption,
-      category: req.body.category !== undefined ? String(req.body.category).trim() : current.category,
-      imageUrl: nextImageUrl,
-      storagePath: nextStoragePath,
-      updatedAt: new Date().toISOString()
-    };
-
-    manifest.items[index] = updatedItem;
-    manifest.updatedAt = new Date().toISOString();
-    await writeJson(GALLERY_MANIFEST_KEY, manifest);
-
-    res.set('Cache-Control', 'no-store');
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.status(200).json({
       success: true,
       message: req.file ? 'Gallery image replaced successfully' : 'Gallery item updated successfully',
-      item: updatedItem
+      item: result.updatedItem
     });
   } catch (error) {
     console.error('Update gallery item error:', error);
@@ -337,49 +358,65 @@ exports.updateGalleryItem = async (req, res) => {
 // @access  Private (Admin)
 exports.deleteGalleryItem = async (req, res) => {
   try {
-    const itemId = req.params.id;
-    const manifest = await loadOrSeedManifest();
-    const index = (manifest.items || []).findIndex(i => i.id === itemId);
+    const itemId = String(req.params.id || '').trim();
+    const result = await withManifestLock(async () => {
+      const manifest = await loadOrSeedManifest();
+      const index = (manifest.items || []).findIndex(i => i.id === itemId);
 
-    if (index === -1) {
+      if (index === -1) {
+        return { notFound: true };
+      }
+
+      const current = manifest.items[index];
+      const oldStoragePath = current.storagePath || extractStoragePathFromUrl(current.imageUrl, GALLERY_BUCKET);
+
+      if (isSupabaseConfigured && oldStoragePath) {
+        const { error: rmErr } = await supabaseAdmin.storage.from(GALLERY_BUCKET).remove([oldStoragePath]);
+        if (rmErr) {
+          console.warn('Gallery storage delete warning:', rmErr.message);
+        }
+      }
+
+      if (current.defaultImageUrl) {
+        // Landing slot: reset back to default asset cleanly
+        manifest.items[index] = {
+          ...current,
+          imageUrl: current.defaultImageUrl,
+          storagePath: null,
+          updatedAt: new Date().toISOString()
+        };
+        manifest.updatedAt = new Date().toISOString();
+        await writeJson(GALLERY_MANIFEST_KEY, manifest);
+
+        return { resetItem: manifest.items[index] };
+      }
+
+      manifest.items.splice(index, 1);
+      manifest.updatedAt = new Date().toISOString();
+      await writeJson(GALLERY_MANIFEST_KEY, manifest);
+      return { deleted: true, deletedId: itemId };
+    });
+
+    if (result.notFound) {
       return res.status(404).json({
         success: false,
         message: 'Gallery item not found'
       });
     }
 
-    const current = manifest.items[index];
-    const oldStoragePath = current.storagePath || extractStoragePathFromUrl(current.imageUrl, GALLERY_BUCKET);
-
-    if (isSupabaseConfigured && oldStoragePath) {
-      await supabaseAdmin.storage.from(GALLERY_BUCKET).remove([oldStoragePath]).catch(() => {});
-    }
-
-    if (current.defaultImageUrl) {
-      // Landing slot: reset back to default asset cleanly
-      manifest.items[index] = {
-        ...current,
-        imageUrl: current.defaultImageUrl,
-        storagePath: null,
-        updatedAt: new Date().toISOString()
-      };
-      manifest.updatedAt = new Date().toISOString();
-      await writeJson(GALLERY_MANIFEST_KEY, manifest);
-
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    if (result.resetItem) {
       return res.status(200).json({
         success: true,
         message: 'Slot reset to default image',
-        item: manifest.items[index]
+        item: result.resetItem
       });
     }
 
-    manifest.items.splice(index, 1);
-    manifest.updatedAt = new Date().toISOString();
-    await writeJson(GALLERY_MANIFEST_KEY, manifest);
-
     res.status(200).json({
       success: true,
-      message: 'Gallery image removed successfully'
+      message: 'Gallery image removed successfully',
+      deletedId: result.deletedId
     });
   } catch (error) {
     console.error('Delete gallery item error:', error);

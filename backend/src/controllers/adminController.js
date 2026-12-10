@@ -106,6 +106,7 @@ exports.getArtistApplications = async (req, res) => {
 
     const enrichedApplications = await attachProfiles(applications || []);
 
+    res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
       applications: enrichedApplications,
@@ -788,7 +789,11 @@ exports.deleteArtistPortfolioFile = async (req, res) => {
 
     if (fileId.startsWith('work-') && isSupabaseConfigured) {
       const objName = fileId.slice(5);
-      await supabaseAdmin.storage.from('works').remove([objName]);
+      const { error: rmErr } = await supabaseAdmin.storage.from('works').remove([objName]);
+      if (rmErr) {
+        return res.status(400).json({ success: false, message: rmErr.message || 'Failed to delete work image' });
+      }
+      res.set('Cache-Control', 'no-store');
       return res.status(200).json({ success: true, message: 'Artist work removed successfully' });
     }
 
@@ -803,13 +808,20 @@ exports.deleteArtistPortfolioFile = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Portfolio file not found' });
     }
 
-    await supabaseAdmin.from('portfolio_files').delete().eq('id', fileId);
+    const { error: deleteErr } = await supabaseAdmin.from('portfolio_files').delete().eq('id', fileId);
+    if (deleteErr) {
+      return res.status(400).json({ success: false, message: deleteErr.message || 'Failed to delete portfolio image' });
+    }
 
     const oldObj = extractBucketObject(existing.file_path, 'portfolios');
     if (isSupabaseConfigured && oldObj) {
-      await supabaseAdmin.storage.from('portfolios').remove([oldObj]).catch(() => {});
+      const { error: storageErr } = await supabaseAdmin.storage.from('portfolios').remove([oldObj]);
+      if (storageErr) {
+        console.warn('Portfolio storage cleanup warning:', storageErr.message);
+      }
     }
 
+    res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
       message: 'Portfolio image deleted successfully'
