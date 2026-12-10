@@ -30,7 +30,26 @@ if (isConfigured) {
 } else {
   console.warn('[AI Studio] Supabase not configured — using persistent local store');
 
-  const STORE_DIR = path.resolve(__dirname, '../../data');
+  const os = require('os');
+  const resolveStoreDir = () => {
+    const localDir = path.resolve(__dirname, '../../data');
+    try {
+      if (!fs.existsSync(localDir)) {
+        fs.mkdirSync(localDir, { recursive: true });
+      }
+      const probe = path.join(localDir, `.write-test-${process.pid}`);
+      fs.writeFileSync(probe, '1', 'utf8');
+      fs.unlinkSync(probe);
+      return localDir;
+    } catch (_err) {
+      const tmpDir = path.join(os.tmpdir(), 'artreva-data');
+      if (!fs.existsSync(tmpDir)) {
+        fs.mkdirSync(tmpDir, { recursive: true });
+      }
+      return tmpDir;
+    }
+  };
+  const STORE_DIR = resolveStoreDir();
   const STORE_FILE = path.join(STORE_DIR, 'artreva-store.json');
 
   const defaultGalleryImages = [
