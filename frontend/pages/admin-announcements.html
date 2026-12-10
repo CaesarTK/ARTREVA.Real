@@ -115,38 +115,32 @@
         <!-- Announcements Content -->
         <div class="dashboard-content">
             <div class="page-header-simple">
-                <p class="page-subtitle">Keep artists informed and your community up to date.</p>
+                <p class="page-subtitle">Send targeted announcements to artists only or broadcast general updates to all users.</p>
             </div>
+
+            <div id="announcement-action-banner" style="display:none; padding: 0.875rem 1.25rem; margin-bottom: 1.25rem; border-radius: 12px; font-size: 0.95rem; font-weight: 500;"></div>
 
             <div class="announcements-layout">
                 <!-- Left Section - Announcements List -->
                 <div class="announcements-section">
                     <div class="announcements-tabs">
-                        <button class="announcement-tab active">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                            </svg>
-                            Announcements
-                        </button>
-                        <button class="announcement-tab">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                            </svg>
-                            System notifications
-                        </button>
+                        <button type="button" class="announcement-tab active" data-filter="all">All</button>
+                        <button type="button" class="announcement-tab" data-filter="artists">Artists Only</button>
+                        <button type="button" class="announcement-tab" data-filter="general">General</button>
                     </div>
 
                     <div class="announcements-list">
                         <h3 class="section-title-sm">Recent announcements</h3>
-                        <p class="section-subtitle-sm">Manage and view the latest announcements sent to your community.</p>
+                        <p class="section-subtitle-sm">View announcements sent exclusively to artists or across the entire platform.</p>
 
-                        <div class="empty-state">
-                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                            </svg>
-                            <p>No announcements yet</p>
-                            <p class="empty-state-hint">Create your first announcement to notify artists</p>
+                        <div id="announcements-list-items">
+                            <div class="empty-state">
+                                <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                </svg>
+                                <p>No announcements yet</p>
+                                <p class="empty-state-hint">Create an announcement for artists or everyone</p>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -154,20 +148,20 @@
                 <!-- Right Section - Create Announcement -->
                 <div class="create-announcement-section">
                     <h3 class="section-title-sm">Create announcement</h3>
-                    <p class="section-subtitle-sm">Share important updates with your artists.</p>
+                    <p class="section-subtitle-sm">Choose whether to notify artists only or send a general message.</p>
 
                     <form class="create-announcement-form" id="createAnnouncementForm">
                         <div class="form-group">
-                            <label>Title</label>
-                            <input type="text" placeholder="Commission guidelines update" required>
+                            <label for="announcementTitle">Title</label>
+                            <input type="text" id="announcementTitle" placeholder="e.g. Commission guidelines update" maxlength="140" required>
                         </div>
 
                         <div class="form-group">
-                            <label>Audience</label>
-                            <select required>
-                                <option value="">All artists</option>
-                                <option value="active">Active artists only</option>
-                                <option value="verified">Verified artists only</option>
+                            <label for="announcementAudience">Audience</label>
+                            <select id="announcementAudience" required>
+                                <option value="artists">Artists only</option>
+                                <option value="all">General (All users &amp; artists)</option>
+                                <option value="clients">Users / Clients only</option>
                             </select>
                             <p class="form-hint">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -175,37 +169,35 @@
                                     <line x1="12" y1="16" x2="12" y2="12"></line>
                                     <line x1="12" y1="8" x2="12.01" y2="8"></line>
                                 </svg>
-                                Audience can be all artists, active artists, or selected accounts.
+                                "Artists only" stays private to verified artists and will not appear to regular users.
                             </p>
                         </div>
 
                         <div class="form-group">
-                            <label>Message</label>
-                            <textarea rows="5" placeholder="We've updated our commission guidelines. Please review the latest requirements." required></textarea>
+                            <label for="announcementMessage">Message</label>
+                            <textarea id="announcementMessage" rows="5" placeholder="Write the announcement details here..." maxlength="2000" required></textarea>
                         </div>
 
-                        <div class="form-group">
-                            <label>Delivery</label>
-                            <div class="radio-group">
-                                <label class="radio-label">
-                                    <input type="radio" name="delivery" value="now" checked>
-                                    <span>Send now</span>
-                                </label>
-                                <label class="radio-label">
-                                    <input type="radio" name="delivery" value="schedule">
-                                    <span>Schedule for later</span>
-                                </label>
-                            </div>
-                        </div>
-
-                        <button type="submit" class="btn-create-announcement">Create announcement</button>
+                        <button type="submit" class="btn-create-announcement" id="submitAnnouncementBtn">Send announcement</button>
                     </form>
                 </div>
             </div>
         </div>
     </main>
 
+    <!-- Sign Out Confirmation Modal -->
+    <div id="adminLogoutModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.55); z-index:1100; align-items:center; justify-content:center; padding:1rem;">
+        <div style="background:#FFFFFF; border-radius:16px; max-width:400px; width:100%; padding:1.65rem; box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+            <h3 style="margin:0 0 0.5rem; font-size:1.2rem; font-weight:600; color:#2B2D42;">Sign out of Admin</h3>
+            <p style="margin:0 0 1.4rem; font-size:0.94rem; color:#6B6B7B;">Are you sure you want to sign out of the Artreva Admin portal?</p>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+                <button type="button" class="btn-view" id="cancel-admin-logout">Cancel</button>
+                <button type="button" class="btn-primary" id="confirm-admin-logout" style="padding:0.6rem 1.25rem;">Sign out</button>
+            </div>
+        </div>
+    </div>
+
     <script src="../scripts/admin-notifications-bell.js"></script>
-    <script src="../scripts/admin-announcements.js"></script>
+    <script src="../scripts/admin-announcements.js?v=2"></script>
 </body>
 </html>

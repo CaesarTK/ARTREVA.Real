@@ -299,6 +299,7 @@ function renderApplications(applications) {
                             <button type="button" class="btn-view" style="background:#D1FAE5;color:#065F46;border-color:#A7F3D0;" onclick="approveArtist('${app.id}')">Approve</button>
                             <button type="button" class="btn-view" style="background:#FEE2E2;color:#991B1B;border-color:#FCA5A5;" onclick="rejectArtist('${app.id}')">Reject</button>
                         ` : ''}
+                        <a href="admin-messages.html?to=${encodeURIComponent(app.user_id || app.id)}" class="btn-view" style="text-decoration:none;">Message</a>
                         <button type="button" class="btn-view" onclick="viewApplicationDetails('${app.id}')">View</button>
                     </div>
                 </td>
@@ -446,6 +447,10 @@ function viewApplicationDetails(id) {
 
     if (approveBtn) approveBtn.style.display = status === 'pending' ? 'inline-flex' : 'none';
     if (rejectOpenBtn) rejectOpenBtn.style.display = status === 'pending' ? 'inline-flex' : 'none';
+    const msgArtistBtn = document.getElementById('modal-message-artist-btn');
+    if (msgArtistBtn) {
+        msgArtistBtn.href = `admin-messages.html?to=${encodeURIComponent(app.user_id || app.id)}`;
+    }
 
     const portfolioHtml = files.length === 0
         ? '<p style="margin:0; font-size:0.9rem; color:#6B6B7B;">No portfolio files uploaded yet. Use "+ Add Artwork" to upload one.</p>'

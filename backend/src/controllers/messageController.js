@@ -4,6 +4,7 @@ const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
 
 const THREAD_PREFIX = 'messages/thread_';
 const INDEX_KEY = 'messages/index.json';
+const ANNOUNCEMENTS_KEY = 'announcements/list.json';
 
 function getThreadKey(userA, userB) {
   const sorted = [String(userA), String(userB)].sort();
@@ -13,11 +14,12 @@ function getThreadKey(userA, userB) {
 async function getAllUsersDirectory() {
   const [{ data: profiles }, { data: admins }, { data: artists }] = await Promise.all([
     supabaseAdmin.from('user_profiles').select('id, full_name, role, created_at'),
-    supabaseAdmin.from('admins').select('id'),
+    supabaseAdmin.from('admins').select('id, full_name, role'),
     supabaseAdmin.from('artists').select('id, user_id, application_status, specialties, state, account_name')
   ]);
 
   const adminIds = new Set((admins || []).map(a => a.id));
+  const adminMap = new Map((admins || []).map(a => [a.id, a]));
   const profileMap = new Map((profiles || []).map(p => [p.id, p]));
   const artistByUserId = new Map();
   const artistIdToUserId = new Map();
@@ -48,6 +50,7 @@ async function getAllUsersDirectory() {
     const isBanned = u.banned_until && new Date(u.banned_until) > new Date();
     if (status === 'suspended' || status === 'deactivated' || isBanned) continue;
 
+    const adm = adminMap.get(u.id);
     const prof = profileMap.get(u.id);
     const artist = artistByUserId.get(u.id);
     const approvalMeta = u.user_metadata?.artist_approval_status;
@@ -57,35 +60,38 @@ async function getAllUsersDirectory() {
       approvalMeta !== 'declined' &&
       (prof?.role === 'artist' || u.user_metadata?.artist_activated === true || !approvalMeta)
     );
-    const role = isApprovedArtist ? 'artist' : (prof?.role || 'client');
+    const isAdmin = adminIds.has(u.id);
+    const role = isApprovedArtist ? 'artist' : (isAdmin ? 'admin' : (prof?.role || 'client'));
 
     directory.set(u.id, {
       id: u.id,
       artistId: artist?.id || null,
-      fullName: prof?.full_name || u.user_metadata?.full_name || artist?.account_name || (u.email ? u.email.split('@')[0] : 'User'),
+      fullName: (isAdmin ? (adm?.full_name || prof?.full_name || u.user_metadata?.full_name || 'Artreva Admin') : (prof?.full_name || u.user_metadata?.full_name || artist?.account_name || (u.email ? u.email.split('@')[0] : 'User'))),
       role,
       avatarUrl: u.user_metadata?.avatar_url || '',
       specialties: artist?.specialties || [],
       state: artist?.state || '',
       isApprovedArtist,
-      isAdmin: adminIds.has(u.id)
+      isAdmin
     });
   }
 
   for (const prof of (profiles || [])) {
     if (directory.has(prof.id)) continue;
+    const adm = adminMap.get(prof.id);
     const artist = artistByUserId.get(prof.id);
     const isApprovedArtist = artist?.application_status === 'approved';
+    const isAdmin = adminIds.has(prof.id);
     directory.set(prof.id, {
       id: prof.id,
       artistId: artist?.id || null,
-      fullName: prof.full_name || artist?.account_name || 'User',
-      role: isApprovedArtist ? 'artist' : (prof.role || 'client'),
+      fullName: isAdmin ? (adm?.full_name || prof.full_name || 'Artreva Admin') : (prof.full_name || artist?.account_name || 'User'),
+      role: isApprovedArtist ? 'artist' : (isAdmin ? 'admin' : (prof.role || 'client')),
       avatarUrl: '',
       specialties: artist?.specialties || [],
       state: artist?.state || '',
       isApprovedArtist,
-      isAdmin: adminIds.has(prof.id)
+      isAdmin
     });
   }
 
@@ -102,6 +108,21 @@ async function getAllUsersDirectory() {
       state: artist?.state || '',
       isApprovedArtist,
       isAdmin: adminIds.has(userId)
+    });
+  }
+
+  for (const adm of (admins || [])) {
+    if (directory.has(adm.id)) continue;
+    directory.set(adm.id, {
+      id: adm.id,
+      artistId: null,
+      fullName: adm.full_name || 'Artreva Admin',
+      role: 'admin',
+      avatarUrl: '',
+      specialties: [],
+      state: '',
+      isApprovedArtist: false,
+      isAdmin: true
     });
   }
 
@@ -130,16 +151,17 @@ async function resolvePartnerRecord(rawId, directoryCtx) {
         }
         const artist = artistByUserId.get(u.id);
         const isApprovedArtist = artist?.application_status === 'approved';
+        const isAdmin = adminIds.has(u.id);
         const record = {
           id: u.id,
           artistId: artist?.id || null,
-          fullName: u.user_metadata?.full_name || artist?.account_name || (u.email ? u.email.split('@')[0] : 'User'),
-          role: isApprovedArtist ? 'artist' : 'client',
+          fullName: isAdmin ? (u.user_metadata?.full_name || 'Artreva Admin') : (u.user_metadata?.full_name || artist?.account_name || (u.email ? u.email.split('@')[0] : 'User')),
+          role: isApprovedArtist ? 'artist' : (isAdmin ? 'admin' : 'client'),
           avatarUrl: u.user_metadata?.avatar_url || '',
           specialties: artist?.specialties || [],
           state: artist?.state || '',
           isApprovedArtist,
-          isAdmin: adminIds.has(u.id)
+          isAdmin
         };
         directory.set(u.id, record);
         return record;
@@ -150,24 +172,95 @@ async function resolvePartnerRecord(rawId, directoryCtx) {
   return null;
 }
 
-// @desc    Get basic inbox messages summary for current user
+async function appendDirectMessage({ senderId, recipientId, content }) {
+  const newMessage = {
+    id: crypto.randomUUID(),
+    senderId,
+    recipientId,
+    content,
+    read: false,
+    createdAt: new Date().toISOString()
+  };
+
+  const threadKey = getThreadKey(senderId, recipientId);
+  const threadData = await readJson(threadKey, { messages: [] });
+  const messages = [...(threadData.messages || []), newMessage];
+  await writeJson(threadKey, { messages });
+
+  const index = await readJson(INDEX_KEY, { conversations: [] });
+  const participants = [senderId, recipientId].sort();
+  const key = participants.join('__');
+  const convs = Array.isArray(index.conversations) ? [...index.conversations] : [];
+  const existingIdx = convs.findIndex(c => c.key === key);
+
+  const prevUnread = existingIdx !== -1 ? (convs[existingIdx].unreadBy || {}) : {};
+  const nextEntry = {
+    key,
+    participants,
+    lastMessage: content.slice(0, 140),
+    lastSenderId: senderId,
+    updatedAt: newMessage.createdAt,
+    unreadBy: {
+      ...prevUnread,
+      [senderId]: 0,
+      [recipientId]: (prevUnread[recipientId] || 0) + 1
+    }
+  };
+
+  if (existingIdx !== -1) {
+    convs[existingIdx] = nextEntry;
+  } else {
+    convs.push(nextEntry);
+  }
+
+  await writeJson(INDEX_KEY, { conversations: convs });
+  return newMessage;
+}
+
+// @desc    Get basic inbox messages summary & role-targeted announcements for current user
 // @route   GET /api/messages
 // @access  Private
 exports.getInboxSummary = async (req, res) => {
   try {
     const currentUserId = req.user.id;
     const notifKey = `notifications/${sanitizeKey(currentUserId)}.json`;
-    const [index, notifStore] = await Promise.all([
+    const [index, notifStore, annStore, { data: profile }, { data: artist }] = await Promise.all([
       readJson(INDEX_KEY, { conversations: [] }),
-      readJson(notifKey, { items: [] })
+      readJson(notifKey, { items: [] }),
+      readJson(ANNOUNCEMENTS_KEY, { items: [] }),
+      supabaseAdmin.from('user_profiles').select('role').eq('id', currentUserId).single(),
+      supabaseAdmin.from('artists').select('application_status').eq('user_id', currentUserId).single()
     ]);
+
+    const approvalMeta = req.user.user_metadata?.artist_approval_status;
+    const isActivatedArtist = Boolean(
+      profile?.role === 'artist' ||
+      req.user.user_metadata?.artist_activated === true ||
+      (artist?.application_status === 'approved' && approvalMeta !== 'pending' && approvalMeta !== 'declined')
+    );
+
+    const dismissedSet = new Set(Array.isArray(notifStore?.dismissedAnnouncements) ? notifStore.dismissedAnnouncements : []);
+    const allAnnouncements = Array.isArray(annStore?.items) ? annStore.items : [];
+    const visibleAnnouncements = allAnnouncements.filter(a => {
+      if (!a || dismissedSet.has(a.id)) return false;
+      const aud = (a.audience || 'all').toLowerCase();
+      if (aud === 'artists') return isActivatedArtist;
+      if (aud === 'clients') return !isActivatedArtist;
+      return aud === 'all';
+    });
+
     const myConvos = (index.conversations || []).filter(
       c => Array.isArray(c.participants) && c.participants.includes(currentUserId)
     );
+    const unreadDirectCount = myConvos.reduce((sum, c) => sum + ((c.unreadBy && c.unreadBy[currentUserId]) || 0), 0);
+
     res.status(200).json({
       success: true,
+      role: isActivatedArtist ? 'artist' : 'client',
       messages: Array.isArray(notifStore?.items) ? notifStore.items : [],
-      conversationsCount: myConvos.length
+      announcements: visibleAnnouncements,
+      conversationsCount: myConvos.length,
+      unreadDirectCount
     });
   } catch (error) {
     console.error('Get inbox summary error:', error);
@@ -175,6 +268,30 @@ exports.getInboxSummary = async (req, res) => {
       success: false,
       message: 'Error loading messages'
     });
+  }
+};
+
+// @desc    Dismiss an announcement for the current user
+// @route   POST /api/messages/announcements/:id/dismiss
+// @access  Private
+exports.dismissAnnouncement = async (req, res) => {
+  try {
+    const annId = req.params.id;
+    const notifKey = `notifications/${sanitizeKey(req.user.id)}.json`;
+    const notifStore = await readJson(notifKey, { items: [] });
+    const dismissed = Array.isArray(notifStore?.dismissedAnnouncements) ? [...notifStore.dismissedAnnouncements] : [];
+    if (annId && !dismissed.includes(annId)) {
+      dismissed.push(annId);
+    }
+    await writeJson(notifKey, {
+      ...(notifStore || {}),
+      items: Array.isArray(notifStore?.items) ? notifStore.items : [],
+      dismissedAnnouncements: dismissed
+    });
+    res.status(200).json({ success: true });
+  } catch (error) {
+    console.error('Dismiss announcement error:', error);
+    res.status(500).json({ success: false, message: 'Unable to dismiss announcement' });
   }
 };
 
@@ -388,48 +505,11 @@ exports.sendMessage = async (req, res) => {
       });
     }
 
-    const newMessage = {
-      id: crypto.randomUUID(),
+    const newMessage = await appendDirectMessage({
       senderId,
       recipientId,
-      content,
-      read: false,
-      createdAt: new Date().toISOString()
-    };
-
-    const threadKey = getThreadKey(senderId, recipientId);
-    const threadData = await readJson(threadKey, { messages: [] });
-    const messages = [...(threadData.messages || []), newMessage];
-    await writeJson(threadKey, { messages });
-
-    // Update conversations index
-    const index = await readJson(INDEX_KEY, { conversations: [] });
-    const participants = [senderId, recipientId].sort();
-    const key = participants.join('__');
-    const convs = Array.isArray(index.conversations) ? [...index.conversations] : [];
-    const existingIdx = convs.findIndex(c => c.key === key);
-
-    const prevUnread = existingIdx !== -1 ? (convs[existingIdx].unreadBy || {}) : {};
-    const nextEntry = {
-      key,
-      participants,
-      lastMessage: content.slice(0, 140),
-      lastSenderId: senderId,
-      updatedAt: newMessage.createdAt,
-      unreadBy: {
-        ...prevUnread,
-        [senderId]: 0,
-        [recipientId]: (prevUnread[recipientId] || 0) + 1
-      }
-    };
-
-    if (existingIdx !== -1) {
-      convs[existingIdx] = nextEntry;
-    } else {
-      convs.push(nextEntry);
-    }
-
-    await writeJson(INDEX_KEY, { conversations: convs });
+      content
+    });
 
     res.status(201).json({
       success: true,
@@ -442,4 +522,13 @@ exports.sendMessage = async (req, res) => {
       message: 'Error sending message'
     });
   }
+};
+
+exports._helpers = {
+  getThreadKey,
+  INDEX_KEY,
+  ANNOUNCEMENTS_KEY,
+  getAllUsersDirectory,
+  resolvePartnerRecord,
+  appendDirectMessage
 };

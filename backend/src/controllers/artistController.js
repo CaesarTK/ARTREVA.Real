@@ -1,6 +1,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
+const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
 
 const SUGGESTED_AVATARS = new Set([
   '/assets/avatars/avatar-1.jpg',
@@ -8,6 +9,36 @@ const SUGGESTED_AVATARS = new Set([
   '/assets/avatars/avatar-3.jpg',
   '/assets/avatars/avatar-4.jpg'
 ]);
+
+function getWorkMetaKey(artistId) {
+  return `works/meta_${sanitizeKey(artistId)}.json`;
+}
+
+async function getWorkMetaMap(artistId) {
+  if (!artistId) return {};
+  const data = await readJson(getWorkMetaKey(artistId), { items: {} });
+  return (data && typeof data.items === 'object' && data.items !== null) ? data.items : {};
+}
+
+async function saveWorkMetaEntry(artistId, fileId, meta) {
+  if (!artistId || !fileId) return;
+  const key = getWorkMetaKey(artistId);
+  const store = await readJson(key, { items: {} });
+  const items = (store && typeof store.items === 'object' && store.items !== null) ? { ...store.items } : {};
+  items[String(fileId)] = meta;
+  await writeJson(key, { items });
+}
+
+async function deleteWorkMetaEntry(artistId, fileId) {
+  if (!artistId || !fileId) return;
+  const key = getWorkMetaKey(artistId);
+  const store = await readJson(key, { items: {} });
+  if (store && typeof store.items === 'object' && store.items !== null && store.items[String(fileId)]) {
+    const items = { ...store.items };
+    delete items[String(fileId)];
+    await writeJson(key, { items });
+  }
+}
 
 async function enrichArtists(artists) {
   if (!Array.isArray(artists) || artists.length === 0) return [];
@@ -47,9 +78,15 @@ async function enrichArtists(artists) {
     } catch (_err) {}
   }
 
+  const metaEntries = await Promise.all(
+    artists.map(a => getWorkMetaMap(a.id).then(m => [a.id, m]))
+  );
+  const workMetaByArtist = new Map(metaEntries);
+
   return artists.map(artist => {
     const prof = profileMap.get(artist.user_id);
     const meta = metaMap.get(artist.user_id) || {};
+    const workMeta = workMetaByArtist.get(artist.id) || {};
     const existingProfile = artist.user_profiles || {};
     const fullName = existingProfile.full_name || prof?.full_name || meta.full_name || artist.account_name || 'Artist';
     const avatarUrl = existingProfile.avatar_url || artist.avatar_url || meta.avatar_url || '';
@@ -58,21 +95,32 @@ async function enrichArtists(artists) {
       ? 'accepted'
       : (meta.artist_approval_status || (artist.application_status === 'approved' ? 'accepted' : 'none'));
 
-    const dbFiles = Array.isArray(artist.portfolio_files) ? artist.portfolio_files : [];
+    const attachWorkMeta = (f) => {
+      const m = workMeta[String(f.id)] || {};
+      return {
+        ...f,
+        category: m.category || f.category || '',
+        size: m.size || f.size || '',
+        description: m.description || f.description || '',
+        title: m.title || f.title || ''
+      };
+    };
+
+    const dbFiles = (Array.isArray(artist.portfolio_files) ? artist.portfolio_files : []).map(attachWorkMeta);
     const seenUrls = new Set(dbFiles.map(f => (f.file_path || '').split('?')[0]));
 
     const bucketWorks = worksFiles
       .filter(f => f.name && f.name.startsWith(`work_${artist.id}_`))
       .map(f => {
         const { data: urlData } = supabaseAdmin.storage.from('works').getPublicUrl(f.name);
-        return {
+        return attachWorkMeta({
           id: `work-${f.name}`,
           artist_id: artist.id,
           file_path: urlData?.publicUrl || '',
           file_type: /\.(mp4|mov|avi|mkv)$/i.test(f.name) ? 'video' : 'image',
           file_size: f.metadata?.size || 0,
           created_at: f.created_at || artist.created_at
-        };
+        });
       })
       .filter(w => w.file_path && !seenUrls.has(w.file_path.split('?')[0]));
 
@@ -310,47 +358,6 @@ exports.applyAsArtist = async (req, res) => {
 
     if (portfolioEntries.length > 0) {
       await supabaseAdmin.from('portfolio_files').insert(portfolioEntries);
-    }
-
-    // Optional profile avatar image or suggested avatar on application
-    const profileImgFile = req.files?.profileImage?.[0];
-    const selectedAvatar = (req.body.selectedAvatar || '').trim();
-    let avatarUrlToSave = '';
-
-    if (profileImgFile) {
-      const ext = path.extname(profileImgFile.originalname || '').toLowerCase() || '.jpg';
-      const avatarPath = `avatar_${userId}_${Date.now()}${ext}`;
-      if (isSupabaseConfigured) {
-        const { data: buckets } = await supabaseAdmin.storage.listBuckets().catch(() => ({ data: [] }));
-        if (!Array.isArray(buckets) || !buckets.some(b => b.name === 'profiles')) {
-          await supabaseAdmin.storage.createBucket('profiles', { public: true }).catch(() => {});
-        }
-        const { error: avErr } = await supabaseAdmin.storage
-          .from('profiles')
-          .upload(avatarPath, profileImgFile.buffer, {
-            contentType: profileImgFile.mimetype || 'image/jpeg',
-            upsert: false,
-            cacheControl: '0'
-          });
-        if (!avErr) {
-          const { data: avUrlData } = supabaseAdmin.storage.from('profiles').getPublicUrl(avatarPath);
-          avatarUrlToSave = `${avUrlData.publicUrl}?v=${Date.now()}`;
-        }
-      } else {
-        avatarUrlToSave = `data:${profileImgFile.mimetype || 'image/jpeg'};base64,${profileImgFile.buffer.toString('base64')}`;
-      }
-    } else if (SUGGESTED_AVATARS.has(selectedAvatar)) {
-      avatarUrlToSave = selectedAvatar;
-    }
-
-    if (avatarUrlToSave && supabaseAdmin.auth?.admin?.updateUserById) {
-      try {
-        const { data: existingUsr } = await supabaseAdmin.auth.admin.getUserById(userId);
-        const curMeta = existingUsr?.user?.user_metadata || {};
-        await supabaseAdmin.auth.admin.updateUserById(userId, {
-          user_metadata: { ...curMeta, avatar_url: avatarUrlToSave }
-        });
-      } catch (_err) {}
     }
 
     res.status(201).json({
@@ -929,10 +936,30 @@ exports.uploadArtistWork = async (req, res) => {
       });
     }
 
+    const workCategory = String(req.body?.category || '').trim().slice(0, 80);
+    const workSize = String(req.body?.size || '').trim().slice(0, 120);
+    const workDescription = String(req.body?.description || '').trim().slice(0, 1000);
+    const workTitle = String(req.body?.title || '').trim().slice(0, 120);
+
+    if (workCategory || workSize || workDescription || workTitle) {
+      await saveWorkMetaEntry(artist.id, inserted.id, {
+        category: workCategory,
+        size: workSize,
+        description: workDescription,
+        title: workTitle
+      });
+    }
+
     res.status(201).json({
       success: true,
       message: 'Artwork uploaded successfully',
-      work: inserted
+      work: {
+        ...inserted,
+        category: workCategory,
+        size: workSize,
+        description: workDescription,
+        title: workTitle
+      }
     });
   } catch (error) {
     console.error('Upload artist work error:', error);
@@ -966,6 +993,7 @@ exports.deleteArtistWork = async (req, res) => {
       const objName = fileId.slice(5);
       if (objName.startsWith(`work_${artist.id}_`)) {
         await supabaseAdmin.storage.from('works').remove([objName]);
+        await deleteWorkMetaEntry(artist.id, fileId);
         return res.status(200).json({ success: true, message: 'Artwork deleted' });
       }
       return res.status(403).json({ success: false, message: 'Not authorized to remove this file' });
@@ -986,6 +1014,7 @@ exports.deleteArtistWork = async (req, res) => {
     }
 
     await supabaseAdmin.from('portfolio_files').delete().eq('id', fileId);
+    await deleteWorkMetaEntry(artist.id, fileId);
 
     const marker = '/storage/v1/object/public/portfolios/';
     const idx = (existing.file_path || '').indexOf(marker);

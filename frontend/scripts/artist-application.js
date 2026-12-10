@@ -25,10 +25,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     const applicationForm = document.getElementById('artist-application-form');
     const portfolioFilesInput = document.getElementById('portfolioFiles');
     const filePreview = document.getElementById('filePreview');
-    const profileImgInput = document.getElementById('profileImage');
-    const selectedAvatarInput = document.getElementById('selectedAvatar');
-    const avatarPreviewEl = document.getElementById('application-avatar-preview');
-    const suggestedBtns = document.querySelectorAll('#app-suggested-avatars .app-avatar-choice');
     const pendingCard = document.getElementById('application-pending-card');
     const sentModal = document.getElementById('application-sent-modal');
     const closeSentModalBtn = document.getElementById('close-sent-modal');
@@ -116,52 +112,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
         sentModal.addEventListener('click', (e) => {
             if (e.target === sentModal) sentModal.style.display = 'none';
-        });
-    }
-
-    // Optional Profile Image & Suggested Avatars Handling
-    if (suggestedBtns.length > 0 && selectedAvatarInput && avatarPreviewEl) {
-        suggestedBtns.forEach(btn => {
-            btn.addEventListener('click', () => {
-                hideApplicationError();
-                const avatarPath = btn.getAttribute('data-avatar') || '';
-                if (profileImgInput) profileImgInput.value = '';
-                selectedAvatarInput.value = avatarPath;
-                suggestedBtns.forEach(b => b.classList.remove('selected'));
-                btn.classList.add('selected');
-                avatarPreviewEl.innerHTML = `<img src="${avatarPath}" alt="Selected avatar">`;
-            });
-        });
-    }
-
-    if (profileImgInput && avatarPreviewEl) {
-        profileImgInput.addEventListener('change', (e) => {
-            hideApplicationError();
-            const file = e.target.files?.[0];
-            if (!file) {
-                avatarPreviewEl.innerHTML = 'A';
-                return;
-            }
-            const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-            if (!allowedTypes.includes(file.type)) {
-                showApplicationError('Profile image must be a JPEG, PNG, WEBP, or GIF image.');
-                profileImgInput.value = '';
-                avatarPreviewEl.innerHTML = 'A';
-                return;
-            }
-            if (file.size > 2 * 1024 * 1024) {
-                showApplicationError('Profile image must be under 2MB.');
-                profileImgInput.value = '';
-                avatarPreviewEl.innerHTML = 'A';
-                return;
-            }
-            if (selectedAvatarInput) selectedAvatarInput.value = '';
-            suggestedBtns.forEach(b => b.classList.remove('selected'));
-            const reader = new FileReader();
-            reader.onload = (ev) => {
-                avatarPreviewEl.innerHTML = `<img src="${ev.target.result}" alt="Profile preview">`;
-            };
-            reader.readAsDataURL(file);
         });
     }
 

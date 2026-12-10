@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const targetUserId = (params.get('to') || '').trim();
 
-    await Promise.all([loadContacts(), loadConversations()]);
+    await Promise.all([loadContacts(), loadConversations(), loadAnnouncements()]);
 
     if (targetUserId) {
         if (targetUserId === currentUser.id) {
@@ -77,7 +77,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     pollInterval = setInterval(async () => {
         if (document.visibilityState !== 'visible' || isSending) return;
-        await loadConversations();
+        await Promise.all([loadConversations(), loadAnnouncements()]);
         if (activePartnerId) {
             await refreshActiveThread(false);
         }
@@ -238,6 +238,58 @@ async function loadContacts() {
     }
 }
 
+async function loadAnnouncements() {
+    const token = getCleanToken();
+    const strip = document.getElementById('user-announcements-strip');
+    if (!token || !strip) return;
+
+    try {
+        const res = await fetch(`${API_URL}/messages?_t=${Date.now()}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const data = await safeParseJson(res);
+        const announcements = (data.success && Array.isArray(data.announcements)) ? data.announcements : [];
+
+        if (announcements.length === 0) {
+            strip.style.display = 'none';
+            strip.innerHTML = '';
+            return;
+        }
+
+        strip.style.display = 'flex';
+        strip.innerHTML = announcements.map(a => {
+            const aud = a.audience === 'artists' ? 'Artists Notice' : 'General Announcement';
+            const badgeCls = a.audience === 'artists' ? 'artist-notice' : 'general-notice';
+            const dateStr = a.createdAt ? new Date(a.createdAt).toLocaleDateString() : '';
+            return `
+                <div class="user-announcement-card ${badgeCls}">
+                    <div class="user-announcement-head">
+                        <span class="user-announcement-badge ${badgeCls}">${escapeHtml(aud)}</span>
+                        <span class="user-announcement-date">${escapeHtml(dateStr)}</span>
+                        <button type="button" class="user-announcement-dismiss" data-ann-id="${escapeHtml(a.id)}" aria-label="Dismiss announcement">&times;</button>
+                    </div>
+                    <strong class="user-announcement-title">${escapeHtml(a.title)}</strong>
+                    <p class="user-announcement-body">${escapeHtml(a.message)}</p>
+                </div>
+            `;
+        }).join('');
+
+        strip.querySelectorAll('.user-announcement-dismiss').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const annId = btn.getAttribute('data-ann-id');
+                if (!annId) return;
+                await fetch(`${API_URL}/messages/announcements/${encodeURIComponent(annId)}/dismiss`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${token}` }
+                }).catch(() => {});
+                await loadAnnouncements();
+            });
+        });
+    } catch (_err) {}
+}
+
 async function loadConversations() {
     const token = getCleanToken();
     if (!token) return;
@@ -266,7 +318,7 @@ function renderEmptyPrompt() {
     const listToShow = artistContacts.length > 0 ? artistContacts : contacts;
 
     const quickButtons = listToShow.slice(0, 6).map(c => {
-        const roleLabel = c.role === 'artist' ? 'Verified Artist' : 'Client';
+        const roleLabel = c.role === 'admin' || c.isAdmin ? 'Admin' : c.role === 'artist' ? 'Verified Artist' : 'Client';
         const specs = Array.isArray(c.specialties) && c.specialties.length > 0 ? ` · ${c.specialties.join(', ')}` : '';
         return `
             <button type="button" class="contact-picker-item quick-empty-contact" data-user-id="${escapeHtml(c.id)}">
@@ -337,8 +389,10 @@ function renderConversationsList() {
 
     listEl.innerHTML = displayList.map(convo => {
         const partner = convo.partner || {};
-        const name = partner.fullName || 'Artreva User';
-        const role = partner.role === 'artist' ? 'Artist' : 'Client';
+        const isPartnerAdmin = partner.role === 'admin' || partner.isAdmin;
+        const name = partner.fullName || (isPartnerAdmin ? 'Artreva Admin' : 'Artreva User');
+        const role = isPartnerAdmin ? 'Admin' : partner.role === 'artist' ? 'Artist' : 'Client';
+        const roleCls = isPartnerAdmin ? 'admin' : '';
         const isActive = convo.partnerId === activePartnerId;
         const avatarHtml = renderAvatarMarkup(partner.avatarUrl, name);
         const unreadHtml = convo.unreadCount > 0
@@ -351,7 +405,7 @@ function renderConversationsList() {
                 <div class="convo-meta">
                     <div class="convo-top">
                         <span class="convo-name">${escapeHtml(name)}</span>
-                        <span class="convo-role-tag">${escapeHtml(role)}</span>
+                        <span class="convo-role-tag ${roleCls}">${escapeHtml(role)}</span>
                     </div>
                     <div class="convo-preview">${escapeHtml(convo.lastMessage || 'Start chatting')}</div>
                 </div>
@@ -386,7 +440,7 @@ function renderContactsPicker(filterQuery) {
     }
 
     listEl.innerHTML = filtered.map(c => {
-        const roleLabel = c.role === 'artist' ? 'Verified Artist' : 'Client';
+        const roleLabel = c.role === 'admin' || c.isAdmin ? 'Admin' : c.role === 'artist' ? 'Verified Artist' : 'Client';
         const specs = Array.isArray(c.specialties) && c.specialties.length > 0 ? ` · ${c.specialties.join(', ')}` : '';
         return `
             <button type="button" class="contact-picker-item" data-user-id="${escapeHtml(c.id)}">
@@ -478,7 +532,11 @@ function renderChatHeader(partner) {
     if (avatarEl) avatarEl.innerHTML = renderAvatarMarkup(partner.avatarUrl, partner.fullName);
     if (nameEl) nameEl.textContent = partner.fullName || 'Artreva User';
     if (subEl) {
-        const roleTxt = partner.role === 'artist' ? 'Artist' : 'Client';
+        const roleTxt = (partner.role === 'admin' || partner.isAdmin)
+            ? 'Artreva Admin'
+            : partner.role === 'artist'
+                ? 'Artist'
+                : 'Client';
         const loc = partner.state ? ` · ${partner.state}` : '';
         subEl.textContent = `${roleTxt}${loc}`;
     }

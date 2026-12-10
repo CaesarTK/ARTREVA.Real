@@ -2,6 +2,26 @@ const path = require('path');
 const crypto = require('crypto');
 const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 
+const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+const { _helpers: msgHelpers } = require('./messageController');
+
+async function getWorkMetaMap(artistId) {
+  if (!artistId) return {};
+  const data = await readJson(`works/meta_${sanitizeKey(artistId)}.json`, { items: {} });
+  return (data && typeof data.items === 'object' && data.items !== null) ? data.items : {};
+}
+
+async function deleteWorkMetaEntry(artistId, fileId) {
+  if (!artistId || !fileId) return;
+  const key = `works/meta_${sanitizeKey(artistId)}.json`;
+  const store = await readJson(key, { items: {} });
+  if (store && typeof store.items === 'object' && store.items !== null && store.items[String(fileId)]) {
+    const items = { ...store.items };
+    delete items[String(fileId)];
+    await writeJson(key, { items });
+  }
+}
+
 async function attachProfiles(artists) {
   if (!Array.isArray(artists) || artists.length === 0) return artists || [];
 
@@ -39,27 +59,44 @@ async function attachProfiles(artists) {
     } catch (_e) {}
   }
 
+  const workMetaEntries = await Promise.all(
+    artists.map(a => getWorkMetaMap(a.id).then(m => [a.id, m]))
+  );
+  const workMetaByArtist = new Map(workMetaEntries);
+
   return artists.map(artist => {
     const prof = profileMap.get(artist.user_id);
     const existing = artist.user_profiles;
+    const workMeta = workMetaByArtist.get(artist.id) || {};
     const fullName = existing?.full_name || prof?.full_name || artist.account_name || 'Artist Applicant';
     const email = existing?.email || prof?.email || emailMap.get(artist.user_id) || '';
     const avatarUrl = existing?.avatar_url || avatarMap.get(artist.user_id) || '';
 
-    const dbFiles = Array.isArray(artist.portfolio_files) ? artist.portfolio_files : [];
+    const attachMeta = (f) => {
+      const m = workMeta[String(f.id)] || {};
+      return {
+        ...f,
+        category: m.category || f.category || '',
+        size: m.size || f.size || '',
+        description: m.description || f.description || '',
+        title: m.title || f.title || ''
+      };
+    };
+
+    const dbFiles = (Array.isArray(artist.portfolio_files) ? artist.portfolio_files : []).map(attachMeta);
     const seenUrls = new Set(dbFiles.map(f => (f.file_path || '').split('?')[0]));
     const bucketWorks = worksFiles
       .filter(f => f.name && f.name.startsWith(`work_${artist.id}_`))
       .map(f => {
         const { data: urlData } = supabaseAdmin.storage.from('works').getPublicUrl(f.name);
-        return {
+        return attachMeta({
           id: `work-${f.name}`,
           artist_id: artist.id,
           file_path: urlData?.publicUrl || '',
           file_type: /\.(mp4|mov|avi|mkv)$/i.test(f.name) ? 'video' : 'image',
           file_size: f.metadata?.size || 0,
           created_at: f.created_at || artist.created_at
-        };
+        });
       })
       .filter(w => w.file_path && !seenUrls.has(w.file_path.split('?')[0]));
 
@@ -834,6 +871,7 @@ exports.deleteArtistPortfolioFile = async (req, res) => {
       if (rmErr) {
         return res.status(400).json({ success: false, message: rmErr.message || 'Failed to delete work image' });
       }
+      await deleteWorkMetaEntry(artistId, fileId);
       res.set('Cache-Control', 'no-store');
       return res.status(200).json({ success: true, message: 'Artist work removed successfully' });
     }
@@ -853,6 +891,7 @@ exports.deleteArtistPortfolioFile = async (req, res) => {
     if (deleteErr) {
       return res.status(400).json({ success: false, message: deleteErr.message || 'Failed to delete portfolio image' });
     }
+    await deleteWorkMetaEntry(artistId, fileId);
 
     const oldObj = extractBucketObject(existing.file_path, 'portfolios');
     if (isSupabaseConfigured && oldObj) {
@@ -870,5 +909,318 @@ exports.deleteArtistPortfolioFile = async (req, res) => {
   } catch (error) {
     console.error('Admin delete artist portfolio error:', error);
     res.status(500).json({ success: false, message: 'Error deleting portfolio image' });
+  }
+};
+
+// @desc    Get all artists available for Admin direct messaging
+// @route   GET /api/admin/messages/artists
+// @access  Private (Admin)
+exports.getArtistsForMessaging = async (req, res) => {
+  try {
+    const [{ data: artists }, { data: profiles }] = await Promise.all([
+      supabaseAdmin.from('artists').select('id, user_id, account_name, application_status, specialties, state, phone_number, created_at').order('created_at', { ascending: false }),
+      supabaseAdmin.from('user_profiles').select('id, full_name, role')
+    ]);
+
+    const profileMap = new Map((profiles || []).map(p => [p.id, p]));
+    const emailMap = new Map();
+    const avatarMap = new Map();
+
+    if (supabaseAdmin.auth?.admin?.listUsers) {
+      try {
+        const { data } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+        (data?.users || []).forEach(u => {
+          emailMap.set(u.id, u.email || '');
+          avatarMap.set(u.id, u.user_metadata?.avatar_url || '');
+        });
+      } catch (_err) {}
+    }
+
+    const list = (artists || [])
+      .filter(a => a.user_id)
+      .map(a => {
+        const prof = profileMap.get(a.user_id);
+        return {
+          id: a.user_id,
+          artistId: a.id,
+          fullName: prof?.full_name || a.account_name || 'Artist',
+          email: emailMap.get(a.user_id) || '',
+          avatarUrl: avatarMap.get(a.user_id) || '',
+          specialties: Array.isArray(a.specialties) ? a.specialties : [],
+          state: a.state || '',
+          phoneNumber: a.phone_number || '',
+          applicationStatus: a.application_status || 'pending',
+          isApprovedArtist: a.application_status === 'approved'
+        };
+      });
+
+    res.status(200).json({
+      success: true,
+      artists: list
+    });
+  } catch (error) {
+    console.error('Admin get artists for messaging error:', error);
+    res.status(500).json({ success: false, message: 'Error loading artists' });
+  }
+};
+
+// @desc    Get Admin direct message conversations
+// @route   GET /api/admin/messages/conversations
+// @access  Private (Admin)
+exports.getAdminConversations = async (req, res) => {
+  try {
+    const adminId = req.admin.id;
+    const [{ directory }, index] = await Promise.all([
+      msgHelpers.getAllUsersDirectory(),
+      readJson(msgHelpers.INDEX_KEY, { conversations: [] })
+    ]);
+
+    const convos = (index.conversations || [])
+      .filter(c => Array.isArray(c.participants) && c.participants.includes(adminId))
+      .map(c => {
+        const partnerId = c.participants.find(p => p !== adminId) || adminId;
+        const partner = directory.get(partnerId) || {
+          id: partnerId,
+          fullName: 'Artreva Artist',
+          role: 'artist',
+          avatarUrl: ''
+        };
+        const unreadCount = (c.unreadBy && c.unreadBy[adminId]) || 0;
+        return {
+          partnerId,
+          partner,
+          lastMessage: c.lastMessage || '',
+          lastSenderId: c.lastSenderId || null,
+          updatedAt: c.updatedAt || null,
+          unreadCount
+        };
+      })
+      .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0));
+
+    res.status(200).json({
+      success: true,
+      adminId,
+      conversations: convos
+    });
+  } catch (error) {
+    console.error('Admin get conversations error:', error);
+    res.status(500).json({ success: false, message: 'Error loading admin conversations' });
+  }
+};
+
+// @desc    Get two-way message thread between Admin and an artist/user
+// @route   GET /api/admin/messages/thread/:artistUserId
+// @access  Private (Admin)
+exports.getAdminThread = async (req, res) => {
+  try {
+    const adminId = req.admin.id;
+    const rawTargetId = req.params.artistUserId;
+    if (!rawTargetId) {
+      return res.status(400).json({ success: false, message: 'Invalid recipient' });
+    }
+
+    const directoryCtx = await msgHelpers.getAllUsersDirectory();
+    const partner = await msgHelpers.resolvePartnerRecord(rawTargetId, directoryCtx);
+    if (!partner) {
+      return res.status(404).json({ success: false, message: 'Artist account not found' });
+    }
+
+    const partnerUserId = partner.id;
+    const threadKey = msgHelpers.getThreadKey(adminId, partnerUserId);
+    const threadData = await readJson(threadKey, { messages: [] });
+    let changed = false;
+
+    const messages = (threadData.messages || []).map(m => {
+      if (m.recipientId === adminId && !m.read) {
+        changed = true;
+        return { ...m, read: true };
+      }
+      return m;
+    });
+
+    if (changed) {
+      await writeJson(threadKey, { messages });
+      const index = await readJson(msgHelpers.INDEX_KEY, { conversations: [] });
+      const participantsKey = [adminId, partnerUserId].sort().join('__');
+      const convIdx = (index.conversations || []).findIndex(c => c.key === participantsKey);
+      if (convIdx !== -1 && index.conversations[convIdx].unreadBy) {
+        index.conversations[convIdx].unreadBy[adminId] = 0;
+        await writeJson(msgHelpers.INDEX_KEY, index);
+      }
+    }
+
+    res.status(200).json({
+      success: true,
+      adminId,
+      partner,
+      messages
+    });
+  } catch (error) {
+    console.error('Admin get thread error:', error);
+    res.status(500).json({ success: false, message: 'Error loading conversation' });
+  }
+};
+
+// @desc    Admin sends a direct message to an individual artist (complaint / personal info)
+// @route   POST /api/admin/messages
+// @access  Private (Admin)
+exports.sendAdminMessage = async (req, res) => {
+  try {
+    const adminId = req.admin.id;
+    const rawRecipientId = String(req.body?.recipientId || '').trim();
+    const content = String(req.body?.content ?? req.body?.message ?? '').trim();
+
+    if (!rawRecipientId) {
+      return res.status(400).json({ success: false, message: 'Please select an artist to message' });
+    }
+    if (!content) {
+      return res.status(400).json({ success: false, message: 'Message cannot be empty' });
+    }
+    if (content.length > 2000) {
+      return res.status(400).json({ success: false, message: 'Message cannot exceed 2000 characters' });
+    }
+
+    const directoryCtx = await msgHelpers.getAllUsersDirectory();
+    const recipient = await msgHelpers.resolvePartnerRecord(rawRecipientId, directoryCtx);
+    if (!recipient) {
+      return res.status(404).json({ success: false, message: 'Artist account not found' });
+    }
+
+    if (recipient.id === adminId) {
+      return res.status(400).json({ success: false, message: 'Cannot send message to your own admin account' });
+    }
+
+    const newMessage = await msgHelpers.appendDirectMessage({
+      senderId: adminId,
+      recipientId: recipient.id,
+      content
+    });
+
+    res.status(201).json({
+      success: true,
+      message: newMessage
+    });
+  } catch (error) {
+    console.error('Admin send message error:', error);
+    res.status(500).json({ success: false, message: 'Error sending direct message' });
+  }
+};
+
+// @desc    Get all admin announcements
+// @route   GET /api/admin/announcements
+// @access  Private (Admin)
+exports.getAnnouncements = async (req, res) => {
+  try {
+    const store = await readJson(msgHelpers.ANNOUNCEMENTS_KEY, { items: [] });
+    const items = Array.isArray(store?.items) ? store.items : [];
+    items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    res.status(200).json({
+      success: true,
+      announcements: items
+    });
+  } catch (error) {
+    console.error('Get announcements error:', error);
+    res.status(500).json({ success: false, message: 'Error loading announcements' });
+  }
+};
+
+// @desc    Create a targeted announcement (Artists only, General/All, or Clients only)
+// @route   POST /api/admin/announcements
+// @access  Private (Admin)
+exports.createAnnouncement = async (req, res) => {
+  try {
+    const title = String(req.body?.title || '').trim();
+    const message = String(req.body?.message || '').trim();
+    const rawAudience = String(req.body?.audience || 'all').trim().toLowerCase();
+    const audience = ['artists', 'all', 'clients'].includes(rawAudience) ? rawAudience : 'all';
+
+    if (!title || !message) {
+      return res.status(400).json({
+        success: false,
+        message: 'Title and message are required'
+      });
+    }
+
+    const announcement = {
+      id: crypto.randomUUID(),
+      title: title.slice(0, 140),
+      audience,
+      message: message.slice(0, 2000),
+      createdBy: req.admin.id,
+      createdByName: req.admin.fullName || 'Admin',
+      createdAt: new Date().toISOString()
+    };
+
+    const store = await readJson(msgHelpers.ANNOUNCEMENTS_KEY, { items: [] });
+    const nextItems = [announcement, ...(Array.isArray(store?.items) ? store.items : [])];
+    await writeJson(msgHelpers.ANNOUNCEMENTS_KEY, { items: nextItems });
+
+    // Deliver notification entry to target accounts in appStore
+    try {
+      const { directory } = await msgHelpers.getAllUsersDirectory();
+      const targetUsers = Array.from(directory.values()).filter(u => {
+        if (u.isAdmin) return false;
+        if (audience === 'artists') return u.role === 'artist' || u.isApprovedArtist;
+        if (audience === 'clients') return u.role !== 'artist' && !u.isApprovedArtist;
+        return true;
+      });
+
+      await Promise.all(
+        targetUsers.map(async u => {
+          const notifKey = `notifications/${sanitizeKey(u.id)}.json`;
+          const cur = await readJson(notifKey, { items: [] });
+          const curItems = Array.isArray(cur?.items) ? cur.items : [];
+          curItems.unshift({
+            id: `ann_${announcement.id}`,
+            type: audience === 'artists' ? 'artist_announcement' : 'general_announcement',
+            audience,
+            title: announcement.title,
+            body: announcement.message,
+            created_at: announcement.createdAt
+          });
+          await writeJson(notifKey, {
+            ...(cur || {}),
+            items: curItems.slice(0, 100)
+          });
+        })
+      );
+    } catch (deliverErr) {
+      console.warn('Announcement delivery warning:', deliverErr.message);
+    }
+
+    res.status(201).json({
+      success: true,
+      message: audience === 'artists'
+        ? 'Announcement sent to artists only.'
+        : audience === 'clients'
+          ? 'Announcement sent to users only.'
+          : 'General announcement sent to all users and artists.',
+      announcement
+    });
+  } catch (error) {
+    console.error('Create announcement error:', error);
+    res.status(500).json({ success: false, message: 'Error creating announcement' });
+  }
+};
+
+// @desc    Delete an announcement
+// @route   DELETE /api/admin/announcements/:id
+// @access  Private (Admin)
+exports.deleteAnnouncement = async (req, res) => {
+  try {
+    const annId = req.params.id;
+    const store = await readJson(msgHelpers.ANNOUNCEMENTS_KEY, { items: [] });
+    const items = Array.isArray(store?.items) ? store.items : [];
+    const filtered = items.filter(a => a.id !== annId);
+    await writeJson(msgHelpers.ANNOUNCEMENTS_KEY, { items: filtered });
+
+    res.status(200).json({
+      success: true,
+      message: 'Announcement deleted'
+    });
+  } catch (error) {
+    console.error('Delete announcement error:', error);
+    res.status(500).json({ success: false, message: 'Error deleting announcement' });
   }
 };

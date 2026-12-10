@@ -922,6 +922,12 @@ body {
     cursor: zoom-in;
     border: 1px solid rgba(43, 45, 66, 0.08);
     transition: transform 0.2s, box-shadow 0.2s;
+    aspect-ratio: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    background-color: var(--white);
 }
 
 .portfolio-media-card:hover {
@@ -929,11 +935,69 @@ body {
     box-shadow: 0 8px 20px rgba(43, 45, 66, 0.14);
 }
 
+.portfolio-media-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    background-color: var(--yellow-light);
+    overflow: hidden;
+}
+
 .portfolio-media-el {
     width: 100%;
     height: 100%;
     object-fit: cover;
     display: block;
+}
+
+.portfolio-work-info {
+    padding: 0.75rem 0.85rem;
+    background-color: var(--white);
+    border-top: 1px solid #F3F4F6;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.portfolio-work-meta-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.portfolio-work-cat {
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--orange);
+    background-color: #FFF3EF;
+    padding: 0.2rem 0.55rem;
+    border-radius: 6px;
+}
+
+.portfolio-work-size {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--navy);
+}
+
+.portfolio-work-desc {
+    font-size: 0.8rem;
+    color: var(--text-gray);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.work-upload-preview {
+    margin-top: 0.65rem;
+    border: 1px solid #E5E7EB;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #FAFAF9;
 }
 
 .portfolio-type-label {
@@ -1869,3 +1933,94 @@ body {
         padding: 0.85rem 1rem;
     }
 }
+
+/* ==================== USER / ARTIST ANNOUNCEMENTS STRIP ==================== */
+.user-announcements-strip {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    padding: 0 2rem 1rem;
+}
+
+.user-announcement-card {
+    background-color: var(--white);
+    border-radius: 14px;
+    padding: 0.95rem 1.15rem;
+    border-left: 4px solid var(--navy);
+    box-shadow: 0 2px 8px rgba(43, 45, 66, 0.06);
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+}
+
+.user-announcement-card.artist-notice {
+    border-left-color: var(--orange);
+    background-color: #FFF9F6;
+}
+
+.user-announcement-card.general-notice {
+    border-left-color: #4F46E5;
+}
+
+.user-announcement-head {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.user-announcement-badge {
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.18rem 0.55rem;
+    border-radius: 6px;
+}
+
+.user-announcement-badge.artist-notice {
+    background-color: #FFF3EF;
+    color: #C2410C;
+}
+
+.user-announcement-badge.general-notice {
+    background-color: #EEF2FF;
+    color: #3730A3;
+}
+
+.user-announcement-date {
+    font-size: 0.78rem;
+    color: var(--text-gray);
+    margin-left: auto;
+}
+
+.user-announcement-dismiss {
+    background: transparent;
+    border: none;
+    color: var(--text-gray);
+    font-size: 1.2rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 0.25rem;
+}
+
+.user-announcement-title {
+    font-size: 0.96rem;
+    color: var(--navy);
+}
+
+.user-announcement-body {
+    font-size: 0.88rem;
+    color: var(--text-dark);
+    line-height: 1.45;
+    white-space: pre-wrap;
+}
+
+.convo-role-tag.admin {
+    background-color: var(--navy);
+    color: var(--white);
+}
+
+@media (max-width: 780px) {
+    .user-announcements-strip {
+        padding: 0 1rem 0.85rem;
+    }
+}
+

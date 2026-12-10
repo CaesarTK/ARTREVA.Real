@@ -159,29 +159,51 @@ function renderPortfolioGrid(files, artistName) {
         const deleteBtn = isOwnProfile
             ? `<button type="button" class="portfolio-delete-btn" data-file-id="${escapeHtml(file.id)}" title="Remove work">&times;</button>`
             : '';
+        const catHtml = file.category ? `<span class="portfolio-work-cat">${escapeHtml(file.category)}</span>` : '';
+        const sizeHtml = file.size ? `<span class="portfolio-work-size">${escapeHtml(file.size)}</span>` : '';
+        const descHtml = file.description ? `<p class="portfolio-work-desc">${escapeHtml(file.description)}</p>` : '';
+        const detailsBlock = (catHtml || sizeHtml || descHtml)
+            ? `<div class="portfolio-work-info">
+                    ${(catHtml || sizeHtml) ? `<div class="portfolio-work-meta-row">${catHtml}${sizeHtml}</div>` : ''}
+                    ${descHtml}
+               </div>`
+            : '';
 
         if (isVideo) {
             return `
                 <div class="portfolio-item portfolio-media-card" data-portfolio-idx="${idx}">
                     ${deleteBtn}
-                    <video src="${escapeHtml(file.file_path)}" muted playsinline class="portfolio-media-el"></video>
-                    <span class="portfolio-type-label">Video · Click for full view</span>
+                    <div class="portfolio-media-frame">
+                        <video src="${escapeHtml(file.file_path)}" muted playsinline class="portfolio-media-el"></video>
+                        <span class="portfolio-type-label">Video · Click for full view</span>
+                    </div>
+                    ${detailsBlock}
                 </div>
             `;
         }
         return `
             <div class="portfolio-item portfolio-media-card" data-portfolio-idx="${idx}">
                 ${deleteBtn}
-                <img src="${escapeHtml(file.file_path)}" alt="${escapeHtml(artistName)} work" class="portfolio-media-el" loading="lazy">
+                <div class="portfolio-media-frame">
+                    <img src="${escapeHtml(file.file_path)}" alt="${escapeHtml(file.category || artistName)} work" class="portfolio-media-el" loading="lazy">
+                </div>
+                ${detailsBlock}
             </div>
         `;
     }).join('');
 
-    const portfolioAsLightboxItems = files.map((f, idx) => ({
-        url: f.file_path,
-        type: (f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '')) ? 'video' : 'image',
-        title: `${artistName} — Work ${idx + 1}`
-    }));
+    const portfolioAsLightboxItems = files.map((f, idx) => {
+        const parts = [`${artistName} — Work ${idx + 1}`];
+        if (f.category) parts.push(`Category: ${f.category}`);
+        if (f.size) parts.push(`Size: ${f.size}`);
+        if (f.description) parts.push(f.description);
+        return {
+            url: f.file_path,
+            type: (f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '')) ? 'video' : 'image',
+            title: `${artistName} — Work ${idx + 1}`,
+            caption: parts.join(' · ')
+        };
+    });
 
     grid.querySelectorAll('.portfolio-media-card').forEach(card => {
         card.addEventListener('click', (e) => {
@@ -451,23 +473,111 @@ function updateModalAvatarPreview(url, name) {
 
 function initAddWorkUpload() {
     const addBtn = document.getElementById('add-work-btn');
-    const fileInput = document.getElementById('artist-work-file');
-    if (!addBtn || !fileInput) return;
+    const modal = document.getElementById('uploadWorkModal');
+    const closeBtn = document.getElementById('close-upload-work-modal');
+    const cancelBtn = document.getElementById('cancel-upload-work-modal');
+    const form = document.getElementById('upload-work-form');
+    const fileInput = document.getElementById('work-file-input');
+    const previewEl = document.getElementById('work-file-preview');
+    const categorySelect = document.getElementById('work-category-select');
+    const customCatGroup = document.getElementById('work-custom-category-group');
+    const customCatInput = document.getElementById('work-custom-category-input');
+    const sizeInput = document.getElementById('work-size-input');
+    const descInput = document.getElementById('work-description-input');
+    const submitBtn = document.getElementById('upload-work-submit-btn');
 
-    addBtn.addEventListener('click', () => fileInput.click());
-    fileInput.addEventListener('change', async () => {
+    if (!addBtn || !modal || !form || !fileInput) return;
+
+    const resetModal = () => {
+        form.reset();
+        if (previewEl) {
+            previewEl.innerHTML = '';
+            previewEl.style.display = 'none';
+        }
+        if (customCatGroup) customCatGroup.style.display = 'none';
+        if (customCatInput) customCatInput.required = false;
+    };
+
+    const closeModal = () => {
+        modal.style.display = 'none';
+        resetModal();
+    };
+
+    addBtn.addEventListener('click', () => {
+        resetModal();
+        modal.style.display = 'flex';
+    });
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    if (categorySelect && customCatGroup && customCatInput) {
+        categorySelect.addEventListener('change', () => {
+            const isCustom = categorySelect.value === 'Custom';
+            customCatGroup.style.display = isCustom ? 'block' : 'none';
+            customCatInput.required = isCustom;
+            if (!isCustom) customCatInput.value = '';
+        });
+    }
+
+    if (fileInput && previewEl) {
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) {
+                previewEl.innerHTML = '';
+                previewEl.style.display = 'none';
+                return;
+            }
+            const reader = new FileReader();
+            if (file.type.startsWith('video/')) {
+                previewEl.innerHTML = `<div style="padding:0.75rem; font-size:0.88rem; color:#2B2D42;">Selected video: <strong>${escapeHtml(file.name)}</strong></div>`;
+                previewEl.style.display = 'block';
+            } else {
+                reader.onload = (ev) => {
+                    previewEl.innerHTML = `<img src="${ev.target.result}" alt="Artwork preview" style="width:100%; max-height:180px; object-fit:cover; border-radius:10px; display:block;">`;
+                    previewEl.style.display = 'block';
+                };
+                reader.readAsDataURL(file);
+            }
+        });
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
         const file = fileInput.files?.[0];
-        if (!file) return;
+        if (!file) {
+            showBanner('Please select an image or video file.', true);
+            return;
+        }
 
         const token = localStorage.getItem('token');
         if (!token) return;
 
-        addBtn.disabled = true;
-        addBtn.textContent = 'Uploading...';
+        const chosenCategory = categorySelect?.value === 'Custom'
+            ? (customCatInput?.value || '').trim()
+            : (categorySelect?.value || '').trim();
+        const sizeVal = (sizeInput?.value || '').trim();
+        const descVal = (descInput?.value || '').trim();
+
+        if (!chosenCategory || !sizeVal || !descVal) {
+            showBanner('Please provide artwork category, size, and description.', true);
+            return;
+        }
+
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Uploading...';
+        }
 
         try {
             const fd = new FormData();
             fd.append('file', file);
+            fd.append('category', chosenCategory);
+            fd.append('size', sizeVal);
+            fd.append('description', descVal);
 
             const res = await fetch(`${API_URL}/artists/works`, {
                 method: 'POST',
@@ -478,14 +588,16 @@ function initAddWorkUpload() {
             if (!res.ok || !data.success) {
                 throw new Error(data.message || 'Failed to upload artwork');
             }
+            closeModal();
             showBanner('Artwork added to your portfolio.', false);
             await loadOwnArtistProfile();
         } catch (err) {
             showBanner(err.message || 'Error uploading artwork.', true);
         } finally {
-            fileInput.value = '';
-            addBtn.disabled = false;
-            addBtn.textContent = '+ Add artwork';
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Upload Artwork';
+            }
         }
     });
 }

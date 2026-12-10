@@ -95,7 +95,7 @@
                     <circle cx="11" cy="11" r="8"></circle>
                     <path d="m21 21-4.35-4.35"></path>
                 </svg>
-                <input type="search" placeholder="Search conversations">
+                <input type="search" id="admin-msg-search" placeholder="Search artist conversations">
             </div>
             
             <div class="top-bar-actions">
@@ -119,56 +119,100 @@
 
         <!-- Messages Content -->
         <div class="dashboard-content">
-            <div class="page-header-simple">
-                <h1 class="page-main-title">Messages</h1>
-                <p class="page-subtitle">Communicate with artists, answer questions, and keep the Artreva community supported.</p>
+            <div class="artists-header" style="margin-bottom: 1.25rem;">
+                <div class="page-header-simple" style="margin-bottom: 0;">
+                    <h1 class="page-main-title">Messages</h1>
+                    <p class="page-subtitle">Send direct messages to individual artists regarding complaints, personal info, or studio support.</p>
+                </div>
+                <button type="button" id="open-pick-artist-btn" class="btn-primary">+ Message Artist</button>
             </div>
+
+            <div id="admin-msg-banner" style="display:none; padding: 0.875rem 1.25rem; margin-bottom: 1rem; border-radius: 12px; font-size: 0.95rem; font-weight: 500;"></div>
 
             <div class="messages-layout">
                 <!-- Conversations List -->
                 <div class="messages-sidebar">
                     <div class="messages-tabs">
-                        <button class="messages-tab active">Inbox (0)</button>
-                        <button class="messages-tab">Sent</button>
-                        <button class="messages-tab">Archived</button>
+                        <button type="button" class="messages-tab active" data-tab="inbox" id="tab-inbox-btn">Inbox (0)</button>
+                        <button type="button" class="messages-tab" data-tab="unread">Unread</button>
+                        <button type="button" class="messages-tab" data-tab="artists">All Artists</button>
                     </div>
 
-                    <div class="conversations-list">
+                    <div class="conversations-list" id="admin-conversations-list">
                         <div class="empty-state">
-                            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                            </svg>
-                            <p>No messages yet</p>
-                            <p class="empty-state-hint">Messages from artists will appear here</p>
+                            <p>Loading messages...</p>
                         </div>
                     </div>
                 </div>
 
                 <!-- Chat Area -->
-                <div class="chat-area">
-                    <div class="empty-state" style="flex: 1; display: flex; align-items: center; justify-content: center; flex-direction: column;">
-                        <svg width="80" height="80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
-                            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                        </svg>
-                        <p style="margin-top: 1rem;">Select a conversation to start messaging</p>
+                <div class="chat-area" id="admin-chat-area">
+                    <div class="chat-header" id="admin-chat-header" style="display: none;">
+                        <div class="chat-user-info">
+                            <div id="admin-chat-avatar" class="artist-avatar-placeholder" style="width:46px;height:46px;overflow:hidden;">A</div>
+                            <div class="chat-user-details">
+                                <span class="chat-user-name" id="admin-chat-partner-name">Artist</span>
+                                <span class="chat-user-status" id="admin-chat-partner-sub">Direct message</span>
+                            </div>
+                        </div>
                     </div>
+
+                    <div class="chat-messages" id="admin-chat-messages">
+                        <div class="empty-state" style="flex: 1; display: flex; align-items: center; justify-content: center; flex-direction: column;">
+                            <svg width="72" height="72" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                            </svg>
+                            <p style="margin-top: 1rem;">Select a conversation or click "+ Message Artist" to contact an artist directly</p>
+                        </div>
+                    </div>
+
+                    <form class="chat-input-area" id="admin-chat-form" style="display: none;">
+                        <div class="chat-input-wrapper">
+                            <input type="text" id="admin-chat-input" class="chat-input" style="min-height:44px;" placeholder="Write a direct message to this artist..." maxlength="2000" required>
+                            <button type="submit" id="admin-chat-send-btn" class="chat-send-btn">Send</button>
+                        </div>
+                    </form>
                 </div>
 
-                <!-- User Profile Sidebar -->
-                <div class="user-profile-sidebar">
+                <!-- Artist Profile Sidebar -->
+                <div class="user-profile-sidebar" id="admin-partner-sidebar">
                     <div class="empty-state" style="text-align: center;">
-                        <p style="color: var(--text-gray); font-size: 0.9rem;">User details will appear here</p>
+                        <p style="color: var(--text-gray); font-size: 0.9rem;">Select an artist conversation to inspect their details</p>
                     </div>
                 </div>
-            </div>
-
-            <div class="page-tagline">
-                <p>CREATIVE<br>PEOPLE<br>BRIGHTER<br>TOMORROWS</p>
             </div>
         </div>
     </main>
 
+    <!-- Pick Artist Modal -->
+    <div id="adminPickArtistModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.58); z-index:1100; align-items:center; justify-content:center; padding:1rem;">
+        <div style="background:#FFFFFF; border-radius:16px; max-width:520px; width:100%; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; box-shadow:0 20px 45px rgba(0,0,0,0.22);">
+            <div style="display:flex; align-items:center; justify-content:space-between; padding:1.15rem 1.4rem; background:#2B2D42; color:#FFFFFF;">
+                <h3 style="margin:0; font-size:1.1rem; font-weight:600;">Select an Artist to Message</h3>
+                <button type="button" id="close-pick-artist-modal" style="background:rgba(255,255,255,0.14); border:none; color:#fff; width:32px; height:32px; border-radius:8px; font-size:1.3rem; cursor:pointer;">&times;</button>
+            </div>
+            <div style="padding:1rem 1.25rem; border-bottom:1px solid #E5E7EB;">
+                <input type="search" id="pick-artist-search" placeholder="Search artist by name, email, or state..." style="width:100%; padding:0.7rem 0.95rem; border:1px solid #D1D5DB; border-radius:10px; font-size:0.94rem;">
+            </div>
+            <div id="pick-artist-list" style="padding:0.85rem 1.25rem; overflow-y:auto; display:flex; flex-direction:column; gap:0.6rem;">
+                <p style="color:#6B6B7B; text-align:center;">Loading artists...</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sign Out Confirmation Modal -->
+    <div id="adminLogoutModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.55); z-index:1100; align-items:center; justify-content:center; padding:1rem;">
+        <div style="background:#FFFFFF; border-radius:16px; max-width:400px; width:100%; padding:1.65rem; box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+            <h3 style="margin:0 0 0.5rem; font-size:1.2rem; font-weight:600; color:#2B2D42;">Sign out of Admin</h3>
+            <p style="margin:0 0 1.4rem; font-size:0.94rem; color:#6B6B7B;">Are you sure you want to sign out of the Artreva Admin portal?</p>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+                <button type="button" class="btn-view" id="cancel-admin-logout">Cancel</button>
+                <button type="button" class="btn-primary" id="confirm-admin-logout" style="padding:0.6rem 1.25rem;">Sign out</button>
+            </div>
+        </div>
+    </div>
+
     <script src="../scripts/admin-notifications-bell.js"></script>
-    <script src="../scripts/admin-messages.js"></script>
+    <script src="../scripts/admin-messages.js?v=2"></script>
 </body>
 </html>

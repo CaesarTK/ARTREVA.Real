@@ -45,4 +45,15 @@ router.put('/users/:id/status', adminController.updateUserStatus);
 router.put('/users/:id/toggle-status', adminController.toggleUserStatus);
 router.delete('/users/:id', adminController.deleteUser);
 
+// Admin direct messaging to artists
+router.get('/messages/artists', adminController.getArtistsForMessaging);
+router.get('/messages/conversations', adminController.getAdminConversations);
+router.get('/messages/thread/:artistUserId', adminController.getAdminThread);
+router.post('/messages', adminController.sendAdminMessage);
+
+// Admin targeted announcements (artists-only vs general/all vs clients)
+router.get('/announcements', adminController.getAnnouncements);
+router.post('/announcements', adminController.createAnnouncement);
+router.delete('/announcements/:id', adminController.deleteAnnouncement);
+
 module.exports = router;

@@ -46,6 +46,34 @@ async function loadArtistApplicationBanner() {
 
     if (user.role === 'artist') return;
 
+    const dismissKey = `artreva_dismissed_apply_banner_${user.id || 'default'}`;
+
+    const renderApplyBanner = () => {
+        if (localStorage.getItem(dismissKey) === '1') {
+            bar.style.display = 'none';
+            return;
+        }
+        bar.className = 'top-pop-banner top-pop-apply';
+        bar.innerHTML = `
+            <div class="top-pop-text">
+                <strong>Apply as an artist</strong>
+                <span>Want to showcase and sell your hand-drawn artwork on Artreva? Complete your artist application.</span>
+            </div>
+            <div class="top-pop-actions">
+                <a href="artist-application.html" class="top-pop-btn-apply">Apply as an artist</a>
+                <button type="button" id="dismiss-apply-banner-btn" class="top-pop-btn-cancel" aria-label="Cancel artist application prompt">Cancel</button>
+            </div>
+        `;
+        bar.style.display = 'flex';
+        const dismissBtn = document.getElementById('dismiss-apply-banner-btn');
+        if (dismissBtn) {
+            dismissBtn.addEventListener('click', () => {
+                localStorage.setItem(dismissKey, '1');
+                bar.style.display = 'none';
+            });
+        }
+    };
+
     try {
         const res = await fetch(`${API_URL}/artists/application?_t=${Date.now()}`, {
             cache: 'no-store',
@@ -53,17 +81,7 @@ async function loadArtistApplicationBanner() {
         });
 
         if (res.status === 404) {
-            bar.className = 'top-pop-banner top-pop-apply';
-            bar.innerHTML = `
-                <div class="top-pop-text">
-                    <strong>Apply as an artist</strong>
-                    <span>Want to showcase and sell your hand-drawn artwork on Artreva? Complete your artist application.</span>
-                </div>
-                <div class="top-pop-actions">
-                    <a href="artist-application.html" class="top-pop-btn-apply">Apply as an artist</a>
-                </div>
-            `;
-            bar.style.display = 'flex';
+            renderApplyBanner();
             return;
         }
 
@@ -71,17 +89,7 @@ async function loadArtistApplicationBanner() {
         const data = await res.json();
         const app = data.application;
         if (!app) {
-            bar.className = 'top-pop-banner top-pop-apply';
-            bar.innerHTML = `
-                <div class="top-pop-text">
-                    <strong>Apply as an artist</strong>
-                    <span>Want to showcase and sell your hand-drawn artwork on Artreva? Complete your artist application.</span>
-                </div>
-                <div class="top-pop-actions">
-                    <a href="artist-application.html" class="top-pop-btn-apply">Apply as an artist</a>
-                </div>
-            `;
-            bar.style.display = 'flex';
+            renderApplyBanner();
             return;
         }
 
@@ -139,13 +147,17 @@ function renderFilteredArtists() {
         const specs = Array.isArray(artist.specialties) ? artist.specialties.join(' ').toLowerCase() : '';
         const bio = (artist.bio || '').toLowerCase();
         const state = (artist.state || '').toLowerCase();
+        const workMetaText = Array.isArray(artist.portfolio_files)
+            ? artist.portfolio_files.map(f => `${f.category || ''} ${f.size || ''} ${f.description || ''}`).join(' ').toLowerCase()
+            : '';
 
         const matchesCategory = activeCategory === 'all' ||
             specs.includes(activeCategory) ||
             bio.includes(activeCategory) ||
+            workMetaText.includes(activeCategory) ||
             (activeCategory === 'portraits' && (specs.includes('charcoal') || specs.includes('pencil') || specs.includes('graphite')));
 
-        const matchesQuery = !query || name.includes(query) || specs.includes(query) || bio.includes(query) || state.includes(query);
+        const matchesQuery = !query || name.includes(query) || specs.includes(query) || bio.includes(query) || state.includes(query) || workMetaText.includes(query);
         return matchesCategory && matchesQuery;
     });
 
@@ -166,12 +178,18 @@ function renderFilteredArtists() {
             const artist = allArtists.find(a => a.id === artistId);
             if (!artist || !Array.isArray(artist.portfolio_files)) return;
             const name = artist.user_profiles?.full_name || artist.account_name || 'Artreva Artist';
-            const items = artist.portfolio_files.map((f, idx) => ({
-                imageUrl: f.file_path,
-                fileType: (f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '')) ? 'video' : 'image',
-                title: `${name} — Work ${idx + 1}`,
-                caption: `${name} (${artist.state || 'Nigeria'})`
-            }));
+            const items = artist.portfolio_files.map((f, idx) => {
+                const capParts = [`${name} (${artist.state || 'Nigeria'})`];
+                if (f.category) capParts.push(`Category: ${f.category}`);
+                if (f.size) capParts.push(`Size: ${f.size}`);
+                if (f.description) capParts.push(f.description);
+                return {
+                    imageUrl: f.file_path,
+                    fileType: (f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '')) ? 'video' : 'image',
+                    title: `${name} — Work ${idx + 1}`,
+                    caption: capParts.join(' · ')
+                };
+            });
             openCustomLightbox(items, workIdx);
         });
     });

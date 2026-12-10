@@ -61,7 +61,6 @@
             <div class="section-row-header">
                 <h2 class="section-heading" style="margin-bottom: 0;">Portfolio works</h2>
                 <button type="button" class="btn-card-primary" id="add-work-btn" style="display: none;">+ Add artwork</button>
-                <input type="file" id="artist-work-file" accept="image/*,video/mp4,video/quicktime" hidden>
             </div>
             <div class="portfolio-grid-large" id="portfolio-grid">
                 <div class="portfolio-item">Loading portfolio...</div>
@@ -187,6 +186,53 @@
         </div>
     </div>
 
-    <script src="../scripts/artist-profile.js?v=2"></script>
+    <!-- Upload Artwork Modal (with Category, Size, Description) -->
+    <div id="uploadWorkModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Upload artwork with details">
+        <div class="artreva-modal-card">
+            <div class="artreva-modal-header">
+                <h3>Upload Artwork</h3>
+                <button type="button" class="artreva-modal-close" id="close-upload-work-modal">&times;</button>
+            </div>
+            <form id="upload-work-form" class="artreva-modal-body">
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="work-file-input">Artwork Image or Video</label>
+                    <input type="file" id="work-file-input" class="form-input" accept="image/*,video/mp4,video/quicktime" required>
+                    <div id="work-file-preview" class="work-upload-preview" style="display: none;"></div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="work-category-select">Category</label>
+                    <select id="work-category-select" class="form-select" required>
+                        <option value="Portraits">Portraits</option>
+                        <option value="Home decor">Home decor</option>
+                        <option value="Office works">Office works</option>
+                        <option value="Custom">Other / Anything else</option>
+                    </select>
+                </div>
+
+                <div class="form-group" id="work-custom-category-group" style="display: none; margin-bottom: 1rem;">
+                    <label for="work-custom-category-input">Specify Category</label>
+                    <input type="text" id="work-custom-category-input" class="form-input" placeholder="e.g. Abstract Canvas, Murals, Pet Portraits" maxlength="80">
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="work-size-input">Artwork Size</label>
+                    <input type="text" id="work-size-input" class="form-input" placeholder="e.g. A3 (11.7 x 16.5 in) or 24 x 36 in" maxlength="120" required>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="work-description-input">Description</label>
+                    <textarea id="work-description-input" rows="3" class="form-input" placeholder="Describe the medium, style, framing, or story behind this piece..." maxlength="1000" required></textarea>
+                </div>
+
+                <div class="artreva-modal-footer">
+                    <button type="button" class="btn-card-secondary" id="cancel-upload-work-modal">Cancel</button>
+                    <button type="submit" class="btn-card-primary" id="upload-work-submit-btn">Upload Artwork</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="../scripts/artist-profile.js?v=3"></script>
 </body>
 </html>
