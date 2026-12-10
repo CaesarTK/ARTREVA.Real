@@ -15,9 +15,11 @@ const SUGGESTED_AVATARS = new Set([
 exports.signup = async (req, res) => {
   try {
     const { fullName, email, password, confirmPassword } = req.body;
+    const cleanName = String(fullName || '').trim();
+    const normalizedEmail = String(email || '').trim().toLowerCase();
 
     // Validation
-    if (!fullName || !email || !password || !confirmPassword) {
+    if (!cleanName || !normalizedEmail || !password || !confirmPassword) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields'
@@ -38,35 +40,55 @@ exports.signup = async (req, res) => {
       });
     }
 
-    // Create user in Supabase Auth
-    const { data, error } = await supabase.auth.signUp({
-      email,
+    // Create confirmed user so users can sign in immediately without getting blocked by unconfirmed email
+    const { data: createdData, error: createError } = await supabaseAdmin.auth.admin.createUser({
+      email: normalizedEmail,
       password,
-      options: {
-        data: {
-          full_name: fullName
-        }
+      email_confirm: true,
+      user_metadata: {
+        full_name: cleanName
       }
     });
 
-    if (error) {
+    if (createError || !createdData?.user) {
+      const msg = createError?.message || 'Unable to create account';
+      const friendly = /already.*(registered|exists)/i.test(msg)
+        ? 'An account with this email already exists'
+        : msg;
       return res.status(400).json({
         success: false,
-        message: error.message
+        message: friendly
       });
     }
 
-    // Return user data and session
+    const userId = createdData.user.id;
+
+    // Ensure user_profiles record exists
+    await supabaseAdmin
+      .from('user_profiles')
+      .upsert({
+        id: userId,
+        full_name: cleanName,
+        role: 'client'
+      }, { onConflict: 'id' });
+
+    // Sign in immediately to return a valid session token
+    const { data: signInData } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password
+    });
+
     res.status(201).json({
       success: true,
       message: 'Account created successfully',
-      token: data.session?.access_token,
+      token: signInData?.session?.access_token || null,
       user: {
-        id: data.user.id,
-        fullName: fullName,
-        email: data.user.email,
+        id: userId,
+        fullName: cleanName,
+        email: createdData.user.email || normalizedEmail,
         role: 'client',
-        isEmailVerified: data.user.email_confirmed_at ? true : false
+        avatarUrl: '',
+        isEmailVerified: true
       }
     });
   } catch (error) {
@@ -84,9 +106,10 @@ exports.signup = async (req, res) => {
 exports.signin = async (req, res) => {
   try {
     const { email, password } = req.body;
+    const normalizedEmail = String(email || '').trim().toLowerCase();
 
     // Validation
-    if (!email || !password) {
+    if (!normalizedEmail || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide email and password'
@@ -94,12 +117,31 @@ exports.signin = async (req, res) => {
     }
 
     // Sign in with Supabase
-    const { data, error } = await supabase.auth.signInWithPassword({
-      email,
+    let { data, error } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
       password
     });
 
-    if (error) {
+    // If Supabase verified the password matched but blocked login solely for unconfirmed email, confirm and retry
+    if (error && error.message && error.message.toLowerCase().includes('confirm') && supabaseAdmin.auth?.admin?.listUsers) {
+      try {
+        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+        const match = (usersData?.users || []).find(u => (u.email || '').toLowerCase() === normalizedEmail);
+        if (match) {
+          await supabaseAdmin.auth.admin.updateUserById(match.id, { email_confirm: true });
+          const retry = await supabase.auth.signInWithPassword({
+            email: normalizedEmail,
+            password
+          });
+          data = retry.data;
+          error = retry.error;
+        }
+      } catch (confirmErr) {
+        console.warn('Auto-confirm retry warning:', confirmErr.message);
+      }
+    }
+
+    if (error || !data?.user || !data?.session) {
       return res.status(401).json({
         success: false,
         message: 'Invalid email or password'
@@ -116,7 +158,7 @@ exports.signin = async (req, res) => {
     }
 
     // Get user profile to check role
-    const { data: profile } = await supabase
+    const { data: profile } = await supabaseAdmin
       .from('user_profiles')
       .select('role, full_name')
       .eq('id', data.user.id)
@@ -131,7 +173,7 @@ exports.signin = async (req, res) => {
         email: data.user.email,
         role: profile?.role || 'client',
         avatarUrl: data.user.user_metadata?.avatar_url || '',
-        isEmailVerified: data.user.email_confirmed_at ? true : false
+        isEmailVerified: Boolean(data.user.email_confirmed_at)
       }
     });
   } catch (error) {
@@ -230,7 +272,7 @@ exports.getMe = async (req, res) => {
     const user = req.user;
 
     // Get user profile
-    const { data: profile } = await supabase
+    const { data: profile } = await supabaseAdmin
       .from('user_profiles')
       .select('role, full_name')
       .eq('id', user.id)
