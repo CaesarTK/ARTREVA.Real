@@ -161,14 +161,34 @@ function renderFilteredArtists() {
         return matchesCategory && matchesQuery;
     });
 
+    const countLabel = document.getElementById('artists-count-label');
+    if (countLabel) {
+        countLabel.textContent = `${filtered.length} ${filtered.length === 1 ? 'verified artist' : 'verified artists'}`;
+    }
+
     if (filtered.length === 0) {
         container.innerHTML = '';
-        if (emptyState) emptyState.style.display = 'block';
+        if (emptyState) emptyState.style.display = 'flex';
         return;
     }
 
     if (emptyState) emptyState.style.display = 'none';
     container.innerHTML = filtered.map(createArtistCard).join('');
+
+    container.querySelectorAll('img[data-fallback-monogram]').forEach(img => {
+        img.addEventListener('error', () => {
+            const parent = img.parentElement;
+            if (!parent) return;
+            const letter = img.getAttribute('data-fallback-monogram') || 'A';
+            const label = img.getAttribute('data-fallback-label') || 'Artist studio';
+            parent.innerHTML = `
+                <div class="artist-thumb-fallback">
+                    <span class="artist-thumb-monogram">${escapeHtml(letter)}</span>
+                    <span class="artist-thumb-sub">${escapeHtml(label)}</span>
+                </div>
+            `;
+        }, { once: true });
+    });
 
     container.querySelectorAll('.artist-card-work-thumb').forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -208,12 +228,14 @@ function createArtistCard(artist) {
     const expYears = artist.years_of_experience ?? 0;
 
     const avatarMarkup = avatarUrl
-        ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" class="artist-card-avatar-img">`
+        ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" class="artist-card-avatar-img" referrerpolicy="no-referrer">`
         : `<div class="artist-card-avatar-fallback">${escapeHtml(initial)}</div>`;
 
     const thumbMarkup = firstPortfolioImg
-        ? `<img src="${escapeHtml(firstPortfolioImg)}" alt="${escapeHtml(name)} artwork" class="artist-thumb-img">`
-        : avatarMarkup;
+        ? `<img src="${escapeHtml(firstPortfolioImg)}" alt="${escapeHtml(name)} artwork" class="artist-thumb-img" referrerpolicy="no-referrer" data-fallback-monogram="${escapeHtml(initial)}" data-fallback-label="${escapeHtml(specialties)}">`
+        : (avatarUrl
+            ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" class="artist-thumb-img" referrerpolicy="no-referrer" data-fallback-monogram="${escapeHtml(initial)}" data-fallback-label="${escapeHtml(specialties)}">`
+            : `<div class="artist-thumb-fallback"><span class="artist-thumb-monogram">${escapeHtml(initial)}</span><span class="artist-thumb-sub">${escapeHtml(specialties)}</span></div>`);
 
     const previewWorks = works.slice(0, 4);
     const worksStripMarkup = previewWorks.length > 0
@@ -223,7 +245,7 @@ function createArtistCard(artist) {
                     const isVideo = f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '');
                     const media = isVideo
                         ? `<video src="${escapeHtml(f.file_path)}" muted playsinline></video>`
-                        : `<img src="${escapeHtml(f.file_path)}" alt="${escapeHtml(name)} work ${idx + 1}" loading="lazy">`;
+                        : `<img src="${escapeHtml(f.file_path)}" alt="${escapeHtml(name)} work ${idx + 1}" loading="lazy" referrerpolicy="no-referrer">`;
                     return `<button type="button" class="artist-card-work-thumb" data-artist-id="${escapeHtml(artist.id)}" data-work-idx="${idx}" title="View full artwork">${media}</button>`;
                 }).join('')}
                 ${works.length > 4 ? `<a href="artist-profile.html?id=${encodeURIComponent(artist.id)}" class="artist-card-work-more">+${works.length - 4} more</a>` : ''}
@@ -232,14 +254,14 @@ function createArtistCard(artist) {
         : '';
 
     return `
-        <div class="artist-card">
+        <article class="artist-card">
             <div class="artist-thumbnail" onclick="window.location.href='artist-profile.html?id=${encodeURIComponent(artist.id)}'">
                 ${thumbMarkup}
             </div>
             <div class="artist-details">
                 <div class="artist-card-header" onclick="window.location.href='artist-profile.html?id=${encodeURIComponent(artist.id)}'">
                     <div class="artist-mini-avatar">${avatarMarkup}</div>
-                    <div>
+                    <div style="min-width:0;">
                         <h3 class="artist-card-name">${escapeHtml(name)}</h3>
                         <p class="artist-card-meta">${escapeHtml(location)} · ${escapeHtml(specialties)}</p>
                     </div>
@@ -251,7 +273,7 @@ function createArtistCard(artist) {
                     <a href="messages.html?to=${encodeURIComponent(artist.user_id || artist.id)}" class="btn-card-primary">Message artist</a>
                 </div>
             </div>
-        </div>
+        </article>
     `;
 }
 
@@ -271,7 +293,7 @@ async function loadClientGallery() {
         section.style.display = 'block';
         grid.innerHTML = galleryLightboxItems.map((item, idx) => `
             <button type="button" class="gallery-showcase-tile" data-index="${idx}">
-                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy">
+                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy" referrerpolicy="no-referrer">
                 <span class="gallery-showcase-caption">${escapeHtml(item.title || 'Artwork')}</span>
             </button>
         `).join('');

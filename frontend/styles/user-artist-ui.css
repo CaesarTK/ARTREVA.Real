@@ -1,0 +1,1221 @@
+/* Artreva — Curated Editorial UI for User Page & Artist Page Only */
+:root {
+    --atelier-bg: #FAF7F2;
+    --atelier-surface: #FFFFFF;
+    --atelier-surface-soft: #F3EFE7;
+    --atelier-obsidian: #191B28;
+    --atelier-obsidian-soft: #24273A;
+    --atelier-ink: #191B28;
+    --atelier-ink-secondary: #5A5E6E;
+    --atelier-ink-muted: #787C8C;
+    --atelier-border: #E5DFD5;
+    --atelier-border-strong: #CEC6B8;
+    --atelier-accent: #D94F30;
+    --atelier-accent-hover: #BF3E21;
+    --atelier-ochre: #F4C430;
+    --atelier-success-bg: #ECFDF5;
+    --atelier-success-border: #A7F3D0;
+    --atelier-success-ink: #14532D;
+    --atelier-warn-bg: #FFFBEB;
+    --atelier-warn-border: #FDE68A;
+    --atelier-warn-ink: #92400E;
+    --atelier-danger-bg: #FEF2F2;
+    --atelier-danger-border: #FECACA;
+    --atelier-danger-ink: #991B1B;
+
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --ease-smooth: cubic-bezier(0.16, 1, 0.3, 1);
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 16px;
+}
+
+body.atelier-page {
+    font-family: var(--font-sans);
+    background-color: var(--atelier-bg);
+    color: var(--atelier-ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    padding-bottom: 4rem;
+}
+
+body.atelier-page a:focus-visible,
+body.atelier-page button:focus-visible,
+body.atelier-page input:focus-visible,
+body.atelier-page select:focus-visible,
+body.atelier-page textarea:focus-visible {
+    outline: 2px solid var(--atelier-accent);
+    outline-offset: 2px;
+}
+
+.tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ==================== DESKTOP TOP BAR CONTRACT (3 ZONES) ==================== */
+.atelier-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 120;
+    background-color: rgba(250, 247, 242, 0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--atelier-border);
+}
+
+.atelier-topbar-inner {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0.85rem clamp(1rem, 3vw, 2.25rem);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2rem;
+}
+
+.atelier-brand {
+    font-family: var(--font-display);
+    font-size: 1.55rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--atelier-ink);
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.atelier-brand-accent {
+    color: var(--atelier-accent);
+}
+
+.atelier-topnav-links {
+    display: flex;
+    align-items: center;
+    gap: 1.75rem;
+}
+
+.atelier-topnav-link {
+    position: relative;
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: var(--atelier-ink-secondary);
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    padding: 0.35rem 0;
+    transition: color 0.18s var(--ease-smooth);
+}
+
+.atelier-topnav-link:hover {
+    color: var(--atelier-ink);
+}
+
+.atelier-topnav-link.active {
+    color: var(--atelier-ink);
+    font-weight: 600;
+}
+
+.atelier-topnav-link.active::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -2px;
+    height: 2px;
+    background-color: var(--atelier-accent);
+    border-radius: 2px;
+}
+
+.atelier-topbar-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    flex-shrink: 0;
+}
+
+.atelier-topbar-cta {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 0.5rem 1.15rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--atelier-obsidian);
+    color: var(--atelier-surface);
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: background-color 0.18s var(--ease-smooth), transform 0.18s var(--ease-smooth);
+}
+
+.atelier-topbar-cta:hover {
+    background-color: var(--atelier-accent);
+    transform: translateY(-1px);
+}
+
+.atelier-topbar-cta.is-accent {
+    background-color: var(--atelier-accent);
+}
+
+.atelier-topbar-cta.is-accent:hover {
+    background-color: var(--atelier-accent-hover);
+}
+
+.atelier-back-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 40px;
+    padding: 0.45rem 0.9rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--atelier-border-strong);
+    background-color: var(--atelier-surface);
+    color: var(--atelier-ink);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color 0.18s var(--ease-smooth), background-color 0.18s var(--ease-smooth);
+}
+
+.atelier-back-link:hover {
+    border-color: var(--atelier-ink);
+    background-color: var(--atelier-surface-soft);
+}
+
+/* ==================== MAIN SHELL CONTAINER ==================== */
+body.atelier-page .dashboard-container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 1.5rem clamp(1rem, 3vw, 2.25rem) 2.5rem;
+    min-height: calc(100vh - 68px);
+}
+
+/* ==================== STATUS & APPROVAL TOP BANNERS (NO THICK LEFT BORDER) ==================== */
+body.atelier-page .top-pop-banner,
+body.atelier-page .inline-banner {
+    margin: 0 0 1.35rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--atelier-border);
+    background-color: var(--atelier-surface);
+    box-shadow: 0 2px 8px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .top-pop-apply {
+    background-color: #FFF8F4;
+    border-color: #F6CBBF;
+}
+
+body.atelier-page .top-pop-pending {
+    background-color: var(--atelier-warn-bg);
+    border-color: var(--atelier-warn-border);
+}
+
+body.atelier-page .top-pop-rejected {
+    background-color: var(--atelier-danger-bg);
+    border-color: var(--atelier-danger-border);
+}
+
+body.atelier-page .top-pop-approved {
+    background-color: var(--atelier-success-bg);
+    border-color: var(--atelier-success-border);
+}
+
+body.atelier-page .top-pop-text strong {
+    font-size: 0.96rem;
+    font-weight: 700;
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .top-pop-text span {
+    font-size: 0.88rem;
+    color: var(--atelier-ink-secondary);
+}
+
+body.atelier-page .top-pop-btn-apply,
+body.atelier-page .top-pop-btn-cancel {
+    min-height: 40px;
+    padding: 0.5rem 1rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.86rem;
+    font-weight: 600;
+}
+
+body.atelier-page .top-pop-btn-cancel {
+    border: 1px solid var(--atelier-border-strong);
+    background-color: var(--atelier-surface);
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .top-pop-btn-cancel:hover {
+    background-color: var(--atelier-surface-soft);
+}
+
+/* ==================== USER PAGE HERO ==================== */
+body.atelier-page .dashboard-header {
+    padding: 0 0 1.75rem;
+    background: transparent;
+}
+
+body.atelier-page .header-card {
+    background: radial-gradient(circle at 88% 22%, rgba(217, 79, 48, 0.16), transparent 46%),
+                linear-gradient(135deg, #191B28 0%, #23263A 100%);
+    border-radius: var(--radius-lg);
+    padding: clamp(1.75rem, 3.6vw, 2.75rem) clamp(1.5rem, 3.5vw, 2.75rem);
+    color: #FAF7F2;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 10px 30px rgba(25, 27, 40, 0.1);
+}
+
+.atelier-hero-grid {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 2rem;
+    flex-wrap: wrap;
+}
+
+.atelier-hero-copy {
+    max-width: 660px;
+}
+
+.atelier-hero-kicker {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--atelier-ochre);
+    margin-bottom: 0.6rem;
+    letter-spacing: 0.01em;
+}
+
+body.atelier-page .header-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.85rem, 3.2vw, 2.65rem);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+    color: #FFFFFF;
+}
+
+.atelier-hero-lead {
+    margin-top: 0.75rem;
+    font-size: 0.98rem;
+    line-height: 1.6;
+    color: rgba(250, 247, 242, 0.82);
+    max-width: 58ch;
+}
+
+.atelier-hero-trust-strip {
+    margin-top: 1.35rem;
+    padding-top: 1.1rem;
+    border-top: 1px solid rgba(250, 247, 242, 0.14);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.55rem 0.9rem;
+    font-size: 0.84rem;
+    color: rgba(250, 247, 242, 0.78);
+}
+
+.atelier-hero-trust-sep {
+    color: rgba(250, 247, 242, 0.35);
+}
+
+/* ==================== SEARCH & SEGMENTED FILTER TOOLBAR ==================== */
+body.atelier-page .search-section {
+    padding: 0 0 2rem;
+}
+
+.atelier-discovery-toolbar {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-md);
+    padding: 0.9rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.03);
+}
+
+.atelier-search-wrap {
+    position: relative;
+    flex: 1 1 280px;
+    min-width: 220px;
+}
+
+.atelier-search-icon {
+    position: absolute;
+    left: 0.95rem;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--atelier-ink-muted);
+    pointer-events: none;
+}
+
+body.atelier-page .search-bar {
+    margin-bottom: 0;
+}
+
+body.atelier-page .search-input {
+    width: 100%;
+    min-height: 44px;
+    padding: 0.65rem 1rem 0.65rem 2.65rem;
+    font-family: var(--font-sans);
+    font-size: 0.94rem;
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-sm);
+    background-color: var(--atelier-bg);
+    color: var(--atelier-ink);
+    transition: border-color 0.18s var(--ease-smooth), background-color 0.18s var(--ease-smooth);
+}
+
+body.atelier-page .search-input::placeholder {
+    color: var(--atelier-ink-muted);
+}
+
+body.atelier-page .search-input:focus {
+    background-color: var(--atelier-surface);
+    border-color: var(--atelier-ink);
+}
+
+body.atelier-page .filter-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.25rem;
+    background-color: var(--atelier-surface-soft);
+    border-radius: 10px;
+    overflow-x: auto;
+    max-width: 100%;
+}
+
+body.atelier-page .tab-btn {
+    min-height: 38px;
+    padding: 0.45rem 1rem;
+    border-radius: var(--radius-sm);
+    border: none;
+    background-color: transparent;
+    color: var(--atelier-ink-secondary);
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: background-color 0.18s var(--ease-smooth), color 0.18s var(--ease-smooth), box-shadow 0.18s var(--ease-smooth);
+}
+
+body.atelier-page .tab-btn:hover:not(.active) {
+    color: var(--atelier-ink);
+    background-color: rgba(255, 255, 255, 0.55);
+}
+
+body.atelier-page .tab-btn.active {
+    background-color: var(--atelier-surface);
+    color: var(--atelier-ink);
+    box-shadow: 0 1px 3px rgba(25, 27, 40, 0.1);
+}
+
+/* ==================== SECTION HEADERS & ARTISTS GRID ==================== */
+body.atelier-page .artists-section {
+    padding: 0 0 2.5rem;
+}
+
+.atelier-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--atelier-border);
+    flex-wrap: wrap;
+}
+
+body.atelier-page .section-heading {
+    font-family: var(--font-display);
+    font-size: clamp(1.35rem, 2.2vw, 1.75rem);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    color: var(--atelier-ink);
+    margin-bottom: 0;
+}
+
+.atelier-section-meta {
+    font-size: 0.88rem;
+    color: var(--atelier-ink-secondary);
+    font-variant-numeric: tabular-nums;
+}
+
+body.atelier-page .artists-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 1.5rem;
+}
+
+/* ==================== CURATED ARTIST CARD (USER PAGE) ==================== */
+body.atelier-page .artist-card {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-lg);
+    padding: 0;
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    cursor: default;
+    transition: transform 0.2s var(--ease-smooth), box-shadow 0.2s var(--ease-smooth), border-color 0.2s var(--ease-smooth);
+}
+
+body.atelier-page .artist-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 28px rgba(25, 27, 40, 0.08);
+    border-color: var(--atelier-border-strong);
+}
+
+body.atelier-page .artist-thumbnail {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+    border-radius: 0;
+    background: linear-gradient(135deg, #F3EFE7 0%, #E9E2D4 100%);
+    position: relative;
+    overflow: hidden;
+    cursor: pointer;
+    border-bottom: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .artist-thumb-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.35s var(--ease-smooth);
+}
+
+body.atelier-page .artist-card:hover .artist-thumb-img {
+    transform: scale(1.03);
+}
+
+.artist-thumb-fallback {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.35rem;
+    color: var(--atelier-ink-secondary);
+    padding: 1rem;
+    text-align: center;
+}
+
+.artist-thumb-monogram {
+    font-family: var(--font-display);
+    font-size: 2.35rem;
+    font-weight: 600;
+    color: var(--atelier-ink);
+    line-height: 1;
+}
+
+.artist-thumb-sub {
+    font-size: 0.8rem;
+    color: var(--atelier-ink-muted);
+}
+
+body.atelier-page .artist-details {
+    padding: 1.15rem 1.25rem 1.25rem;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+}
+
+body.atelier-page .artist-card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    margin-bottom: 0.65rem;
+    cursor: pointer;
+}
+
+body.atelier-page .artist-mini-avatar {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--atelier-border);
+    background-color: var(--atelier-surface-soft);
+}
+
+body.atelier-page .artist-card-avatar-fallback {
+    background-color: var(--atelier-obsidian);
+    color: var(--atelier-ochre);
+    font-family: var(--font-display);
+    font-size: 1.05rem;
+}
+
+body.atelier-page .artist-card-name {
+    font-family: var(--font-display);
+    font-size: 1.2rem;
+    font-weight: 600;
+    color: var(--atelier-ink);
+    margin-bottom: 0.1rem;
+    line-height: 1.25;
+}
+
+body.atelier-page .artist-card-meta {
+    font-size: 0.84rem;
+    color: var(--atelier-ink-secondary);
+    margin-bottom: 0;
+    line-height: 1.35;
+}
+
+body.atelier-page .artist-card-price {
+    font-size: 0.85rem;
+    color: var(--atelier-ink-muted);
+    font-variant-numeric: tabular-nums;
+    margin-bottom: 0.75rem;
+}
+
+body.atelier-page .artist-card-works-strip {
+    margin-top: 0;
+    margin-bottom: 0.9rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--atelier-border);
+    gap: 0.5rem;
+}
+
+body.atelier-page .artist-card-work-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--atelier-border);
+    background-color: var(--atelier-surface-soft);
+}
+
+body.atelier-page .artist-card-work-more {
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--atelier-ink);
+    background-color: var(--atelier-surface-soft);
+    border: 1px solid var(--atelier-border);
+    padding: 0.35rem 0.65rem;
+    border-radius: var(--radius-sm);
+}
+
+body.atelier-page .artist-card-actions {
+    margin-top: auto;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--atelier-border);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.65rem;
+}
+
+body.atelier-page .btn-card-primary,
+body.atelier-page .btn-card-secondary {
+    min-height: 40px;
+    padding: 0.55rem 0.9rem;
+    border-radius: var(--radius-sm);
+    font-family: var(--font-sans);
+    font-size: 0.86rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+body.atelier-page .btn-card-primary {
+    background-color: var(--atelier-accent);
+    color: #FFFFFF;
+}
+
+body.atelier-page .btn-card-primary:hover {
+    background-color: var(--atelier-accent-hover);
+    opacity: 1;
+}
+
+body.atelier-page .btn-card-secondary {
+    background-color: var(--atelier-surface);
+    color: var(--atelier-ink);
+    border: 1px solid var(--atelier-border-strong);
+}
+
+body.atelier-page .btn-card-secondary:hover {
+    background-color: var(--atelier-surface-soft);
+    border-color: var(--atelier-ink);
+}
+
+/* ==================== GALLERY SHOWCASE GRID ==================== */
+body.atelier-page .gallery-showcase-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 1.15rem;
+}
+
+body.atelier-page .gallery-showcase-tile {
+    aspect-ratio: 4 / 3;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--atelier-border);
+    background-color: var(--atelier-surface-soft);
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .gallery-showcase-caption {
+    padding: 1.5rem 0.85rem 0.65rem;
+    background: linear-gradient(to top, rgba(16, 18, 28, 0.86) 0%, rgba(16, 18, 28, 0.45) 55%, transparent 100%);
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+/* ==================== SECURITY ASSURANCE FOOTER ==================== */
+body.atelier-page .security-banner {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-md);
+    padding: 1.1rem 1.5rem;
+    margin: 0.5rem 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    text-align: left;
+}
+
+body.atelier-page .security-banner p {
+    font-size: 0.9rem;
+    color: var(--atelier-ink-secondary);
+    text-align: left;
+    margin: 0;
+}
+
+/* ==================== ARTIST PAGE: STUDIO DOSSIER & HEADER ==================== */
+body.atelier-page .profile-top-bar {
+    padding: 0 0 1.15rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+body.atelier-page .back-btn-simple {
+    min-height: 40px;
+    padding: 0.45rem 1rem;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--atelier-border-strong);
+    background-color: var(--atelier-surface);
+    color: var(--atelier-ink);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+body.atelier-page .back-btn-simple:hover {
+    background-color: var(--atelier-obsidian);
+    border-color: var(--atelier-obsidian);
+    color: #FFFFFF;
+}
+
+body.atelier-page .btn-edit-avatar {
+    min-height: 40px;
+    padding: 0.5rem 1.15rem;
+    border-radius: var(--radius-sm);
+    background-color: var(--atelier-accent);
+    font-size: 0.88rem;
+    font-weight: 600;
+}
+
+body.atelier-page .btn-edit-avatar:hover {
+    background-color: var(--atelier-accent-hover);
+    opacity: 1;
+}
+
+.atelier-artist-dossier {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-lg);
+    padding: clamp(1.35rem, 3vw, 2.25rem);
+    margin-bottom: 2.25rem;
+    box-shadow: 0 2px 10px rgba(25, 27, 40, 0.04);
+}
+
+.atelier-dossier-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+    gap: 2rem;
+    align-items: start;
+}
+
+body.atelier-page .artist-info {
+    padding: 0;
+}
+
+body.atelier-page .artist-identity-row {
+    gap: 1.35rem;
+    margin-bottom: 1.25rem;
+}
+
+body.atelier-page .artist-profile-avatar-wrap {
+    width: 92px;
+    height: 92px;
+    background-color: var(--atelier-obsidian);
+    color: var(--atelier-ochre);
+    font-family: var(--font-display);
+    font-size: 2.25rem;
+    border: 2px solid var(--atelier-surface);
+    box-shadow: 0 0 0 1px var(--atelier-border-strong), 0 8px 20px rgba(25, 27, 40, 0.1);
+}
+
+body.atelier-page .artist-name {
+    font-family: var(--font-display);
+    font-size: clamp(1.75rem, 3vw, 2.35rem);
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    color: var(--atelier-ink);
+    margin-bottom: 0.3rem;
+}
+
+body.atelier-page .artist-location {
+    font-size: 0.94rem;
+    color: var(--atelier-ink-secondary);
+    margin-bottom: 0;
+}
+
+body.atelier-page .artist-bio {
+    margin-bottom: 1rem;
+    max-width: 65ch;
+}
+
+body.atelier-page .artist-bio p {
+    font-size: 0.96rem;
+    line-height: 1.65;
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .verification-badge {
+    margin-top: 0.85rem;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--atelier-border);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+body.atelier-page .badge-text {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--atelier-success-ink);
+}
+
+/* Studio Metrics Panel (Clean Hairline Grid, No Heavy 2px Boxes) */
+body.atelier-page .artist-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0;
+    margin-bottom: 0;
+    background-color: var(--atelier-bg);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-md);
+    overflow: hidden;
+}
+
+body.atelier-page .stat-card {
+    background-color: transparent;
+    border: none;
+    border-right: 1px solid var(--atelier-border);
+    border-radius: 0;
+    padding: 1.1rem 1rem;
+}
+
+body.atelier-page .stat-card:last-child {
+    border-right: none;
+}
+
+body.atelier-page .stat-card label {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--atelier-ink-muted);
+    margin-bottom: 0.35rem;
+}
+
+body.atelier-page .stat-value {
+    font-size: 1.2rem;
+    font-weight: 700;
+    color: var(--atelier-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+/* ==================== PORTFOLIO GRID & COMMISSION REQUESTS ==================== */
+body.atelier-page .portfolio-section {
+    padding: 0 0 2.5rem;
+}
+
+body.atelier-page .section-row-header {
+    padding-bottom: 0.75rem;
+    border-bottom: 1px solid var(--atelier-border);
+    margin-bottom: 1.35rem;
+}
+
+body.atelier-page .portfolio-grid-large {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 1.35rem;
+}
+
+body.atelier-page .portfolio-media-card {
+    border-radius: var(--radius-md);
+    border: 1px solid var(--atelier-border);
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .portfolio-media-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 24px rgba(25, 27, 40, 0.09);
+}
+
+body.atelier-page .portfolio-media-frame {
+    aspect-ratio: 4 / 3;
+    background-color: var(--atelier-surface-soft);
+}
+
+body.atelier-page .portfolio-work-info {
+    padding: 0.9rem 1rem;
+    border-top: 1px solid var(--atelier-border);
+    gap: 0.4rem;
+}
+
+/* Zero-pill unboxed metadata on artwork cards */
+body.atelier-page .portfolio-work-meta-row {
+    justify-content: flex-start;
+    gap: 0.4rem;
+}
+
+body.atelier-page .portfolio-work-cat {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--atelier-accent);
+    background-color: transparent;
+    padding: 0;
+    border-radius: 0;
+}
+
+body.atelier-page .portfolio-work-size {
+    font-size: 0.78rem;
+    font-weight: 500;
+    color: var(--atelier-ink-secondary);
+}
+
+body.atelier-page .portfolio-work-size::before {
+    content: '·';
+    margin-right: 0.4rem;
+    color: var(--atelier-ink-muted);
+}
+
+body.atelier-page .portfolio-work-desc {
+    font-size: 0.85rem;
+    color: var(--atelier-ink-secondary);
+    line-height: 1.45;
+}
+
+body.atelier-page .portfolio-empty-card {
+    border: 1px dashed var(--atelier-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--atelier-surface);
+    color: var(--atelier-ink-secondary);
+    padding: 2.25rem 1.5rem;
+}
+
+/* Commission Request Cards on Artist Page */
+.artist-comm-card {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+}
+
+.artist-comm-card .order-card-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.artist-comm-title {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--atelier-ink);
+}
+
+.artist-comm-meta {
+    font-size: 0.85rem;
+    color: var(--atelier-ink-secondary);
+    margin-top: 0.25rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.artist-comm-status-text {
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--atelier-ink);
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+    border: 1px solid var(--atelier-border);
+    background-color: var(--atelier-bg);
+}
+
+.artist-comm-status-text.pending {
+    background-color: var(--atelier-warn-bg);
+    border-color: var(--atelier-warn-border);
+    color: var(--atelier-warn-ink);
+}
+
+.artist-comm-status-text.accepted,
+.artist-comm-status-text.completed {
+    background-color: var(--atelier-success-bg);
+    border-color: var(--atelier-success-border);
+    color: var(--atelier-success-ink);
+}
+
+.artist-comm-status-text.declined {
+    background-color: var(--atelier-danger-bg);
+    border-color: var(--atelier-danger-border);
+    color: var(--atelier-danger-ink);
+}
+
+.artist-comm-notes {
+    font-size: 0.9rem;
+    color: var(--atelier-ink);
+    margin: 0.65rem 0;
+    line-height: 1.5;
+}
+
+.artist-comm-actions {
+    display: flex;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+    margin-top: 0.9rem;
+    align-items: center;
+}
+
+.btn-card-danger {
+    color: var(--atelier-danger-ink) !important;
+    border-color: var(--atelier-danger-border) !important;
+}
+
+.btn-card-danger:hover {
+    background-color: var(--atelier-danger-bg) !important;
+}
+
+.btn-card-success {
+    background-color: #15803D !important;
+    color: #FFFFFF !important;
+}
+
+body.atelier-page .comm-policy-pill {
+    border: 1px solid var(--atelier-border);
+    background-color: var(--atelier-bg);
+    color: var(--atelier-ink-secondary);
+    border-radius: var(--radius-sm);
+    padding: 0.7rem 0.9rem;
+    font-size: 0.86rem;
+}
+
+body.atelier-page .comm-policy-pill.waiting {
+    background-color: var(--atelier-warn-bg);
+    border-color: var(--atelier-warn-border);
+    color: var(--atelier-warn-ink);
+}
+
+body.atelier-page .comm-policy-pill.paid {
+    background-color: var(--atelier-success-bg);
+    border-color: var(--atelier-success-border);
+    color: var(--atelier-success-ink);
+}
+
+body.atelier-page .comm-ref-thumb-btn {
+    border: 1px solid var(--atelier-border);
+    background-color: var(--atelier-bg);
+    border-radius: var(--radius-sm);
+    min-height: 44px;
+}
+
+body.atelier-page .comm-ref-thumb-btn:hover {
+    border-color: var(--atelier-ink);
+}
+
+/* ==================== PUBLIC ARTIST FLOATING ACTION BAR ==================== */
+body.atelier-page .dual-action-bar {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 1rem;
+    width: min(640px, calc(100% - 2rem));
+    background-color: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border: 1px solid var(--atelier-border-strong);
+    border-radius: var(--radius-md);
+    padding: 0.75rem;
+    box-shadow: 0 14px 36px rgba(25, 27, 40, 0.14);
+    z-index: 110;
+}
+
+body.atelier-page .dual-action-bar .btn {
+    min-height: 44px;
+    padding: 0.65rem 1.25rem;
+    font-size: 0.94rem;
+    border-radius: var(--radius-sm);
+}
+
+body.atelier-page .dual-action-bar .btn-secondary-outline {
+    border: 1px solid var(--atelier-border-strong);
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .dual-action-bar .btn-primary {
+    background-color: var(--atelier-accent);
+}
+
+/* ==================== MODALS & INPUT REFINEMENTS ==================== */
+body.atelier-page .artreva-modal-card {
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .artreva-modal-header {
+    background-color: var(--atelier-obsidian);
+}
+
+body.atelier-page .artreva-modal-header h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+}
+
+body.atelier-page .form-group label {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .form-input,
+body.atelier-page .form-select {
+    border: 1px solid var(--atelier-border-strong);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 0.95rem;
+    font-family: var(--font-sans);
+    font-size: 0.94rem;
+}
+
+body.atelier-page .form-input:focus,
+body.atelier-page .form-select:focus {
+    border-color: var(--atelier-ink);
+}
+
+/* ==================== RESPONSIVE & MOBILE BOTTOM DOCK ==================== */
+@media (min-width: 769px) {
+    body.atelier-page .bottom-nav {
+        display: none !important;
+    }
+
+    body.atelier-page .mobile-only-inline {
+        display: none !important;
+    }
+}
+
+@media (max-width: 900px) {
+    .atelier-dossier-grid {
+        grid-template-columns: 1fr;
+        gap: 1.35rem;
+    }
+}
+
+@media (max-width: 768px) {
+    body.atelier-page {
+        padding-bottom: 5.5rem;
+    }
+
+    .atelier-topnav-links {
+        display: none;
+    }
+
+    .atelier-topbar-inner {
+        gap: 1rem;
+        padding: 0.7rem 1rem;
+    }
+
+    body.atelier-page .artists-grid {
+        grid-template-columns: 1fr;
+    }
+
+    body.atelier-page .bottom-nav {
+        background-color: rgba(255, 255, 255, 0.96);
+        backdrop-filter: blur(8px);
+        border-top: 1px solid var(--atelier-border);
+        padding: 0.4rem 0.25rem;
+    }
+
+    body.atelier-page .nav-item {
+        min-height: 44px;
+        justify-content: center;
+        color: var(--atelier-ink-secondary);
+        font-weight: 500;
+    }
+
+    body.atelier-page .nav-item.active {
+        color: var(--atelier-accent);
+        font-weight: 600;
+    }
+
+    body.atelier-page .dual-action-bar {
+        left: 0;
+        right: 0;
+        bottom: 0;
+        transform: none;
+        width: 100%;
+        border-radius: 0;
+        border-left: none;
+        border-right: none;
+        border-bottom: none;
+        padding: 0.75rem 1rem;
+    }
+}
+
+@media (max-width: 560px) {
+    body.atelier-page .artist-stats {
+        grid-template-columns: 1fr;
+    }
+
+    body.atelier-page .stat-card {
+        border-right: none;
+        border-bottom: 1px solid var(--atelier-border);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.8rem 1rem;
+    }
+
+    body.atelier-page .stat-card:last-child {
+        border-bottom: none;
+    }
+
+    body.atelier-page .stat-card label {
+        margin-bottom: 0;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.atelier-page *,
+    body.atelier-page *::before,
+    body.atelier-page *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}

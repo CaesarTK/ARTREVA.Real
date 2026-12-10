@@ -102,9 +102,15 @@ function renderArtist(artist) {
     const bottomNav = document.getElementById('artist-bottom-nav');
     const backLink = document.getElementById('back-link');
     const avatarDisplay = document.getElementById('artist-avatar-display');
+    const studioTopLinks = document.getElementById('studio-top-links');
+    const publicTopLinks = document.getElementById('public-top-links');
+    const brandLink = document.getElementById('atelier-brand-link');
 
     if (isOwnProfile) {
         if (backLink) backLink.style.display = 'none';
+        if (studioTopLinks) studioTopLinks.style.display = 'flex';
+        if (publicTopLinks) publicTopLinks.style.display = 'none';
+        if (brandLink) brandLink.href = 'artist-profile.html';
         if (editBtn) editBtn.style.display = 'inline-flex';
         if (addWorkBtn && artist.application_status === 'approved') addWorkBtn.style.display = 'inline-flex';
         if (publicActions) publicActions.style.display = 'none';
@@ -122,6 +128,9 @@ function renderArtist(artist) {
         }
     } else {
         if (backLink) backLink.style.display = 'inline-flex';
+        if (studioTopLinks) studioTopLinks.style.display = 'none';
+        if (publicTopLinks) publicTopLinks.style.display = 'flex';
+        if (brandLink) brandLink.href = 'client-dashboard.html';
         if (editBtn) editBtn.style.display = 'none';
         if (addWorkBtn) addWorkBtn.style.display = 'none';
         if (bottomNav) bottomNav.style.display = 'none';
@@ -191,7 +200,7 @@ function renderPortfolioGrid(files, artistName) {
             <div class="portfolio-item portfolio-media-card" data-portfolio-idx="${idx}">
                 ${deleteBtn}
                 <div class="portfolio-media-frame">
-                    <img src="${escapeHtml(file.file_path)}" alt="${escapeHtml(file.category || artistName)} work" class="portfolio-media-el" loading="lazy">
+                    <img src="${escapeHtml(file.file_path)}" alt="${escapeHtml(file.category || artistName)} work" class="portfolio-media-el" loading="lazy" referrerpolicy="no-referrer">
                 </div>
                 ${detailsBlock}
             </div>
@@ -253,7 +262,7 @@ async function loadGalleryShowcase() {
 
         grid.innerHTML = items.map((item, idx) => `
             <button type="button" class="gallery-showcase-tile" data-gallery-idx="${idx}">
-                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy">
+                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy" referrerpolicy="no-referrer">
                 <span class="gallery-showcase-caption">${escapeHtml(item.title || 'Artwork')}</span>
             </button>
         `).join('');
@@ -718,36 +727,36 @@ function renderArtistCommissions() {
         if (c.status === 'pending') {
             actionsHtml = `
                 <button type="button" class="btn-card-primary artist-approve-comm-btn" data-comm-id="${escapeHtml(c.id)}">Review &amp; Approve</button>
-                <button type="button" class="btn-card-secondary artist-decline-comm-btn" data-comm-id="${escapeHtml(c.id)}" style="color:#B91C1C;border-color:#FCA5A5;">Decline</button>
+                <button type="button" class="btn-card-secondary btn-card-danger artist-decline-comm-btn" data-comm-id="${escapeHtml(c.id)}">Decline</button>
             `;
         } else if (c.status === 'accepted' && isPaidPart) {
             actionsHtml = `<button type="button" class="btn-card-primary artist-status-comm-btn" data-comm-id="${escapeHtml(c.id)}" data-next-status="in-progress">Start Work (In Progress)</button>`;
         } else if (c.status === 'in-progress') {
-            actionsHtml = `<button type="button" class="btn-card-primary artist-status-comm-btn" data-comm-id="${escapeHtml(c.id)}" data-next-status="completed" style="background:#16A34A;">Mark Completed</button>`;
+            actionsHtml = `<button type="button" class="btn-card-primary btn-card-success artist-status-comm-btn" data-comm-id="${escapeHtml(c.id)}" data-next-status="completed">Mark Completed</button>`;
         }
 
         return `
             <div class="order-card artist-comm-card">
                 <div class="order-card-header">
                     <div>
-                        <strong>${escapeHtml(c.client_name || 'Client')} · ${escapeHtml(c.size)}</strong>
-                        <div style="font-size:0.84rem;color:#6B6B7B;margin-top:0.2rem;">
+                        <strong class="artist-comm-title">${escapeHtml(c.client_name || 'Client')} · ${escapeHtml(c.size)}</strong>
+                        <div class="artist-comm-meta">
                             Proposed budget: ${escapeHtml(c.budget)} · Needed by: ${escapeHtml(c.deadline)}
                         </div>
                     </div>
-                    <span class="status-badge ${escapeHtml(c.status)}">${escapeHtml(statusLabel)}</span>
+                    <span class="artist-comm-status-text ${escapeHtml(c.status)}">${escapeHtml(statusLabel)}</span>
                 </div>
-                ${c.notes ? `<p style="font-size:0.9rem;color:#374151;margin:0.5rem 0;">${escapeHtml(c.notes)}</p>` : ''}
+                ${c.notes ? `<p class="artist-comm-notes">${escapeHtml(c.notes)}</p>` : ''}
                 ${c.reference_photo_url ? `
                     <div style="margin:0.65rem 0;">
                         <button type="button" class="comm-ref-thumb-btn" data-ref-url="${escapeHtml(c.reference_photo_url)}" data-client="${escapeHtml(c.client_name || 'Client')}" title="Click to inspect reference photo">
-                            <img src="${escapeHtml(c.reference_photo_url)}" alt="Client reference photo">
+                            <img src="${escapeHtml(c.reference_photo_url)}" alt="Client reference photo" referrerpolicy="no-referrer">
                             <span>Click to inspect reference</span>
                         </button>
                     </div>
-                ` : '<p style="font-size:0.84rem;color:#6B6B7B;margin:0.35rem 0;">No reference photo attached.</p>'}
+                ` : '<p class="artist-comm-meta">No reference photo attached.</p>'}
                 ${paymentNoticeHtml}
-                <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.75rem;align-items:center;">
+                <div class="artist-comm-actions">
                     ${actionsHtml}
                     <a href="messages.html?to=${encodeURIComponent(c.client_id)}" class="btn-card-secondary" style="text-decoration:none;">Message Client</a>
                 </div>

@@ -4,64 +4,93 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Artist Profile - Artreva</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles/dashboard.css">
+    <link rel="stylesheet" href="../styles/user-artist-ui.css">
 </head>
-<body>
-    <div class="dashboard-container">
-        <!-- Top Header -->
-        <div class="page-header profile-top-bar">
-            <a href="client-dashboard.html" class="back-btn-simple" id="back-link">Back</a>
-            <div class="profile-top-actions">
-                <a href="messages.html" class="back-btn-simple" id="top-messages-btn">Messages</a>
+<body class="atelier-page">
+    <!-- Top Navigation Bar (Desktop 3-Zone Contract) -->
+    <header class="atelier-topbar">
+        <div class="atelier-topbar-inner">
+            <a href="client-dashboard.html" class="atelier-brand" id="atelier-brand-link">Artreva</a>
+
+            <!-- Links shown on Artist's own studio -->
+            <nav class="atelier-topnav-links" id="studio-top-links" aria-label="Artist navigation" style="display: none;">
+                <a href="artist-profile.html" class="atelier-topnav-link active">Artist Page</a>
+                <a href="messages.html" class="atelier-topnav-link">Messages</a>
+                <a href="account.html" class="atelier-topnav-link">Account</a>
+            </nav>
+
+            <!-- Links shown when viewing a public artist profile -->
+            <nav class="atelier-topnav-links" id="public-top-links" aria-label="Primary navigation">
+                <a href="client-dashboard.html" class="atelier-topnav-link">Explore</a>
+                <a href="orders.html" class="atelier-topnav-link">Orders</a>
+                <a href="messages.html" class="atelier-topnav-link" id="top-messages-btn">Messages</a>
+                <a href="account.html" class="atelier-topnav-link">Account</a>
+            </nav>
+
+            <div class="atelier-topbar-actions">
+                <a href="client-dashboard.html" class="atelier-back-link" id="back-link">Back to Explore</a>
                 <button type="button" class="btn-edit-avatar" id="open-profile-editor-btn" style="display: none;">Add / Edit Profile Image &amp; Bio</button>
             </div>
         </div>
+    </header>
 
+    <div class="dashboard-container">
         <!-- Status / Action Banner -->
         <div id="artist-profile-banner" class="inline-banner" style="display: none;"></div>
 
-        <!-- Artist Info -->
-        <section class="artist-info" style="padding-bottom: 1.5rem;">
-            <div class="artist-identity-row">
-                <div class="artist-profile-avatar-wrap" id="artist-avatar-display">
-                    <span id="artist-avatar-initial">A</span>
-                </div>
-                <div class="artist-identity-text">
-                    <h1 class="artist-name" id="artist-name">Loading artist...</h1>
-                    <p class="artist-location" id="artist-location">Fetching artist details...</p>
-                </div>
-            </div>
+        <!-- Artist Editorial Dossier -->
+        <section class="atelier-artist-dossier">
+            <div class="atelier-dossier-grid">
+                <div class="artist-info">
+                    <div class="artist-identity-row">
+                        <div class="artist-profile-avatar-wrap" id="artist-avatar-display">
+                            <span id="artist-avatar-initial">A</span>
+                        </div>
+                        <div class="artist-identity-text">
+                            <h1 class="artist-name" id="artist-name">Loading artist...</h1>
+                            <p class="artist-location" id="artist-location">Fetching artist details...</p>
+                        </div>
+                    </div>
 
-            <div class="artist-stats">
-                <div class="stat-card">
-                    <label>Experience</label>
-                    <div class="stat-value" id="stat-experience">—</div>
-                </div>
-                <div class="stat-card">
-                    <label>Status</label>
-                    <div class="stat-value" id="stat-status">—</div>
-                </div>
-                <div class="stat-card">
-                    <label>Completed</label>
-                    <div class="stat-value" id="stat-completed">—</div>
-                </div>
-            </div>
+                    <div class="artist-bio">
+                        <p id="artist-bio"></p>
+                    </div>
 
-            <div class="artist-bio">
-                <p id="artist-bio"></p>
-            </div>
+                    <div class="verification-badge">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="color:#14532D;flex-shrink:0;">
+                            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            <polyline points="22 4 12 14.01 9 11.01" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <p class="badge-text" id="verification-text">Hand-drawn artwork verified on Artreva</p>
+                    </div>
+                </div>
 
-            <div class="verification-badge">
-                <p class="badge-text" id="verification-text">Hand-drawn artwork verified on Artreva</p>
+                <div class="artist-stats">
+                    <div class="stat-card">
+                        <label>Experience</label>
+                        <div class="stat-value" id="stat-experience">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <label>Status</label>
+                        <div class="stat-value" id="stat-status">—</div>
+                    </div>
+                    <div class="stat-card">
+                        <label>Completed</label>
+                        <div class="stat-value" id="stat-completed">—</div>
+                    </div>
+                </div>
             </div>
-        <!-- Artist Info -->
         </section>
 
         <!-- Incoming Commission Requests (Artist Studio View Only) -->
         <section class="portfolio-section" id="artist-commissions-section" style="display: none;">
             <div class="section-row-header">
-                <h2 class="section-heading" style="margin-bottom: 0;">Commission Requests</h2>
-                <span class="gallery-hint" id="artist-commissions-count">0 requests</span>
+                <h2 class="section-heading">Commission Requests</h2>
+                <span class="atelier-section-meta" id="artist-commissions-count">0 requests</span>
             </div>
             <div id="artist-commissions-list" class="orders-list" style="padding: 0;"></div>
         </section>
@@ -69,19 +98,19 @@
         <!-- Portfolio Grid -->
         <section class="portfolio-section">
             <div class="section-row-header">
-                <h2 class="section-heading" style="margin-bottom: 0;">Portfolio works</h2>
+                <h2 class="section-heading">Portfolio works</h2>
                 <button type="button" class="btn-card-primary" id="add-work-btn" style="display: none;">+ Add artwork</button>
             </div>
             <div class="portfolio-grid-large" id="portfolio-grid">
-                <div class="portfolio-item">Loading portfolio...</div>
+                <div class="portfolio-empty-card">Loading portfolio...</div>
             </div>
         </section>
 
         <!-- Platform Gallery Section (Full View on Click) -->
-        <section class="portfolio-section" id="artist-gallery-section" style="padding-bottom: 6.5rem;">
+        <section class="portfolio-section" id="artist-gallery-section" style="padding-bottom: 5rem;">
             <div class="section-row-header">
-                <h2 class="section-heading" style="margin-bottom: 0;">Artreva gallery</h2>
-                <span class="gallery-hint">Click any artwork for full view</span>
+                <h2 class="section-heading">Artreva gallery</h2>
+                <span class="atelier-section-meta">Click any artwork for full view</span>
             </div>
             <div class="gallery-showcase-grid" id="artist-gallery-grid"></div>
         </section>
@@ -92,7 +121,7 @@
             <a href="request-commission.html" class="btn btn-primary" id="request-commission-btn">Request commission</a>
         </div>
 
-        <!-- Bottom Navigation when viewing own artist studio -->
+        <!-- Bottom Navigation when viewing own artist studio (Mobile Thumb Dock) -->
         <nav class="bottom-nav" id="artist-bottom-nav" style="display: none;">
             <a href="artist-profile.html" class="nav-item active">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -135,7 +164,7 @@
     <div id="editArtistModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Edit artist profile and avatar">
         <div class="artreva-modal-card">
             <div class="artreva-modal-header">
-                <h3>Edit Artist Profile & Avatar</h3>
+                <h3>Edit Artist Profile &amp; Avatar</h3>
                 <button type="button" class="artreva-modal-close" id="close-edit-artist-modal">&times;</button>
             </div>
             <form id="edit-artist-form" class="artreva-modal-body">
@@ -255,7 +284,7 @@
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label for="approve-agreed-price">Agreed Total Price (₦)</label>
                     <input type="number" id="approve-agreed-price" class="form-input" min="100" step="100" required>
-                    <div id="approve-part-calc-preview" style="margin-top:0.55rem;padding:0.65rem 0.85rem;border-radius:10px;background:#FFF7ED;border:1px solid #FED7AA;font-size:0.88rem;color:#9A3412;"></div>
+                    <div id="approve-part-calc-preview" style="margin-top:0.55rem;padding:0.7rem 0.9rem;border-radius:8px;background:#FFFBEB;border:1px solid #FDE68A;font-size:0.86rem;color:#92400E;"></div>
                 </div>
                 <div class="form-group" style="margin-bottom: 1rem;">
                     <label for="approve-artist-note">Message to Client (optional)</label>
@@ -269,6 +298,6 @@
         </div>
     </div>
 
-    <script src="../scripts/artist-profile.js?v=4"></script>
+    <script src="../scripts/artist-profile.js?v=5"></script>
 </body>
 </html>
