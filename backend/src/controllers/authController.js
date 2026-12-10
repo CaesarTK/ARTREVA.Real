@@ -1,13 +1,20 @@
+const path = require('path');
+const crypto = require('crypto');
 const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
+
+const SUGGESTED_AVATARS = new Set([
+  '/assets/avatars/avatar-1.jpg',
+  '/assets/avatars/avatar-2.jpg',
+  '/assets/avatars/avatar-3.jpg',
+  '/assets/avatars/avatar-4.jpg'
+]);
 
 // @desc    Register user
 // @route   POST /api/auth/signup
 // @access  Public
 exports.signup = async (req, res) => {
   try {
-    const fullName = String(req.body.fullName || '').trim();
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const { password, confirmPassword } = req.body;
+    const { fullName, email, password, confirmPassword } = req.body;
 
     // Validation
     if (!fullName || !email || !password || !confirmPassword) {
@@ -31,132 +38,35 @@ exports.signup = async (req, res) => {
       });
     }
 
-    const rawServiceKey = (
-      process.env.SUPABASE_SERVICE_KEY ||
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      ''
-    ).trim();
-    const hasDistinctServiceKey =
-      isSupabaseConfigured &&
-      Boolean(rawServiceKey) &&
-      rawServiceKey !== (process.env.SUPABASE_ANON_KEY || '').trim();
-
-    let createdUser = null;
-    let accessToken = null;
-
-    if (hasDistinctServiceKey && supabaseAdmin.auth?.admin?.createUser) {
-      // Create already-confirmed user directly when service role key is configured
-      const { data: adminData, error: adminErr } = await supabaseAdmin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: {
+    // Create user in Supabase Auth
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: {
           full_name: fullName
         }
-      });
-
-      if (adminErr) {
-        const errMsg = String(adminErr.message || '');
-        if (errMsg.toLowerCase().includes('already') || errMsg.toLowerCase().includes('exists')) {
-          return res.status(400).json({
-            success: false,
-            message: 'An account with this email already exists. Please sign in.'
-          });
-        }
-        return res.status(400).json({
-          success: false,
-          message: errMsg || 'Unable to create account'
-        });
       }
+    });
 
-      createdUser = adminData?.user || null;
-
-      if (createdUser?.id) {
-        try {
-          await supabaseAdmin.from('user_profiles').insert({
-            id: createdUser.id,
-            full_name: fullName,
-            email: createdUser.email || email,
-            role: 'client'
-          });
-        } catch (_e) {}
-
-        const { data: signInData } = await supabase.auth.signInWithPassword({ email, password });
-        accessToken = signInData?.session?.access_token || null;
-      }
-    } else {
-      // Create user in local persistent store or Supabase Auth
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          data: {
-            full_name: fullName
-          }
-        }
-      });
-
-      if (error) {
-        return res.status(400).json({
-          success: false,
-          message: error.message
-        });
-      }
-
-      // Supabase returns an empty identities array instead of an error when email confirmation is enabled and email already exists
-      if (data?.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'An account with this email already exists. Please sign in.'
-        });
-      }
-
-      createdUser = data?.user || null;
-      accessToken = data?.session?.access_token || null;
-
-      if (isSupabaseConfigured && createdUser?.id) {
-        try {
-          await supabaseAdmin.from('user_profiles').insert({
-            id: createdUser.id,
-            full_name: fullName,
-            email: createdUser.email || email,
-            role: 'client'
-          });
-        } catch (_e) {}
-      }
-
-      if (!accessToken && createdUser?.id && supabaseAdmin.auth?.admin?.updateUserById) {
-        try {
-          await supabaseAdmin.auth.admin.updateUserById(createdUser.id, { email_confirm: true });
-          const { data: signInData } = await supabase.auth.signInWithPassword({ email, password });
-          accessToken = signInData?.session?.access_token || null;
-        } catch (_e) {}
-      }
-    }
-
-    if (!createdUser) {
+    if (error) {
       return res.status(400).json({
         success: false,
-        message: 'Unable to create account. Please try again.'
+        message: error.message
       });
     }
-
-    const requiresEmailVerification = isSupabaseConfigured && !accessToken;
 
     // Return user data and session
     res.status(201).json({
       success: true,
-      message: requiresEmailVerification
-        ? 'Account created successfully! Please check your email to confirm your account, then continue to sign in.'
-        : 'Account created successfully',
-      requiresEmailVerification,
-      token: accessToken,
+      message: 'Account created successfully',
+      token: data.session?.access_token,
       user: {
-        id: createdUser.id,
+        id: data.user.id,
         fullName: fullName,
-        email: createdUser.email || email,
+        email: data.user.email,
         role: 'client',
-        isEmailVerified: createdUser.email_confirmed_at ? true : false
+        isEmailVerified: data.user.email_confirmed_at ? true : false
       }
     });
   } catch (error) {
@@ -173,8 +83,7 @@ exports.signup = async (req, res) => {
 // @access  Public
 exports.signin = async (req, res) => {
   try {
-    const email = String(req.body.email || '').trim().toLowerCase();
-    const { password } = req.body;
+    const { email, password } = req.body;
 
     // Validation
     if (!email || !password) {
@@ -191,118 +100,37 @@ exports.signin = async (req, res) => {
     });
 
     if (error) {
-      const msg = String(error.message || '').toLowerCase();
-      const errCode = String(error.code || '').toLowerCase();
-      console.warn('Signin error:', error.code || error.status || '', error.message);
-
-      if (errCode === 'email_not_confirmed' || msg.includes('confirm') || msg.includes('verif')) {
-        return res.status(403).json({
-          success: false,
-          message: 'Please confirm your email address using the verification link sent to your inbox before signing in.'
-        });
-      }
-      if (msg.includes('deactivated')) {
-        return res.status(403).json({
-          success: false,
-          message: 'Your account has been deactivated. Please contact support.'
-        });
-      }
-      if (msg.includes('banned') || msg.includes('suspended')) {
-        return res.status(403).json({
-          success: false,
-          message: 'Your account has been suspended. Please contact support.'
-        });
-      }
-      if (errCode === 'invalid_credentials' || msg.includes('invalid login credentials') || msg.includes('invalid email or password')) {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid email or password'
-        });
-      }
-      return res.status(error.status || 401).json({
+      return res.status(401).json({
         success: false,
-        message: error.message || 'Unable to sign in. Please try again.'
+        message: 'Invalid email or password'
       });
     }
 
-    // Check auth metadata / ban status
-    const metaStatus = data.user.user_metadata?.account_status;
+    const accountStatus = data.user.user_metadata?.account_status;
     const isBanned = data.user.banned_until && new Date(data.user.banned_until) > new Date();
-    if (metaStatus === 'suspended' || metaStatus === 'deactivated' || isBanned) {
+    if (accountStatus === 'suspended' || accountStatus === 'deactivated' || isBanned) {
       return res.status(403).json({
         success: false,
-        message: `Your account has been ${metaStatus === 'deactivated' ? 'deactivated' : 'suspended'}. Please contact support.`
+        message: `Your account has been ${accountStatus === 'deactivated' ? 'deactivated' : 'suspended'}. Please contact support.`
       });
     }
 
-    // Fetch profile and any linked artist record with admin client (ensures existing/legacy accounts stay synced)
-    const [{ data: profileData }, { data: artistRecord }] = await Promise.all([
-      supabaseAdmin
-        .from('user_profiles')
-        .select('*')
-        .eq('id', data.user.id)
-        .single(),
-      supabaseAdmin
-        .from('artists')
-        .select('*')
-        .eq('user_id', data.user.id)
-        .single()
-    ]);
-
-    const restrictedArtistStatus = artistRecord?.account_status;
-    const effectiveRestriction = profileData?.status === 'suspended' || profileData?.status === 'deactivated'
-      ? profileData.status
-      : (restrictedArtistStatus === 'suspended' || restrictedArtistStatus === 'deactivated'
-          ? restrictedArtistStatus
-          : null);
-
-    if (effectiveRestriction) {
-      return res.status(403).json({
-        success: false,
-        message: `Your account has been ${effectiveRestriction === 'deactivated' ? 'deactivated' : 'suspended'}. Please contact support.`
-      });
-    }
-
-    let resolvedRole = profileData?.role || 'client';
-    const isArtistActivated = artistRecord?.artist_activated === true ||
-      (artistRecord?.artist_activated === undefined && profileData?.role === 'artist');
-    if (artistRecord?.application_status === 'approved' && isArtistActivated) {
-      resolvedRole = 'artist';
-    } else if (resolvedRole === 'artist' && artistRecord?.artist_activated === false) {
-      resolvedRole = 'client';
-    }
-
-    const resolvedFullName =
-      profileData?.full_name ||
-      data.user.user_metadata?.full_name ||
-      artistRecord?.artist_name ||
-      artistRecord?.account_name ||
-      (data.user.email ? data.user.email.split('@')[0] : 'User');
-
-    // Backfill missing profile or stale role for existing accounts
-    if (!profileData) {
-      try {
-        await supabaseAdmin.from('user_profiles').insert({
-          id: data.user.id,
-          full_name: resolvedFullName,
-          email: data.user.email,
-          role: resolvedRole
-        });
-      } catch (_e) {}
-    } else if (profileData.role !== resolvedRole) {
-      try {
-        await supabaseAdmin.from('user_profiles').update({ role: resolvedRole }).eq('id', data.user.id);
-      } catch (_e) {}
-    }
+    // Get user profile to check role
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role, full_name')
+      .eq('id', data.user.id)
+      .single();
 
     res.status(200).json({
       success: true,
       token: data.session.access_token,
       user: {
         id: data.user.id,
-        fullName: resolvedFullName,
+        fullName: profile?.full_name || data.user.user_metadata?.full_name || 'User',
         email: data.user.email,
-        role: resolvedRole,
+        role: profile?.role || 'client',
+        avatarUrl: data.user.user_metadata?.avatar_url || '',
         isEmailVerified: data.user.email_confirmed_at ? true : false
       }
     });
@@ -399,60 +227,23 @@ exports.resendVerification = async (req, res) => {
 // @access  Private
 exports.getMe = async (req, res) => {
   try {
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate');
     const user = req.user;
 
-    const [{ data: profile }, { data: artistRecord }] = await Promise.all([
-      supabaseAdmin
-        .from('user_profiles')
-        .select('*')
-        .eq('id', user.id)
-        .single(),
-      supabaseAdmin
-        .from('artists')
-        .select('*')
-        .eq('user_id', user.id)
-        .single()
-    ]);
-
-    let resolvedRole = profile?.role || 'client';
-    const isArtistActivated = artistRecord?.artist_activated === true ||
-      (artistRecord?.artist_activated === undefined && profile?.role === 'artist');
-    if (artistRecord?.application_status === 'approved' && isArtistActivated) {
-      resolvedRole = 'artist';
-    } else if (resolvedRole === 'artist' && artistRecord?.artist_activated === false) {
-      resolvedRole = 'client';
-    }
-
-    const resolvedFullName =
-      profile?.full_name ||
-      user.user_metadata?.full_name ||
-      artistRecord?.artist_name ||
-      artistRecord?.account_name ||
-      (user.email ? user.email.split('@')[0] : 'User');
-
-    if (!profile) {
-      try {
-        await supabaseAdmin.from('user_profiles').insert({
-          id: user.id,
-          full_name: resolvedFullName,
-          email: user.email,
-          role: resolvedRole
-        });
-      } catch (_e) {}
-    } else if (profile.role !== resolvedRole) {
-      try {
-        await supabaseAdmin.from('user_profiles').update({ role: resolvedRole }).eq('id', user.id);
-      } catch (_e) {}
-    }
+    // Get user profile
+    const { data: profile } = await supabase
+      .from('user_profiles')
+      .select('role, full_name')
+      .eq('id', user.id)
+      .single();
 
     res.status(200).json({
       success: true,
       user: {
         id: user.id,
-        fullName: resolvedFullName,
+        fullName: profile?.full_name || user.user_metadata?.full_name || 'User',
         email: user.email,
-        role: resolvedRole,
+        role: profile?.role || 'client',
+        avatarUrl: user.user_metadata?.avatar_url || '',
         isEmailVerified: user.email_confirmed_at ? true : false,
         createdAt: user.created_at
       }
@@ -581,6 +372,154 @@ exports.signout = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Error signing out'
+    });
+  }
+};
+
+// @desc    Update current user profile (name and/or suggested avatar)
+// @route   PUT /api/auth/profile
+// @access  Private
+exports.updateProfile = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { fullName, avatarUrl } = req.body || {};
+    const updatesMeta = { ...(req.user.user_metadata || {}) };
+
+    if (typeof fullName === 'string' && fullName.trim()) {
+      const trimmedName = fullName.trim().slice(0, 100);
+      updatesMeta.full_name = trimmedName;
+      await supabaseAdmin
+        .from('user_profiles')
+        .upsert({ id: userId, full_name: trimmedName }, { onConflict: 'id' });
+    }
+
+    if (typeof avatarUrl === 'string') {
+      const trimmedAvatar = avatarUrl.trim();
+      if (trimmedAvatar === '' || SUGGESTED_AVATARS.has(trimmedAvatar) || /^https?:\/\//i.test(trimmedAvatar)) {
+        updatesMeta.avatar_url = trimmedAvatar;
+      } else {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid avatar selection'
+        });
+      }
+    }
+
+    const { data: updatedAuth, error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+      user_metadata: updatesMeta
+    });
+
+    if (error) {
+      return res.status(400).json({
+        success: false,
+        message: error.message || 'Unable to update profile'
+      });
+    }
+
+    const { data: profile } = await supabaseAdmin
+      .from('user_profiles')
+      .select('role, full_name')
+      .eq('id', userId)
+      .single();
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile updated successfully',
+      user: {
+        id: userId,
+        fullName: profile?.full_name || updatedAuth?.user?.user_metadata?.full_name || 'User',
+        email: req.user.email,
+        role: profile?.role || 'client',
+        avatarUrl: updatedAuth?.user?.user_metadata?.avatar_url || updatesMeta.avatar_url || '',
+        isEmailVerified: Boolean(req.user.email_confirmed_at)
+      }
+    });
+  } catch (error) {
+    console.error('Update profile error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error updating profile'
+    });
+  }
+};
+
+// @desc    Upload custom profile avatar image
+// @route   POST /api/auth/avatar
+// @access  Private
+exports.uploadAvatar = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select an image file'
+      });
+    }
+
+    if (req.file.size > 5 * 1024 * 1024) {
+      return res.status(400).json({
+        success: false,
+        message: 'Profile image must be under 5MB'
+      });
+    }
+
+    const userId = req.user.id;
+    const ext = path.extname(req.file.originalname || '').toLowerCase() || '.jpg';
+    const fileName = `avatar_${userId}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}${ext}`;
+    let avatarUrl = '';
+
+    if (isSupabaseConfigured) {
+      const { data: buckets } = await supabaseAdmin.storage.listBuckets();
+      if (!Array.isArray(buckets) || !buckets.some(b => b.name === 'profiles')) {
+        await supabaseAdmin.storage.createBucket('profiles', { public: true }).catch(() => {});
+      }
+
+      const { error: uploadError } = await supabaseAdmin.storage
+        .from('profiles')
+        .upload(fileName, req.file.buffer, {
+          contentType: req.file.mimetype || 'image/jpeg',
+          upsert: false,
+          cacheControl: '0'
+        });
+
+      if (uploadError) {
+        return res.status(400).json({
+          success: false,
+          message: uploadError.message || 'Failed to upload profile image'
+        });
+      }
+
+      const { data: urlData } = supabaseAdmin.storage.from('profiles').getPublicUrl(fileName);
+      avatarUrl = `${urlData.publicUrl}?v=${Date.now()}`;
+    } else {
+      avatarUrl = `data:${req.file.mimetype || 'image/jpeg'};base64,${req.file.buffer.toString('base64')}`;
+    }
+
+    const updatesMeta = {
+      ...(req.user.user_metadata || {}),
+      avatar_url: avatarUrl
+    };
+
+    const { error: metaErr } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+      user_metadata: updatesMeta
+    });
+
+    if (metaErr) {
+      return res.status(400).json({
+        success: false,
+        message: metaErr.message || 'Unable to save avatar'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      message: 'Profile image updated successfully',
+      avatarUrl
+    });
+  } catch (error) {
+    console.error('Upload avatar error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error uploading profile image'
     });
   }
 };

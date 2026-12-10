@@ -1,456 +1,207 @@
 // Client Dashboard JavaScript
-document.addEventListener('DOMContentLoaded', async () => {
-    console.log('Client dashboard loaded');
+const API_URL = '/api';
 
-    const rawToken = localStorage.getItem('token');
-    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
-    if (rawToken && !token) {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-    }
-    let user = JSON.parse(localStorage.getItem('user') || '{}');
+let allArtists = [];
+let activeCategory = 'all';
+let galleryLightboxItems = [];
+let lightboxIndex = 0;
 
+document.addEventListener('DOMContentLoaded', () => {
     const filterTabs = document.querySelectorAll('.tab-btn');
     const searchInput = document.querySelector('.search-input');
-    const artistsContainer = document.getElementById('artists-container');
-    const emptyState = document.getElementById('artists-empty-state');
 
-    const userGalleryContainer = document.getElementById('user-gallery-container');
-    const userGalleryEmpty = document.getElementById('user-gallery-empty');
-    const viewAllGalleryBtn = document.getElementById('user-gallery-view-all-btn');
-    const userLightbox = document.getElementById('user-gallery-lightbox');
-    const lbImg = document.getElementById('user-lb-img');
-    const lbTitle = document.getElementById('user-lb-title');
-    const lbDesc = document.getElementById('user-lb-desc');
-    const lbThumbs = document.getElementById('user-lb-thumbs');
-    const lbClose = document.getElementById('user-lb-close');
-    const lbPrev = document.getElementById('user-lb-prev');
-    const lbNext = document.getElementById('user-lb-next');
-
-    let currentCategory = 'All';
-    let currentSearch = '';
-    let allArtists = [];
-    let allUserGallery = [];
-    let filteredUserGallery = [];
-    let activeGalleryIdx = 0;
-
-    // Show small top popup ("Apply for an artist account" or "Cancel")
-    const artistApplyPop = document.getElementById('artist-apply-pop');
-    const popApplyBtn = document.getElementById('top-pop-apply-btn');
-    const popCancelBtn = document.getElementById('top-pop-cancel-btn');
-
-    const artistSignupModal = document.getElementById('artist-signup-modal');
-    const artistSignupModalTitle = document.getElementById('artist-signup-modal-title');
-    const artistSignupModalMessage = document.getElementById('artist-signup-modal-message');
-    const artistSignupModalPrimary = document.getElementById('artist-signup-modal-primary');
-    const artistSignupModalSecondary = document.getElementById('artist-signup-modal-secondary');
-    const artistSignupModalClose = document.getElementById('artist-signup-modal-close');
-
-    let onModalPrimary = () => {
-        window.location.href = 'signup.html?redirect=artist-application.html';
-    };
-    let onModalSecondary = () => {
-        closeArtistSignupModal();
-    };
-
-    function closeArtistSignupModal() {
-        if (artistSignupModal) {
-            artistSignupModal.style.display = 'none';
-            document.body.style.overflow = '';
-        }
-    }
-
-    function openArtistSignupModal(title, message, options = {}) {
-        if (!artistSignupModal) {
-            window.location.href = 'signup.html?redirect=artist-application.html';
-            return;
-        }
-        if (artistSignupModalTitle) artistSignupModalTitle.textContent = title;
-        if (artistSignupModalMessage) artistSignupModalMessage.textContent = message;
-        if (artistSignupModalPrimary) artistSignupModalPrimary.textContent = options.primaryLabel || 'Sign Up First';
-        if (artistSignupModalSecondary) artistSignupModalSecondary.textContent = options.secondaryLabel || 'Cancel';
-        onModalPrimary = typeof options.onPrimary === 'function'
-            ? options.onPrimary
-            : () => { window.location.href = 'signup.html?redirect=artist-application.html'; };
-        onModalSecondary = typeof options.onSecondary === 'function'
-            ? options.onSecondary
-            : closeArtistSignupModal;
-        artistSignupModal.style.display = 'flex';
-        document.body.style.overflow = 'hidden';
-    }
-
-    if (artistSignupModalClose) artistSignupModalClose.addEventListener('click', closeArtistSignupModal);
-    if (artistSignupModalPrimary) artistSignupModalPrimary.addEventListener('click', () => onModalPrimary());
-    if (artistSignupModalSecondary) artistSignupModalSecondary.addEventListener('click', () => onModalSecondary());
-    if (artistSignupModal) {
-        artistSignupModal.addEventListener('click', (e) => {
-            if (e.target === artistSignupModal) closeArtistSignupModal();
-        });
-    }
-
-    if (popApplyBtn) {
-        popApplyBtn.addEventListener('click', (e) => {
-            e.preventDefault();
-            localStorage.removeItem('showArtistApplyPrompt');
-            const activeToken = (localStorage.getItem('token') || '').trim();
-            if (!activeToken || activeToken === 'undefined' || activeToken === 'null') {
-                openArtistSignupModal(
-                    'Sign up first to apply',
-                    'Please sign up for an account first, then sign in to apply as an artist.',
-                    {
-                        primaryLabel: 'Sign Up First',
-                        secondaryLabel: 'Cancel',
-                        onPrimary: () => {
-                            window.location.href = 'signup.html?redirect=artist-application.html';
-                        }
-                    }
-                );
-                return;
-            }
-
-            let signedUser = {};
-            try {
-                signedUser = JSON.parse(localStorage.getItem('user') || '{}');
-            } catch (_err) {}
-            openArtistSignupModal(
-                'Sign up first to apply as an artist',
-                `You are currently signed in${signedUser.email ? ` as ${signedUser.email}` : ''}. Would you like to sign up a new account first to apply as an artist, or apply with this account?`,
-                {
-                    primaryLabel: 'Sign Up First',
-                    secondaryLabel: 'Use Current Account',
-                    onPrimary: () => {
-                        localStorage.removeItem('token');
-                        localStorage.removeItem('user');
-                        window.location.href = 'signup.html?redirect=artist-application.html';
-                    },
-                    onSecondary: () => {
-                        window.location.href = 'artist-application.html';
-                    }
-                }
-            );
-        });
-    }
-
-    if (popCancelBtn) {
-        popCancelBtn.addEventListener('click', () => {
-            localStorage.removeItem('showArtistApplyPrompt');
-            localStorage.setItem('dismissedArtistApplyPrompt', 'true');
-            if (artistApplyPop) artistApplyPop.style.display = 'none';
-        });
-    }
-
-    // Sync signed-in existing account with backend (role, status, application & approvals)
-    if (token) {
-        try {
-            const meRes = await fetch('/api/auth/me', {
-                cache: 'no-store',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (meRes.status === 401 || meRes.status === 403) {
-                const errData = await meRes.json().catch(() => ({}));
-                localStorage.removeItem('token');
-                localStorage.removeItem('user');
-                if (errData.message) sessionStorage.setItem('authNotice', errData.message);
-                window.location.replace('signin.html');
-                return;
-            }
-            if (meRes.ok) {
-                const meData = await meRes.json();
-                if (meData.success && meData.user) {
-                    user = meData.user;
-                    localStorage.setItem('user', JSON.stringify(user));
-                    if (user.role === 'artist') {
-                        window.location.replace('artist-studio.html');
-                        return;
-                    }
-                }
-            }
-        } catch (_err) {}
-
-        let appStatus = null;
-        try {
-            const appRes = await fetch('/api/artists/application', {
-                cache: 'no-store',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (appRes.ok) {
-                const appData = await appRes.json();
-                if (appData.success && appData.application) {
-                    appStatus = appData.application;
-                }
-            }
-        } catch (_err) {}
-
-        const approvedBanner = document.getElementById('artist-approved-banner');
-        let hasPendingApproval = Boolean(
-            appStatus &&
-            appStatus.application_status === 'approved' &&
-            !appStatus.artist_activated &&
-            appStatus.approval_action_status !== 'rejected' &&
-            appStatus.approval_action_status !== 'declined'
-        );
-
-        try {
-            const msgRes = await fetch('/api/messages', {
-                cache: 'no-store',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            if (msgRes.ok) {
-                const msgData = await msgRes.json();
-                const approvalMsg = (msgData.messages || []).find(m => m.type === 'artist_approval');
-                if (approvalMsg) {
-                    hasPendingApproval = approvalMsg.action_status === 'pending';
-                }
-            }
-        } catch (_err) {}
-
-        if (hasPendingApproval) {
-            if (approvedBanner && !document.getElementById('artist-approval-notif-bar')) {
-                approvedBanner.style.display = 'flex';
-            }
-            if (artistApplyPop) artistApplyPop.style.display = 'none';
-        } else if (
-            artistApplyPop &&
-            user.role !== 'artist' &&
-            !appStatus &&
-            (localStorage.getItem('showArtistApplyPrompt') === 'true' ||
-                localStorage.getItem('dismissedArtistApplyPrompt') !== 'true')
-        ) {
-            artistApplyPop.style.display = 'flex';
-        }
-    } else if (
-        artistApplyPop &&
-        (localStorage.getItem('showArtistApplyPrompt') === 'true' ||
-            localStorage.getItem('dismissedArtistApplyPrompt') !== 'true')
-    ) {
-        artistApplyPop.style.display = 'flex';
-    }
-
-    // Filter tab functionality
     filterTabs.forEach(tab => {
         tab.addEventListener('click', () => {
             filterTabs.forEach(t => t.classList.remove('active'));
             tab.classList.add('active');
-            currentCategory = tab.textContent.trim();
-            renderUserGallery();
-            renderArtists();
+            activeCategory = (tab.getAttribute('data-category') || tab.textContent || 'all').trim().toLowerCase();
+            renderFilteredArtists();
         });
     });
 
-    // Search functionality
     if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            currentSearch = e.target.value.trim().toLowerCase();
-            renderUserGallery();
-            renderArtists();
+        searchInput.addEventListener('input', () => {
+            renderFilteredArtists();
         });
     }
 
-    async function loadUserGallery() {
-        try {
-            const res = await fetch('/api/gallery?section=user', { cache: 'no-store' });
-            const data = await res.json();
-            allUserGallery = data.success && Array.isArray(data.images) ? data.images : [];
-        } catch (err) {
-            console.error('Error loading user gallery:', err);
-            allUserGallery = [];
-        }
-        renderUserGallery();
+    initGalleryLightbox();
+    loadArtists();
+    loadClientGallery();
+});
+
+async function loadArtists() {
+    const container = document.getElementById('artists-container');
+    const emptyState = document.getElementById('artists-empty-state');
+    try {
+        const res = await fetch(`${API_URL}/artists?limit=50&_t=${Date.now()}`, { cache: 'no-store' });
+        const data = await res.json();
+        allArtists = data.success && Array.isArray(data.artists) ? data.artists : [];
+        renderFilteredArtists();
+    } catch (error) {
+        console.error('Error fetching artists:', error);
+        if (container) container.innerHTML = '';
+        if (emptyState) emptyState.style.display = 'block';
+    }
+}
+
+function renderFilteredArtists() {
+    const container = document.getElementById('artists-container');
+    const emptyState = document.getElementById('artists-empty-state');
+    const searchInput = document.querySelector('.search-input');
+    const query = (searchInput?.value || '').trim().toLowerCase();
+
+    if (!container) return;
+
+    const filtered = allArtists.filter(artist => {
+        const name = (artist.user_profiles?.full_name || artist.account_name || '').toLowerCase();
+        const specs = Array.isArray(artist.specialties) ? artist.specialties.join(' ').toLowerCase() : '';
+        const bio = (artist.bio || '').toLowerCase();
+        const state = (artist.state || '').toLowerCase();
+
+        const matchesCategory = activeCategory === 'all' ||
+            specs.includes(activeCategory) ||
+            bio.includes(activeCategory) ||
+            (activeCategory === 'portraits' && (specs.includes('charcoal') || specs.includes('pencil') || specs.includes('graphite')));
+
+        const matchesQuery = !query || name.includes(query) || specs.includes(query) || bio.includes(query) || state.includes(query);
+        return matchesCategory && matchesQuery;
+    });
+
+    if (filtered.length === 0) {
+        container.innerHTML = '';
+        if (emptyState) emptyState.style.display = 'block';
+        return;
     }
 
-    function renderUserGallery() {
-        if (!userGalleryContainer) return;
-        let filtered = [...allUserGallery];
+    if (emptyState) emptyState.style.display = 'none';
+    container.innerHTML = filtered.map(createArtistCard).join('');
+}
 
-        if (currentCategory && currentCategory.toLowerCase() !== 'all') {
-            const catLower = currentCategory.toLowerCase();
-            filtered = filtered.filter(item => {
-                const cat = (item.category || '').toLowerCase();
-                return cat === catLower || cat.includes(catLower) || catLower.includes(cat);
-            });
-        }
+function createArtistCard(artist) {
+    const name = artist.user_profiles?.full_name || artist.account_name || 'Artreva Artist';
+    const location = artist.state || 'Nigeria';
+    const specialties = Array.isArray(artist.specialties) && artist.specialties.length > 0
+        ? artist.specialties.join(', ')
+        : 'Graphite & Charcoal';
+    const avatarUrl = artist.avatar_url || artist.user_profiles?.avatar_url || '';
+    const firstPortfolioImg = (artist.portfolio_files || []).find(f => f.file_type !== 'video')?.file_path || '';
+    const initial = name.charAt(0).toUpperCase();
+    const expYears = artist.years_of_experience ?? 0;
 
-        if (currentSearch) {
-            filtered = filtered.filter(item => {
-                const text = `${item.title || ''} ${item.category || ''}`.toLowerCase();
-                return text.includes(currentSearch);
-            });
-        }
+    const avatarMarkup = avatarUrl
+        ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" class="artist-card-avatar-img">`
+        : `<div class="artist-card-avatar-fallback">${escapeHtml(initial)}</div>`;
 
-        filteredUserGallery = filtered;
+    const thumbMarkup = firstPortfolioImg
+        ? `<img src="${escapeHtml(firstPortfolioImg)}" alt="${escapeHtml(name)} artwork" class="artist-thumb-img">`
+        : avatarMarkup;
 
-        if (viewAllGalleryBtn) {
-            viewAllGalleryBtn.style.display = filtered.length > 0 ? 'inline-block' : 'none';
-        }
-
-        if (filtered.length === 0) {
-            userGalleryContainer.innerHTML = '';
-            if (userGalleryEmpty) {
-                userGalleryEmpty.style.display = 'flex';
-                userGalleryEmpty.querySelector('p').textContent = allUserGallery.length === 0
-                    ? 'No gallery pieces published yet.'
-                    : 'No gallery pieces match this filter.';
-            }
-            return;
-        }
-
-        if (userGalleryEmpty) userGalleryEmpty.style.display = 'none';
-        userGalleryContainer.innerHTML = filtered.map((item, idx) => `
-            <div class="user-gallery-card" data-gallery-idx="${idx}">
-                <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title)}" class="user-gallery-thumb">
-                <div class="user-gallery-card-body">
-                    <span class="user-gallery-cat">${escapeHtml(item.category || 'Artwork')}</span>
-                    <h3 class="user-gallery-title">${escapeHtml(item.title || 'Featured Piece')}</h3>
+    return `
+        <div class="artist-card">
+            <div class="artist-thumbnail" onclick="window.location.href='artist-profile.html?id=${encodeURIComponent(artist.id)}'">
+                ${thumbMarkup}
+            </div>
+            <div class="artist-details">
+                <div class="artist-card-header" onclick="window.location.href='artist-profile.html?id=${encodeURIComponent(artist.id)}'">
+                    <div class="artist-mini-avatar">${avatarMarkup}</div>
+                    <div>
+                        <h3 class="artist-card-name">${escapeHtml(name)}</h3>
+                        <p class="artist-card-meta">${escapeHtml(location)} · ${escapeHtml(specialties)}</p>
+                    </div>
+                </div>
+                <p class="artist-card-price">${expYears} yrs experience · ${artist.completed_orders ?? 0} completed pieces</p>
+                <div class="artist-card-actions">
+                    <a href="artist-profile.html?id=${encodeURIComponent(artist.id)}" class="btn-card-secondary">View profile</a>
+                    <a href="messages.html?to=${encodeURIComponent(artist.user_id || artist.id)}" class="btn-card-primary">Message artist</a>
                 </div>
             </div>
+        </div>
+    `;
+}
+
+async function loadClientGallery() {
+    const section = document.getElementById('client-gallery-section');
+    const grid = document.getElementById('client-gallery-grid');
+    if (!section || !grid) return;
+
+    try {
+        const res = await fetch(`${API_URL}/gallery?_t=${Date.now()}`, { cache: 'no-store' });
+        const data = await res.json();
+        if (!data.success || !Array.isArray(data.items) || data.items.length === 0) return;
+
+        galleryLightboxItems = data.items.filter(item => item.imageUrl);
+        if (galleryLightboxItems.length === 0) return;
+
+        section.style.display = 'block';
+        grid.innerHTML = galleryLightboxItems.map((item, idx) => `
+            <button type="button" class="gallery-showcase-tile" data-index="${idx}">
+                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy">
+                <span class="gallery-showcase-caption">${escapeHtml(item.title || 'Artwork')}</span>
+            </button>
         `).join('');
 
-        userGalleryContainer.querySelectorAll('.user-gallery-card').forEach(card => {
-            card.addEventListener('click', () => {
-                const idx = parseInt(card.getAttribute('data-gallery-idx') || '0', 10);
-                openUserLightbox(idx);
+        grid.querySelectorAll('.gallery-showcase-tile').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.getAttribute('data-index'), 10) || 0;
+                openGalleryLightbox(idx);
             });
         });
+    } catch (error) {
+        console.error('Error loading gallery:', error);
     }
+}
 
-    function openUserLightbox(index) {
-        if (!userLightbox || !filteredUserGallery.length) return;
-        activeGalleryIdx = (index + filteredUserGallery.length) % filteredUserGallery.length;
-        updateUserLightbox();
-        userLightbox.style.display = 'flex';
-        document.body.style.overflow = 'hidden';
-    }
+function initGalleryLightbox() {
+    const lightbox = document.getElementById('gallery-lightbox');
+    const closeBtn = document.getElementById('lightbox-close-btn');
+    const prevBtn = document.getElementById('lightbox-prev-btn');
+    const nextBtn = document.getElementById('lightbox-next-btn');
+    if (!lightbox) return;
 
-    function updateUserLightbox() {
-        const item = filteredUserGallery[activeGalleryIdx];
-        if (!item) return;
-        if (lbImg) {
-            lbImg.src = item.image_url;
-            lbImg.alt = item.title || 'Gallery image';
-        }
-        if (lbTitle) {
-            lbTitle.textContent = `${item.title || 'Featured Piece'} (${activeGalleryIdx + 1} / ${filteredUserGallery.length})`;
-        }
-        if (lbDesc) {
-            lbDesc.textContent = item.category || '';
-        }
-        if (lbThumbs) {
-            lbThumbs.innerHTML = filteredUserGallery.map((img, idx) => `
-                <div class="user-lb-thumb ${idx === activeGalleryIdx ? 'active' : ''}" data-lb-idx="${idx}">
-                    <img src="${escapeHtml(img.image_url)}" alt="${escapeHtml(img.title || 'Artwork')}">
-                </div>
-            `).join('');
-            lbThumbs.querySelectorAll('.user-lb-thumb').forEach(el => {
-                el.addEventListener('click', () => {
-                    openUserLightbox(parseInt(el.getAttribute('data-lb-idx') || '0', 10));
-                });
-            });
-        }
-    }
+    if (closeBtn) closeBtn.addEventListener('click', closeGalleryLightbox);
+    if (prevBtn) prevBtn.addEventListener('click', () => stepLightbox(-1));
+    if (nextBtn) nextBtn.addEventListener('click', () => stepLightbox(1));
 
-    function closeUserLightbox() {
-        if (userLightbox) userLightbox.style.display = 'none';
-        document.body.style.overflow = '';
-    }
-
-    if (viewAllGalleryBtn) viewAllGalleryBtn.addEventListener('click', () => openUserLightbox(0));
-    if (lbClose) lbClose.addEventListener('click', closeUserLightbox);
-    if (lbPrev) lbPrev.addEventListener('click', (e) => { e.stopPropagation(); openUserLightbox(activeGalleryIdx - 1); });
-    if (lbNext) lbNext.addEventListener('click', (e) => { e.stopPropagation(); openUserLightbox(activeGalleryIdx + 1); });
-    if (userLightbox) {
-        userLightbox.addEventListener('click', (e) => {
-            if (e.target === userLightbox) closeUserLightbox();
-        });
-    }
-    document.addEventListener('keydown', (e) => {
-        if (userLightbox && userLightbox.style.display === 'flex') {
-            if (e.key === 'Escape') closeUserLightbox();
-            else if (e.key === 'ArrowLeft') openUserLightbox(activeGalleryIdx - 1);
-            else if (e.key === 'ArrowRight') openUserLightbox(activeGalleryIdx + 1);
-        }
+    lightbox.addEventListener('click', (e) => {
+        if (e.target === lightbox) closeGalleryLightbox();
     });
 
-    async function loadArtists() {
-        try {
-            const res = await fetch('/api/artists');
-            const data = await res.json();
-            allArtists = data.success && Array.isArray(data.artists) ? data.artists : [];
-        } catch (err) {
-            console.error('Error loading artists:', err);
-            allArtists = [];
-        }
-        renderArtists();
-    }
+    document.addEventListener('keydown', (e) => {
+        if (lightbox.style.display !== 'flex') return;
+        if (e.key === 'Escape') closeGalleryLightbox();
+        if (e.key === 'ArrowLeft') stepLightbox(-1);
+        if (e.key === 'ArrowRight') stepLightbox(1);
+    });
+}
 
-    function renderArtists() {
-        let filtered = [...allArtists];
+function openGalleryLightbox(index) {
+    if (!galleryLightboxItems.length) return;
+    lightboxIndex = (index + galleryLightboxItems.length) % galleryLightboxItems.length;
+    const item = galleryLightboxItems[lightboxIndex];
+    const lightbox = document.getElementById('gallery-lightbox');
+    const stage = document.getElementById('lightbox-stage');
+    const caption = document.getElementById('lightbox-caption');
+    const counter = document.getElementById('lightbox-counter');
+    if (!lightbox || !stage) return;
 
-        if (currentCategory && currentCategory.toLowerCase() !== 'all') {
-            const catLower = currentCategory.toLowerCase();
-            filtered = filtered.filter(a => {
-                const hasWorkInCat = (a.artworks || []).some(w => (w.category || '').toLowerCase() === catLower);
-                const hasSpec = (a.specialties || []).some(s => s.toLowerCase().includes(catLower));
-                return hasWorkInCat || hasSpec;
-            });
-        }
+    stage.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Artwork')}">`;
+    if (caption) caption.textContent = item.caption || item.title || 'Artreva Gallery';
+    if (counter) counter.textContent = `${lightboxIndex + 1} / ${galleryLightboxItems.length}`;
+    lightbox.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+}
 
-        if (currentSearch) {
-            filtered = filtered.filter(a => {
-                const name = (a.artist_name || a.user_profiles?.full_name || a.account_name || '').toLowerCase();
-                const state = (a.state || '').toLowerCase();
-                const bio = (a.bio || '').toLowerCase();
-                const specs = (a.specialties || []).join(' ').toLowerCase();
-                const worksText = (a.artworks || []).map(w => `${w.title} ${w.category} ${w.description} ${(w.sizes || []).join(' ')}`).join(' ').toLowerCase();
-                return name.includes(currentSearch) || state.includes(currentSearch) || bio.includes(currentSearch) || specs.includes(currentSearch) || worksText.includes(currentSearch);
-            });
-        }
+function stepLightbox(delta) {
+    if (!galleryLightboxItems.length) return;
+    openGalleryLightbox(lightboxIndex + delta);
+}
 
-        if (filtered.length === 0) {
-            artistsContainer.innerHTML = '';
-            if (emptyState) emptyState.style.display = 'flex';
-            return;
-        }
-
-        if (emptyState) emptyState.style.display = 'none';
-        artistsContainer.innerHTML = filtered.map(createArtistCard).join('');
-    }
-
-    function createArtistCard(artist) {
-        const name = artist.artist_name || artist.user_profiles?.full_name || artist.account_name || 'Verified Artist';
-        const location = artist.state || 'Nigeria';
-        const medium = (artist.specialties && artist.specialties.length > 0)
-            ? artist.specialties.join(', ')
-            : 'Hand-drawn art';
-        const startingPrice = Number(artist.starting_price || 25000).toLocaleString();
-        const turnaround = artist.turnaround || '1-2 weeks';
-
-        const works = artist.artworks || [];
-        const firstImageWork = works.find(w => w.media_type !== 'video' && w.media_url);
-        const portfolioImg = (artist.portfolio_files || []).find(f => f.file_type === 'image');
-        const thumbUrl = firstImageWork?.media_url || portfolioImg?.file_path || '';
-
-        const categories = [...new Set(works.map(w => w.category).filter(Boolean))];
-        const catBadges = categories.length > 0
-            ? `<div class="artist-card-tags">${categories.map(c => `<span class="tag-chip">${escapeHtml(c)}</span>`).join('')}</div>`
-            : '';
-
-        return `
-            <div class="artist-card" onclick="window.location.href='artist-profile.html?id=${encodeURIComponent(artist.id)}'">
-                <div class="artist-thumbnail">
-                    ${thumbUrl ? `<img src="${escapeHtml(thumbUrl)}" alt="${escapeHtml(name)}" class="artist-thumb-img">` : '<span>Portfolio</span>'}
-                </div>
-                <div class="artist-details">
-                    <h3 class="artist-card-name">${escapeHtml(name)}</h3>
-                    <p class="artist-card-meta">${escapeHtml(location)} · ${escapeHtml(medium)}</p>
-                    <p class="artist-card-price">From ₦${startingPrice} · ${escapeHtml(turnaround)} · ${works.length} work${works.length === 1 ? '' : 's'}</p>
-                    ${catBadges}
-                </div>
-            </div>
-        `;
-    }
-
-    await Promise.all([loadUserGallery(), loadArtists()]);
-});
+function closeGalleryLightbox() {
+    const lightbox = document.getElementById('gallery-lightbox');
+    if (lightbox) lightbox.style.display = 'none';
+    document.body.style.overflow = '';
+}
 
 function escapeHtml(str) {
     return String(str || '')

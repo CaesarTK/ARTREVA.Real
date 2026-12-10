@@ -2,9 +2,17 @@ const express = require('express');
 const router = express.Router();
 const adminAuthController = require('../controllers/adminAuthController');
 const adminController = require('../controllers/adminController');
-const galleryController = require('../controllers/galleryController');
 const { protectAdmin } = require('../middleware/auth');
-const { galleryUpload } = require('../config/multer');
+const { upload } = require('../config/multer');
+
+const singlePortfolioFile = (req, res, next) => {
+  upload.single('image')(req, res, (err) => {
+    if (err) {
+      return res.status(400).json({ success: false, message: err.message || 'Invalid image file' });
+    }
+    next();
+  });
+};
 
 // Admin authentication
 router.post('/auth/signin', adminAuthController.signin);
@@ -22,25 +30,19 @@ router.delete('/admins/:id', adminAuthController.deleteAdmin);
 // Dashboard statistics
 router.get('/stats', adminController.getDashboardStats);
 
-// Artist applications & account management
+// Artist applications & portfolio management
 router.get('/artists/applications', adminController.getArtistApplications);
 router.get('/artists/applications/:id', adminController.getArtistApplication);
 router.put('/artists/applications/:id/approve', adminController.approveArtistApplication);
 router.put('/artists/applications/:id/reject', adminController.rejectArtistApplication);
-router.put('/artists/:id/status', adminController.updateArtistStatus);
-router.delete('/artists/:id', adminController.deleteArtistAccount);
+router.post('/artists/:id/portfolio', singlePortfolioFile, adminController.addArtistPortfolioFile);
+router.put('/artists/:id/portfolio/:fileId', singlePortfolioFile, adminController.replaceArtistPortfolioFile);
+router.delete('/artists/:id/portfolio/:fileId', adminController.deleteArtistPortfolioFile);
 
 // User management
 router.get('/users', adminController.getAllUsers);
 router.put('/users/:id/status', adminController.updateUserStatus);
 router.put('/users/:id/toggle-status', adminController.toggleUserStatus);
 router.delete('/users/:id', adminController.deleteUser);
-
-// Landing & User gallery management
-router.get('/gallery', galleryController.getGalleryImages);
-router.post('/gallery', galleryUpload, galleryController.addGalleryImage);
-router.put('/gallery/reorder', galleryController.reorderGalleryImages);
-router.put('/gallery/:id', galleryUpload, galleryController.updateGalleryImage);
-router.delete('/gallery/:id', galleryController.deleteGalleryImage);
 
 module.exports = router;

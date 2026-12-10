@@ -4,34 +4,73 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Messages - Artreva</title>
-    <link rel="stylesheet" href="../styles/dashboard.css?v=3">
+    <link rel="stylesheet" href="../styles/dashboard.css">
 </head>
 <body>
     <div class="dashboard-container">
         <!-- Header Section -->
         <header class="dashboard-header">
             <div class="header-card">
-                <div class="logo">Artreva</div>
-                <h1 class="header-title">Messages</h1>
+                <div class="messages-header-row">
+                    <div>
+                        <div class="logo" style="margin-bottom: 0.75rem;">Artreva</div>
+                        <h1 class="header-title">Messages</h1>
+                        <p id="messages-role-subtitle" style="margin-top: 0.45rem; color: rgba(255,255,255,0.78); font-size: 0.95rem;">
+                            Chat directly with artists and clients
+                        </p>
+                    </div>
+                    <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
+                        <a href="artist-profile.html" id="studio-shortcut-btn" class="btn-card-secondary" style="display: none; border-color: rgba(255,255,255,0.45); color: #FFFFFF;">My Studio</a>
+                        <button type="button" id="open-new-message-btn" class="btn-new-message">+ New message</button>
+                    </div>
+                </div>
             </div>
         </header>
 
-        <!-- Messages Section -->
-        <section class="messages-section">
-            <div class="messages-list" id="messages-container">
-                <!-- Messages will be dynamically loaded here -->
-            </div>
+        <div id="messages-banner" class="inline-banner" style="display: none;"></div>
 
-            <!-- Empty State -->
-            <div class="empty-state" id="empty-messages">
-                <svg width="80" height="80" viewBox="0 0 24 24" fill="none" style="margin-bottom: 1rem; opacity: 0.3;">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke="#D94F30" stroke-width="2"/>
-                </svg>
-                <h3 style="color: #2B2D42; margin-bottom: 0.5rem;">No Messages Yet</h3>
-                <p style="color: #666; margin-bottom: 1.5rem;">Start a conversation with an artist about your commission!</p>
-                <a href="client-dashboard.html" style="display: inline-block; background: #D94F30; color: white; padding: 0.75rem 1.5rem; border-radius: 8px; text-decoration: none;">
-                    Explore Artists
-                </a>
+        <!-- Two-Way Messaging Workspace -->
+        <section class="messages-section" style="padding-top: 0.25rem; padding-bottom: 6.5rem;">
+            <div class="messages-workspace" id="messages-workspace">
+                <!-- Left Pane: Conversations List -->
+                <aside class="conversations-pane">
+                    <div class="conversations-pane-header">
+                        <h2>Conversations</h2>
+                        <span id="conversations-count" style="font-size: 0.82rem; color: var(--text-gray);">0</span>
+                    </div>
+                    <div class="conversations-scroll" id="conversations-list">
+                        <div class="empty-state" style="min-height: 220px; padding: 1.5rem;">
+                            <p style="margin-bottom: 0;">Loading conversations...</p>
+                        </div>
+                    </div>
+                </aside>
+
+                <!-- Right Pane: Active Thread -->
+                <div class="chat-pane">
+                    <div class="chat-pane-header" id="chat-pane-header" style="display: none;">
+                        <div class="chat-partner-info">
+                            <div class="convo-avatar" id="chat-partner-avatar">A</div>
+                            <div style="min-width: 0;">
+                                <div class="chat-partner-title" id="chat-partner-name">Conversation</div>
+                                <div class="chat-partner-sub" id="chat-partner-sub"></div>
+                            </div>
+                        </div>
+                        <a href="#" id="chat-partner-profile-link" class="btn-card-secondary" style="display: none;">View profile</a>
+                    </div>
+
+                    <div class="chat-thread-messages" id="chat-thread-messages">
+                        <div class="empty-state" id="chat-empty-prompt" style="min-height: 300px;">
+                            <h3 style="color: #2B2D42;">Select a conversation</h3>
+                            <p>Choose an existing thread on the left or click "+ New message" to message an artist or client.</p>
+                            <button type="button" id="empty-start-chat-btn" class="btn-new-message">Start a conversation</button>
+                        </div>
+                    </div>
+
+                    <form class="chat-composer" id="chat-composer" style="display: none;">
+                        <input type="text" id="chat-message-input" placeholder="Write your message..." maxlength="2000" autocomplete="off" required>
+                        <button type="submit" class="btn-card-primary" id="chat-send-btn" style="padding: 0.8rem 1.35rem;">Send</button>
+                    </form>
+                </div>
             </div>
         </section>
 
@@ -68,7 +107,24 @@
         </nav>
     </div>
 
-    <script src="../scripts/artist-approval-prompt.js?v=1"></script>
+    <!-- New Message / Contact Picker Modal -->
+    <div id="newMessageModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Start a conversation">
+        <div class="artreva-modal-card">
+            <div class="artreva-modal-header">
+                <h3>Start a Conversation</h3>
+                <button type="button" class="artreva-modal-close" id="close-new-msg-modal">&times;</button>
+            </div>
+            <div class="artreva-modal-body">
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <input type="search" id="contact-search-input" class="form-input" placeholder="Search by name or specialty...">
+                </div>
+                <div class="contact-picker-list" id="contact-picker-list">
+                    <p style="color: var(--text-gray); text-align: center; padding: 1rem;">Loading contacts...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="../scripts/messages.js?v=2"></script>
 </body>
 </html>

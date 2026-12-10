@@ -1,234 +1,235 @@
-const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
-const { saveUploadFile } = require('../utils/uploadHelper');
+const { readJson, writeJson } = require('../utils/appStore');
 
-function normalizeSection(val) {
-  return val === 'user' ? 'user' : 'landing';
-}
+const GALLERY_MANIFEST_KEY = 'gallery-manifest.json';
+const GALLERY_BUCKET = 'gallery';
 
-const DEFAULT_LANDING_GALLERY = [
+const DEFAULT_HERO_SLOTS = [
   {
-    id: 'gallery-1',
-    section: 'landing',
-    title: 'Grace in Graphite',
+    id: 'hero-1',
+    slot: 'hero-1',
+    section: 'hero',
+    title: 'Featured Portrait I',
+    caption: 'Hyper-realistic graphite portrait',
+    imageUrl: '/assets/landing-portfolio-1.jpeg',
+    defaultImageUrl: '/assets/landing-portfolio-1.jpeg',
     category: 'Portraits',
-    description: '',
-    image_url: '/assets/landing-portfolio-1.jpeg',
-    sort_order: 1
+    order: 1
   },
   {
-    id: 'gallery-2',
-    section: 'landing',
-    title: 'Tethered Hands',
+    id: 'hero-2',
+    slot: 'hero-2',
+    section: 'hero',
+    title: 'Featured Portrait II',
+    caption: 'Custom charcoal family piece',
+    imageUrl: '/assets/landing-portfolio-2.png',
+    defaultImageUrl: '/assets/landing-portfolio-2.png',
     category: 'Portraits',
-    description: '',
-    image_url: '/assets/landing-portfolio-2.png',
-    sort_order: 2
+    order: 2
   },
   {
-    id: 'gallery-3',
-    section: 'landing',
-    title: 'Radiant Smile',
-    category: 'Portraits',
-    description: '',
-    image_url: '/assets/landing-portfolio-3.jpg',
-    sort_order: 3
+    id: 'hero-3',
+    slot: 'hero-3',
+    section: 'hero',
+    title: 'Featured Decor III',
+    caption: 'Statement living space artwork',
+    imageUrl: '/assets/landing-portfolio-3.jpg',
+    defaultImageUrl: '/assets/landing-portfolio-3.jpg',
+    category: 'Home decor',
+    order: 3
   },
   {
-    id: 'gallery-4',
-    section: 'landing',
-    title: 'Soulful Gaze',
-    category: 'Portraits',
-    description: '',
-    image_url: '/assets/landing-portfolio-4.png',
-    sort_order: 4
+    id: 'hero-4',
+    slot: 'hero-4',
+    section: 'hero',
+    title: 'Featured Work IV',
+    caption: 'Fine pencil editorial artwork',
+    imageUrl: '/assets/landing-portfolio-4.png',
+    defaultImageUrl: '/assets/landing-portfolio-4.png',
+    category: 'Office art',
+    order: 4
   }
 ];
 
-const DEFAULT_USER_GALLERY = DEFAULT_LANDING_GALLERY.map((item, i) => ({
-  ...item,
-  id: `user-gallery-${i + 1}`,
-  section: 'user'
-}));
+const DEFAULT_CATEGORY_SLOTS = [
+  {
+    id: 'cat-portraits',
+    slot: 'cat-portraits',
+    section: 'category',
+    title: 'Portraits',
+    caption: 'Family, friends, and loved ones in fine detail.',
+    imageUrl: '/assets/portrait-example.png',
+    defaultImageUrl: '/assets/portrait-example.png',
+    category: 'Portraits',
+    order: 5
+  },
+  {
+    id: 'cat-home-decor',
+    slot: 'cat-home-decor',
+    section: 'category',
+    title: 'Home decor',
+    caption: 'Statement pieces for living rooms and bedrooms.',
+    imageUrl: '/assets/home-decor-example.jfif',
+    defaultImageUrl: '/assets/home-decor-example.jfif',
+    category: 'Home decor',
+    order: 6
+  },
+  {
+    id: 'cat-office-art',
+    slot: 'cat-office-art',
+    section: 'category',
+    title: 'Office art',
+    caption: 'Artwork for lobbies, meeting rooms, and workspaces.',
+    imageUrl: '/assets/office-art-example.jfif',
+    defaultImageUrl: '/assets/office-art-example.jfif',
+    category: 'Office art',
+    order: 7
+  }
+];
 
-const GALLERY_FALLBACK_FILE = path.resolve(__dirname, '../../data/gallery-fallback.json');
-const GALLERY_OVERRIDES_FILE = path.resolve(__dirname, '../../data/gallery-overrides.json');
+function sanitizeFilename(name) {
+  const ext = path.extname(name || '').toLowerCase() || '.jpg';
+  const base = path.basename(name || 'image', ext).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) || 'image';
+  return `${base}${ext}`;
+}
 
-function writeJsonAtomic(filePath, data) {
+function withCacheBuster(url, versionTs) {
+  if (!url || !/^https?:\/\//i.test(url)) return url;
+  const cleanUrl = url.split('?')[0];
+  return `${cleanUrl}?v=${versionTs || Date.now()}`;
+}
+
+function extractStoragePathFromUrl(url, bucketName) {
+  if (!url) return null;
+  const marker = `/storage/v1/object/public/${bucketName}/`;
+  const idx = url.indexOf(marker);
+  if (idx === -1) return null;
+  return decodeURIComponent(url.slice(idx + marker.length).split('?')[0]);
+}
+
+async function ensureGalleryBucket() {
+  if (!isSupabaseConfigured) return;
   try {
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+    const { data: buckets } = await supabaseAdmin.storage.listBuckets();
+    if (!Array.isArray(buckets) || !buckets.some(b => b.name === GALLERY_BUCKET)) {
+      await supabaseAdmin.storage.createBucket(GALLERY_BUCKET, { public: true });
     }
-    const tmp = `${filePath}.tmp`;
-    fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tmp, filePath);
   } catch (err) {
-    console.error(`Failed to persist ${path.basename(filePath)}:`, err.message);
+    console.warn('Gallery bucket check warning:', err.message);
   }
 }
 
-function readFallbackGallery() {
-  try {
-    if (fs.existsSync(GALLERY_FALLBACK_FILE)) {
-      const raw = fs.readFileSync(GALLERY_FALLBACK_FILE, 'utf8');
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.map(img => ({
-          ...img,
-          section: normalizeSection(img.section),
-          category: img.category || 'Portraits',
-          description: ''
-        }));
+async function loadOrSeedManifest() {
+  const existing = await readJson(GALLERY_MANIFEST_KEY, null);
+  if (existing && Array.isArray(existing.items) && existing.items.length > 0) {
+    return existing;
+  }
+
+  const seededItems = [
+    ...DEFAULT_HERO_SLOTS.map(s => ({ ...s, updatedAt: new Date().toISOString() })),
+    ...DEFAULT_CATEGORY_SLOTS.map(s => ({ ...s, updatedAt: new Date().toISOString() }))
+  ];
+
+  // Also include any pre-existing uploaded images in the Supabase gallery bucket
+  if (isSupabaseConfigured) {
+    try {
+      await ensureGalleryBucket();
+      const { data: files } = await supabaseAdmin.storage.from(GALLERY_BUCKET).list('', { limit: 100 });
+      let orderIdx = seededItems.length + 1;
+      for (const file of (files || [])) {
+        if (!file.name || file.name.startsWith('.')) continue;
+        const { data: urlData } = supabaseAdmin.storage.from(GALLERY_BUCKET).getPublicUrl(file.name);
+        if (urlData?.publicUrl) {
+          seededItems.push({
+            id: `gal-${crypto.createHash('md5').update(file.name).digest('hex').slice(0, 10)}`,
+            slot: 'community',
+            section: 'gallery',
+            title: 'Gallery Artwork',
+            caption: 'Curated Artreva piece',
+            imageUrl: urlData.publicUrl,
+            storagePath: file.name,
+            category: 'Curated',
+            order: orderIdx++,
+            updatedAt: file.updated_at || file.created_at || new Date().toISOString()
+          });
+        }
       }
+    } catch (err) {
+      console.warn('Could not list existing gallery bucket files:', err.message);
     }
-  } catch (_err) {}
-  const seeded = [...DEFAULT_LANDING_GALLERY, ...DEFAULT_USER_GALLERY].map(item => ({
-    ...item,
-    created_at: new Date().toISOString()
-  }));
-  writeJsonAtomic(GALLERY_FALLBACK_FILE, seeded);
-  return seeded;
+  }
+
+  const manifest = { items: seededItems, updatedAt: new Date().toISOString() };
+  await writeJson(GALLERY_MANIFEST_KEY, manifest);
+  return manifest;
 }
 
-function writeFallbackGallery(items) {
-  writeJsonAtomic(GALLERY_FALLBACK_FILE, items);
-}
+async function uploadToGalleryBucket(file, prefix = 'gallery') {
+  const safeName = sanitizeFilename(file.originalname);
+  const objectPath = `${prefix}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}_${safeName}`;
 
-function readGalleryOverrides() {
-  try {
-    if (fs.existsSync(GALLERY_OVERRIDES_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(GALLERY_OVERRIDES_FILE, 'utf8'));
-      if (parsed && typeof parsed === 'object') {
-        return {
-          updates: parsed.updates && typeof parsed.updates === 'object' ? parsed.updates : {},
-          deleted: Array.isArray(parsed.deleted) ? parsed.deleted : []
-        };
-      }
-    }
-  } catch (_err) {}
-  return { updates: {}, deleted: [] };
-}
+  if (!isSupabaseConfigured) {
+    const b64 = file.buffer.toString('base64');
+    return {
+      storagePath: objectPath,
+      publicUrl: `data:${file.mimetype || 'image/jpeg'};base64,${b64}`
+    };
+  }
 
-function writeGalleryOverrides(overrides) {
-  writeJsonAtomic(GALLERY_OVERRIDES_FILE, overrides);
-}
-
-function applyOverridesAndMerge(dbItems, requestedSection) {
-  const overrides = readGalleryOverrides();
-  const deletedSet = new Set(overrides.deleted || []);
-
-  const mergedDb = (dbItems || [])
-    .filter(img => !deletedSet.has(img.id))
-    .map(img => {
-      const ov = overrides.updates[img.id];
-      return {
-        ...img,
-        ...(ov || {}),
-        section: normalizeSection((ov && ov.section) || img.section),
-        category: (ov && ov.category) || img.category || 'Portraits',
-        description: ''
-      };
+  await ensureGalleryBucket();
+  const { error } = await supabaseAdmin.storage
+    .from(GALLERY_BUCKET)
+    .upload(objectPath, file.buffer, {
+      contentType: file.mimetype || 'image/jpeg',
+      upsert: false,
+      cacheControl: '0'
     });
 
-  // If Supabase table only has landing rows (or no user rows), supplement with persistent fallback user rows
-  const hasUserRows = mergedDb.some(img => img.section === 'user');
-  if (!hasUserRows && isSupabaseConfigured) {
-    const fallback = readFallbackGallery();
-    const dbIds = new Set(mergedDb.map(i => i.id));
-    const extraUserRows = fallback.filter(
-      img => img.section === 'user' && !dbIds.has(img.id) && !deletedSet.has(img.id)
-    );
-    mergedDb.push(...extraUserRows);
+  if (error) {
+    throw new Error(error.message || 'Failed to upload gallery image');
   }
 
-  // Also include any custom items created in fallback when Supabase insert failed
-  const allIds = new Set(mergedDb.map(i => i.id));
-  if (fs.existsSync(GALLERY_FALLBACK_FILE)) {
-    const fallback = readFallbackGallery();
-    for (const fItem of fallback) {
-      if (fItem.is_custom_fallback && !allIds.has(fItem.id) && !deletedSet.has(fItem.id)) {
-        mergedDb.push(fItem);
-      }
-    }
-  }
-
-  return formatGalleryList(mergedDb, requestedSection);
+  const { data: urlData } = supabaseAdmin.storage.from(GALLERY_BUCKET).getPublicUrl(objectPath);
+  const versionedUrl = withCacheBuster(urlData.publicUrl, Date.now());
+  return {
+    storagePath: objectPath,
+    publicUrl: versionedUrl
+  };
 }
 
-function formatGalleryList(items, requestedSection) {
-  const normalized = (items || [])
-    .map(img => ({
-      ...img,
-      section: normalizeSection(img.section),
-      category: img.category || 'Portraits',
-      description: ''
-    }))
-    .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
-
-  const landingImages = normalized.filter(img => img.section === 'landing');
-  const userImages = normalized.filter(img => img.section === 'user');
-  const resultImages = requestedSection
-    ? normalized.filter(img => img.section === normalizeSection(requestedSection))
-    : normalized;
-
-  return { resultImages, landingImages, userImages };
-}
-
-// @desc    Get gallery images (optionally filtered by section: landing | user)
-// @route   GET /api/gallery?section=landing|user
-// @access  Public / Admin
-exports.getGalleryImages = async (req, res) => {
-  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+// @desc    Get all site gallery items & landing slots
+// @route   GET /api/gallery
+// @access  Public
+exports.getGallery = async (req, res) => {
   try {
-    const requestedSection = req.query.section;
-    const { data: images, error } = await supabaseAdmin
-      .from('gallery_images')
-      .select('*')
-      .order('sort_order', { ascending: true });
+    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.set('Pragma', 'no-cache');
+    res.set('Expires', '0');
 
-    if (error || (isSupabaseConfigured && (!images || images.length === 0))) {
-      const fallback = readFallbackGallery();
-      const formatted = formatGalleryList(fallback, requestedSection);
-      return res.status(200).json({
-        success: true,
-        images: formatted.resultImages,
-        landingImages: formatted.landingImages,
-        userImages: formatted.userImages
-      });
-    }
-
-    const formatted = isSupabaseConfigured
-      ? applyOverridesAndMerge(images, requestedSection)
-      : formatGalleryList(images, requestedSection);
+    const manifest = await loadOrSeedManifest();
+    const items = (manifest.items || []).slice().sort((a, b) => (a.order || 999) - (b.order || 999));
 
     res.status(200).json({
       success: true,
-      images: formatted.resultImages,
-      landingImages: formatted.landingImages,
-      userImages: formatted.userImages
+      items,
+      updatedAt: manifest.updatedAt
     });
   } catch (error) {
     console.error('Get gallery error:', error);
     res.status(500).json({
       success: false,
-      message: 'Error loading gallery images'
+      message: 'Error fetching gallery images'
     });
   }
 };
 
-// @desc    Add a new gallery image via file upload (Admin)
-// @route   POST /api/admin/gallery
+// @desc    Add a new gallery image (Admin)
+// @route   POST /api/gallery
 // @access  Private (Admin)
-exports.addGalleryImage = async (req, res) => {
+exports.addGalleryItem = async (req, res) => {
   try {
-    const section = normalizeSection(req.body.section);
-    const title = (req.body.title || 'Featured Artwork').trim();
-    const category = (req.body.category || 'Portraits').trim();
-    const description = '';
-
     if (!req.file) {
       return res.status(400).json({
         success: false,
@@ -236,335 +237,155 @@ exports.addGalleryImage = async (req, res) => {
       });
     }
 
-    const fileName = `gallery_${section}_${Date.now()}_${req.file.originalname || 'upload.jpg'}`;
-    const imageUrl = await saveUploadFile('gallery', fileName, req.file);
+    const manifest = await loadOrSeedManifest();
+    const { storagePath, publicUrl } = await uploadToGalleryBucket(req.file, 'gallery_admin');
 
-    const { data: existing, error: listErr } = await supabaseAdmin
-      .from('gallery_images')
-      .select('*')
-      .order('sort_order', { ascending: false });
-
-    if (!listErr) {
-      const sectionItems = (existing || []).filter(img => normalizeSection(img.section) === section);
-      const maxOrder = sectionItems.reduce((max, item) => Math.max(max, Number(item.sort_order || 0)), 0);
-
-      const insertPayload = {
-        section,
-        title,
-        category,
-        description,
-        image_url: imageUrl,
-        sort_order: maxOrder + 1
-      };
-
-      const { data: created, error } = await supabaseAdmin
-        .from('gallery_images')
-        .insert(insertPayload)
-        .select()
-        .single();
-
-      if (!error && created) {
-        return res.status(201).json({
-          success: true,
-          message: `Image added to ${section === 'user' ? 'User Page Gallery' : 'Landing Page Images'}`,
-          image: { ...created, category, section, description: '' }
-        });
-      }
-    }
-
-    // Persistent fallback if Supabase table is unavailable or lacks columns/permissions
-    const fallback = readFallbackGallery();
-    const sectionItems = fallback.filter(img => img.section === section);
-    const maxOrder = sectionItems.reduce((max, item) => Math.max(max, Number(item.sort_order || 0)), 0);
-    const createdFallback = {
-      id: `user-gallery-${crypto.randomUUID().slice(0, 8)}`,
-      section,
-      title,
-      category,
-      description: '',
-      image_url: imageUrl,
-      sort_order: maxOrder + 1,
-      is_custom_fallback: isSupabaseConfigured ? true : undefined,
-      created_at: new Date().toISOString()
+    const newItem = {
+      id: `gal-${crypto.randomUUID().slice(0, 8)}`,
+      slot: 'community',
+      section: 'gallery',
+      title: (req.body.title || 'Gallery Artwork').trim(),
+      caption: (req.body.caption || '').trim(),
+      category: (req.body.category || 'Curated').trim(),
+      imageUrl: publicUrl,
+      storagePath,
+      order: (manifest.items?.length || 0) + 1,
+      updatedAt: new Date().toISOString()
     };
-    fallback.push(createdFallback);
-    writeFallbackGallery(fallback);
+
+    manifest.items = [...(manifest.items || []), newItem];
+    manifest.updatedAt = new Date().toISOString();
+    await writeJson(GALLERY_MANIFEST_KEY, manifest);
 
     res.status(201).json({
       success: true,
-      message: `Image added to ${section === 'user' ? 'User Page Gallery' : 'Landing Page Images'}`,
-      image: createdFallback
+      message: 'Gallery image added successfully',
+      item: newItem
     });
   } catch (error) {
-    console.error('Add gallery image error:', error);
+    console.error('Add gallery item error:', error);
     res.status(500).json({
       success: false,
-      message: 'Error adding gallery image'
+      message: error.message || 'Error uploading gallery image'
     });
   }
 };
 
-// @desc    Edit / replace a gallery image (Admin)
-// @route   PUT /api/admin/gallery/:id
+// @desc    Update or replace a gallery image (Admin)
+// @route   PUT /api/gallery/:id
 // @access  Private (Admin)
-exports.updateGalleryImage = async (req, res) => {
+exports.updateGalleryItem = async (req, res) => {
   try {
-    const targetId = req.params.id;
-    const { data: existing, error: fetchErr } = await supabaseAdmin
-      .from('gallery_images')
-      .select('*')
-      .eq('id', targetId)
-      .single();
+    const itemId = req.params.id;
+    const manifest = await loadOrSeedManifest();
+    const index = (manifest.items || []).findIndex(i => i.id === itemId);
 
-    if (!fetchErr && existing) {
-      const fullUpdates = {};
-      if (req.body.title !== undefined) {
-        fullUpdates.title = req.body.title.trim() || existing.title;
-      }
-      if (req.body.category !== undefined) {
-        fullUpdates.category = req.body.category.trim() || 'Portraits';
-      }
-      fullUpdates.description = '';
-      if (req.body.section !== undefined) {
-        fullUpdates.section = normalizeSection(req.body.section);
-      }
-      if (req.body.sort_order !== undefined && !Number.isNaN(Number(req.body.sort_order))) {
-        fullUpdates.sort_order = Number(req.body.sort_order);
-      }
-
-      if (req.file) {
-        const targetSection = fullUpdates.section || normalizeSection(existing.section);
-        const fileName = `gallery_${targetSection}_${Date.now()}_${req.file.originalname || 'edited.jpg'}`;
-        fullUpdates.image_url = await saveUploadFile('gallery', fileName, req.file);
-      }
-
-      // Only send columns that actually exist on the database row so partial Supabase schemas don't error
-      const existingCols = new Set(Object.keys(existing));
-      const dbUpdates = {};
-      const omittedUpdates = {};
-      for (const [k, v] of Object.entries(fullUpdates)) {
-        if (existingCols.has(k)) {
-          dbUpdates[k] = v;
-        } else {
-          omittedUpdates[k] = v;
-        }
-      }
-
-      let dbResult = null;
-      let dbError = null;
-      if (Object.keys(dbUpdates).length > 0) {
-        const resp = await supabaseAdmin
-          .from('gallery_images')
-          .update(dbUpdates)
-          .eq('id', targetId)
-          .select()
-          .single();
-        dbResult = resp.data;
-        dbError = resp.error;
-      }
-
-      if (!dbError && dbResult && Object.keys(omittedUpdates).length === 0) {
-        if (isSupabaseConfigured) {
-          const overrides = readGalleryOverrides();
-          if (overrides.updates[targetId]) {
-            delete overrides.updates[targetId];
-            writeGalleryOverrides(overrides);
-          }
-        }
-        return res.status(200).json({
-          success: true,
-          message: 'Gallery image updated',
-          image: { ...dbResult, description: '' }
-        });
-      }
-
-      if (isSupabaseConfigured) {
-        // Persist any omitted columns or RLS-blocked updates in overrides so GET reflects the save immediately
-        const overrides = readGalleryOverrides();
-        overrides.updates[targetId] = {
-          ...(overrides.updates[targetId] || {}),
-          ...fullUpdates,
-          updated_at: new Date().toISOString()
-        };
-        writeGalleryOverrides(overrides);
-
-        return res.status(200).json({
-          success: true,
-          message: 'Gallery image updated',
-          image: { ...existing, ...(dbResult || {}), ...overrides.updates[targetId], description: '' }
-        });
-      }
-
-      return res.status(400).json({
-        success: false,
-        message: dbError?.message || 'Unable to update gallery image'
-      });
-    }
-
-    if (!isSupabaseConfigured) {
+    if (index === -1) {
       return res.status(404).json({
         success: false,
-        message: 'Gallery image not found'
+        message: 'Gallery item not found'
       });
     }
 
-    // Fallback update when Supabase table doesn't exist or holds fallback defaults
-    const fallback = readFallbackGallery();
-    const idx = fallback.findIndex(item => item.id === targetId);
-    if (idx === -1) {
-      return res.status(404).json({
-        success: false,
-        message: 'Gallery image not found'
-      });
-    }
+    const current = manifest.items[index];
+    let nextImageUrl = current.imageUrl;
+    let nextStoragePath = current.storagePath || extractStoragePathFromUrl(current.imageUrl, GALLERY_BUCKET);
+    const oldStoragePath = nextStoragePath;
 
-    const current = fallback[idx];
-    let nextImageUrl = current.image_url;
     if (req.file) {
-      const targetSection = req.body.section ? normalizeSection(req.body.section) : current.section;
-      const fileName = `gallery_${targetSection}_${Date.now()}_${req.file.originalname || 'edited.jpg'}`;
-      nextImageUrl = await saveUploadFile('gallery', fileName, req.file);
+      const uploaded = await uploadToGalleryBucket(req.file, `gallery_${itemId}`);
+      nextImageUrl = uploaded.publicUrl;
+      nextStoragePath = uploaded.storagePath;
+
+      // Delete old custom file from storage so bucket stays clean and no stale cache remains
+      if (isSupabaseConfigured && oldStoragePath && oldStoragePath !== nextStoragePath) {
+        await supabaseAdmin.storage.from(GALLERY_BUCKET).remove([oldStoragePath]).catch(() => {});
+      }
     }
 
-    const nextItem = {
+    const updatedItem = {
       ...current,
-      title: req.body.title !== undefined ? (req.body.title.trim() || current.title) : current.title,
-      category: req.body.category !== undefined ? (req.body.category.trim() || 'Portraits') : current.category,
-      description: '',
-      section: req.body.section !== undefined ? normalizeSection(req.body.section) : current.section,
-      sort_order: req.body.sort_order !== undefined && !Number.isNaN(Number(req.body.sort_order))
-        ? Number(req.body.sort_order)
-        : current.sort_order,
-      image_url: nextImageUrl,
-      updated_at: new Date().toISOString()
+      title: req.body.title !== undefined ? String(req.body.title).trim() : current.title,
+      caption: req.body.caption !== undefined ? String(req.body.caption).trim() : current.caption,
+      category: req.body.category !== undefined ? String(req.body.category).trim() : current.category,
+      imageUrl: nextImageUrl,
+      storagePath: nextStoragePath,
+      updatedAt: new Date().toISOString()
     };
 
-    fallback[idx] = nextItem;
-    writeFallbackGallery(fallback);
+    manifest.items[index] = updatedItem;
+    manifest.updatedAt = new Date().toISOString();
+    await writeJson(GALLERY_MANIFEST_KEY, manifest);
 
+    res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
-      message: 'Gallery image updated',
-      image: nextItem
+      message: req.file ? 'Gallery image replaced successfully' : 'Gallery item updated successfully',
+      item: updatedItem
     });
   } catch (error) {
-    console.error('Update gallery image error:', error);
+    console.error('Update gallery item error:', error);
     res.status(500).json({
       success: false,
-      message: 'Error updating gallery image'
+      message: error.message || 'Error updating gallery image'
     });
   }
 };
 
-// @desc    Reorder gallery images within a section (Admin)
-// @route   PUT /api/admin/gallery/reorder
+// @desc    Delete gallery image or reset landing slot to default (Admin)
+// @route   DELETE /api/gallery/:id
 // @access  Private (Admin)
-exports.reorderGalleryImages = async (req, res) => {
+exports.deleteGalleryItem = async (req, res) => {
   try {
-    const { orderedIds } = req.body;
-    if (!Array.isArray(orderedIds) || orderedIds.length === 0) {
-      return res.status(400).json({
+    const itemId = req.params.id;
+    const manifest = await loadOrSeedManifest();
+    const index = (manifest.items || []).findIndex(i => i.id === itemId);
+
+    if (index === -1) {
+      return res.status(404).json({
         success: false,
-        message: 'orderedIds array is required'
+        message: 'Gallery item not found'
       });
     }
 
-    let dbUpdated = false;
-    for (let idx = 0; idx < orderedIds.length; idx++) {
-      const { error } = await supabaseAdmin
-        .from('gallery_images')
-        .update({ sort_order: idx + 1 })
-        .eq('id', orderedIds[idx]);
-      if (!error) dbUpdated = true;
+    const current = manifest.items[index];
+    const oldStoragePath = current.storagePath || extractStoragePathFromUrl(current.imageUrl, GALLERY_BUCKET);
+
+    if (isSupabaseConfigured && oldStoragePath) {
+      await supabaseAdmin.storage.from(GALLERY_BUCKET).remove([oldStoragePath]).catch(() => {});
     }
 
-    if (isSupabaseConfigured) {
-      const fallback = readFallbackGallery();
-      let touchedFallback = false;
-      orderedIds.forEach((id, idx) => {
-        const item = fallback.find(i => i.id === id);
-        if (item) {
-          item.sort_order = idx + 1;
-          touchedFallback = true;
-        }
-      });
-      if (touchedFallback) writeFallbackGallery(fallback);
-
-      if (!dbUpdated) {
-        const overrides = readGalleryOverrides();
-        orderedIds.forEach((id, idx) => {
-          overrides.updates[id] = { ...(overrides.updates[id] || {}), sort_order: idx + 1 };
-        });
-        writeGalleryOverrides(overrides);
-      }
-    }
-
-    res.status(200).json({
-      success: true,
-      message: 'Gallery order updated'
-    });
-  } catch (error) {
-    console.error('Reorder gallery error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Error reordering gallery images'
-    });
-  }
-};
-
-// @desc    Remove a gallery image (Admin)
-// @route   DELETE /api/admin/gallery/:id
-// @access  Private (Admin)
-exports.deleteGalleryImage = async (req, res) => {
-  try {
-    const targetId = req.params.id;
-    const { data: existing, error: fetchErr } = await supabaseAdmin
-      .from('gallery_images')
-      .select('id')
-      .eq('id', targetId)
-      .single();
-
-    if (!fetchErr && existing) {
-      const { error: delErr } = await supabaseAdmin
-        .from('gallery_images')
-        .delete()
-        .eq('id', targetId);
-
-      if (delErr && isSupabaseConfigured) {
-        const overrides = readGalleryOverrides();
-        if (!overrides.deleted.includes(targetId)) {
-          overrides.deleted.push(targetId);
-          writeGalleryOverrides(overrides);
-        }
-      }
+    if (current.defaultImageUrl) {
+      // Landing slot: reset back to default asset cleanly
+      manifest.items[index] = {
+        ...current,
+        imageUrl: current.defaultImageUrl,
+        storagePath: null,
+        updatedAt: new Date().toISOString()
+      };
+      manifest.updatedAt = new Date().toISOString();
+      await writeJson(GALLERY_MANIFEST_KEY, manifest);
 
       return res.status(200).json({
         success: true,
-        message: 'Gallery image removed'
+        message: 'Slot reset to default image',
+        item: manifest.items[index]
       });
     }
 
-    if (isSupabaseConfigured) {
-      const fallback = readFallbackGallery();
-      const next = fallback.filter(item => item.id !== targetId);
-      if (next.length !== fallback.length) {
-        writeFallbackGallery(next);
-        return res.status(200).json({
-          success: true,
-          message: 'Gallery image removed'
-        });
-      }
-    }
+    manifest.items.splice(index, 1);
+    manifest.updatedAt = new Date().toISOString();
+    await writeJson(GALLERY_MANIFEST_KEY, manifest);
 
-    return res.status(404).json({
-      success: false,
-      message: 'Gallery image not found'
+    res.status(200).json({
+      success: true,
+      message: 'Gallery image removed successfully'
     });
   } catch (error) {
-    console.error('Delete gallery image error:', error);
+    console.error('Delete gallery item error:', error);
     res.status(500).json({
       success: false,
-      message: 'Error removing gallery image'
+      message: error.message || 'Error removing gallery image'
     });
   }
 };

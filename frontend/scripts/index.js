@@ -1,7 +1,5 @@
 // Landing Page JavaScript
-document.addEventListener('DOMContentLoaded', async () => {
-    console.log('Artreva landing page loaded');
-
+document.addEventListener('DOMContentLoaded', () => {
     // Smooth scrolling for anchor links
     document.querySelectorAll('a[href^="#"]').forEach(anchor => {
         anchor.addEventListener('click', function (e) {
@@ -39,169 +37,143 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     });
 
-    // Gallery & Lightbox functionality
-    const heroGrid = document.getElementById('hero-portfolio-grid');
+    // Lightbox functionality
     const lightbox = document.getElementById('lightbox');
     const lightboxImg = document.getElementById('lightbox-img');
-    const lightboxCaption = document.getElementById('lightbox-caption');
-    const galleryThumbs = document.getElementById('gallery-thumbs');
-    const prevBtn = document.getElementById('gallery-prev-btn');
-    const nextBtn = document.getElementById('gallery-next-btn');
+    const lightboxCaption = document.querySelector('.lightbox-caption');
     const closeBtn = document.querySelector('.lightbox-close');
+    const prevBtn = document.getElementById('lightbox-prev');
+    const nextBtn = document.getElementById('lightbox-next');
+    const clickableImages = document.querySelectorAll('.clickable-image');
 
-    const registrationModal = document.getElementById('registrationModal');
-    const registrationModalTitle = document.getElementById('registrationModalTitle');
-    const registrationModalMessage = document.getElementById('registrationModalMessage');
-    const registerBtn = document.getElementById('registerBtn');
-    const cancelBtn = document.getElementById('cancelBtn');
-    const modalClose = document.querySelector('.modal-close');
+    let currentLightboxList = [];
+    let currentLightboxIdx = 0;
 
-    const cardColors = ['card-yellow-light', 'card-orange', 'card-gray-light', 'card-yellow'];
+    function openLightboxList(list, idx) {
+        if (!Array.isArray(list) || list.length === 0) return;
+        currentLightboxList = list;
+        currentLightboxIdx = (idx + list.length) % list.length;
+        const item = currentLightboxList[currentLightboxIdx];
 
-    function isUserSignedIn() {
-        const raw = localStorage.getItem('token');
-        return Boolean(raw && raw !== 'undefined' && raw !== 'null' && raw.trim().length > 0);
-    }
-
-    function isGalleryIndexLocked(index) {
-        return index >= 1;
-    }
-
-    let modalPrimaryAction = () => {
-        window.location.href = 'signup.html';
-    };
-    let modalSecondaryAction = () => {
-        closeRegistrationModal();
-    };
-
-    function openSignUpModal(titleText, messageText, options = {}) {
-        if (!registrationModal) return;
-        if (registrationModalTitle) {
-            registrationModalTitle.textContent = titleText || 'Register to explore more';
+        lightboxImg.src = item.src;
+        lightboxImg.alt = item.caption || 'Gallery artwork';
+        if (lightboxCaption) {
+            lightboxCaption.textContent = item.caption || '';
+            lightboxCaption.style.display = item.caption ? 'block' : 'none';
         }
-        if (registrationModalMessage) {
-            registrationModalMessage.textContent = messageText || 'Register to explore more and get full view of all images on your account.';
-        }
-        if (registerBtn) {
-            registerBtn.textContent = options.primaryLabel || 'Sign Up Now';
-        }
-        if (cancelBtn) {
-            cancelBtn.textContent = options.secondaryLabel || 'Cancel';
-        }
-        modalPrimaryAction = typeof options.onPrimary === 'function'
-            ? options.onPrimary
-            : () => { window.location.href = 'signup.html'; };
-        modalSecondaryAction = typeof options.onSecondary === 'function'
-            ? options.onSecondary
-            : closeRegistrationModal;
-
-        registrationModal.style.display = 'block';
-        document.body.style.overflow = 'hidden';
-    }
-
-    const LOCK_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
-
-    // Default fallback items matching initial HTML
-    let galleryImages = [
-        { id: 'gallery-1', title: 'Grace in Graphite', image_url: '/assets/landing-portfolio-1.jpeg' },
-        { id: 'gallery-2', title: 'Tethered Hands', image_url: '/assets/landing-portfolio-2.png' },
-        { id: 'gallery-3', title: 'Radiant Smile', image_url: '/assets/landing-portfolio-3.jpg' },
-        { id: 'gallery-4', title: 'Soulful Gaze', image_url: '/assets/landing-portfolio-4.png' }
-    ];
-    let activeGalleryIndex = 0;
-
-    async function loadGallery() {
-        renderHeroCards();
-        try {
-            const res = await fetch('/api/gallery?section=landing', { cache: 'no-store' });
-            const data = await res.json();
-            if (res.ok && data.success && Array.isArray(data.images) && data.images.length > 0) {
-                galleryImages = data.images;
-                renderHeroCards();
-            }
-        } catch (_err) {}
-    }
-
-    function renderHeroCards() {
-        if (!heroGrid) return;
-        const previewItems = galleryImages.slice(0, 4);
-        heroGrid.innerHTML = previewItems.map((item, idx) => {
-            const locked = isGalleryIndexLocked(idx);
-            return `
-                <div class="portfolio-card ${cardColors[idx % cardColors.length]} ${locked ? 'is-locked-card' : 'clickable-image'}" data-index="${idx}" ${locked ? 'title="Register to explore more"' : ''}>
-                    <img src="${escapeHtml(item.image_url)}" alt="${escapeHtml(item.title || `Portfolio work ${idx + 1}`)}" class="portfolio-img">
-                    ${locked ? `<span class="portfolio-lock-badge" aria-label="Register to explore more">${LOCK_ICON_SVG}</span>` : ''}
-                </div>
-            `;
-        }).join('');
-
-        heroGrid.querySelectorAll('.portfolio-card').forEach(card => {
-            card.addEventListener('click', () => {
-                const idx = parseInt(card.getAttribute('data-index') || '0', 10);
-                if (isGalleryIndexLocked(idx)) {
-                    openSignUpModal(
-                        'Register to explore more',
-                        'Register to explore more and enjoy full view of all artworks on your account.'
-                    );
-                    return;
-                }
-                openGalleryAt(idx);
-            });
-        });
-    }
-
-    function openGalleryAt(index) {
-        if (!galleryImages.length) return;
-        const normalizedIndex = (index + galleryImages.length) % galleryImages.length;
-        if (isGalleryIndexLocked(normalizedIndex)) {
-            closeLightbox();
-            openSignUpModal(
-                'Register to explore more',
-                'Register to explore more and enjoy full view of all artworks on your account.'
-            );
-            return;
-        }
-        activeGalleryIndex = normalizedIndex;
-        updateGalleryModal();
+        if (prevBtn) prevBtn.style.display = list.length > 1 ? 'flex' : 'none';
+        if (nextBtn) nextBtn.style.display = list.length > 1 ? 'flex' : 'none';
         lightbox.style.display = 'block';
         document.body.classList.add('lightbox-open');
     }
 
-    function updateGalleryModal() {
-        const item = galleryImages[activeGalleryIndex];
-        if (!item) return;
-
-        lightboxImg.src = item.image_url;
-        lightboxImg.alt = item.title || 'Portfolio artwork';
-        if (lightboxCaption) {
-            lightboxCaption.textContent = item.title || 'Featured Artwork';
-        }
-
-        if (prevBtn) prevBtn.style.display = 'none';
-        if (nextBtn) nextBtn.style.display = 'none';
-        if (galleryThumbs) {
-            galleryThumbs.style.display = 'none';
-            galleryThumbs.innerHTML = '';
-        }
-    }
-
     function closeLightbox() {
-        if (lightbox) lightbox.style.display = 'none';
+        lightbox.style.display = 'none';
         document.body.classList.remove('lightbox-open');
     }
 
     if (prevBtn) {
         prevBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            openGalleryAt(activeGalleryIndex - 1);
+            if (currentLightboxList.length > 1) {
+                openLightboxList(currentLightboxList, currentLightboxIdx - 1);
+            }
         });
     }
 
     if (nextBtn) {
         nextBtn.addEventListener('click', (e) => {
             e.stopPropagation();
-            openGalleryAt(activeGalleryIndex + 1);
+            if (currentLightboxList.length > 1) {
+                openLightboxList(currentLightboxList, currentLightboxIdx + 1);
+            }
         });
+    }
+
+    // Explore More Modal
+    const exploreModal = document.getElementById('exploreModal');
+    const signUpBtn = document.getElementById('signUpBtn');
+    const cancelExploreBtn = document.getElementById('cancelExploreBtn');
+    const modalCloseExplore = document.querySelector('.modal-close-explore');
+
+    clickableImages.forEach((card, index) => {
+        card.addEventListener('click', function () {
+            const isSignedIn = Boolean(localStorage.getItem('token'));
+            if (index === 0 || isSignedIn) {
+                const heroList = Array.from(clickableImages).map(c => ({
+                    src: c.getAttribute('data-image') || c.querySelector('img')?.src || '',
+                    caption: c.querySelector('img')?.alt || 'Portfolio artwork'
+                }));
+                openLightboxList(heroList, index);
+            } else {
+                exploreModal.style.display = 'block';
+                document.body.style.overflow = 'hidden';
+            }
+        });
+    });
+
+    // Load live gallery overrides & featured gallery from /api/gallery
+    loadLandingGallery();
+
+    async function loadLandingGallery() {
+        try {
+            const res = await fetch(`/api/gallery?_t=${Date.now()}`, { cache: 'no-store' });
+            const data = await res.json();
+            if (!data.success || !Array.isArray(data.items)) return;
+
+            const extraGalleryItems = [];
+
+            data.items.forEach(item => {
+                if (item.slot && (item.slot.startsWith('hero-') || item.slot.startsWith('cat-'))) {
+                    const slotEl = document.querySelector(`[data-slot="${item.slot}"]`);
+                    if (slotEl) {
+                        const imgEl = slotEl.querySelector('img');
+                        if (imgEl && item.imageUrl) {
+                            imgEl.src = item.imageUrl;
+                            if (item.title) imgEl.alt = item.title;
+                        }
+                        if (slotEl.hasAttribute('data-image') && item.imageUrl) {
+                            slotEl.setAttribute('data-image', item.imageUrl);
+                        }
+                        if (item.slot.startsWith('cat-')) {
+                            const h3 = slotEl.querySelector('h3');
+                            const p = slotEl.querySelector('p');
+                            if (h3 && item.title) h3.textContent = item.title;
+                            if (p && item.caption) p.textContent = item.caption;
+                        }
+                    }
+                } else if (item.imageUrl) {
+                    extraGalleryItems.push(item);
+                }
+            });
+
+            const gallerySection = document.getElementById('landing-gallery-section');
+            const galleryGrid = document.getElementById('landing-gallery-grid');
+            if (gallerySection && galleryGrid && extraGalleryItems.length > 0) {
+                gallerySection.style.display = 'block';
+                const lightboxPayload = extraGalleryItems.map(g => ({
+                    src: g.imageUrl,
+                    caption: g.caption || g.title || 'Artreva Gallery'
+                }));
+                galleryGrid.innerHTML = extraGalleryItems.map((item, idx) => `
+                    <div class="landing-gallery-card clickable-gallery-card" data-idx="${idx}">
+                        <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery artwork')}" loading="lazy">
+                        <div class="landing-gallery-overlay">
+                            <span>${escapeHtml(item.title || 'Artwork')}</span>
+                        </div>
+                    </div>
+                `).join('');
+
+                galleryGrid.querySelectorAll('.clickable-gallery-card').forEach(card => {
+                    card.addEventListener('click', () => {
+                        const idx = parseInt(card.getAttribute('data-idx'), 10) || 0;
+                        openLightboxList(lightboxPayload, idx);
+                    });
+                });
+            }
+        } catch (err) {
+            console.error('Error loading landing gallery:', err);
+        }
     }
 
     if (closeBtn) {
@@ -210,51 +182,73 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     if (lightbox) {
         lightbox.addEventListener('click', (e) => {
-            if (e.target === lightbox) {
-                closeLightbox();
-            }
+            if (e.target === lightbox) closeLightbox();
         });
     }
 
     document.addEventListener('keydown', (e) => {
         if (lightbox && lightbox.style.display === 'block') {
             if (e.key === 'Escape') closeLightbox();
+            if (e.key === 'ArrowLeft' && currentLightboxList.length > 1) {
+                openLightboxList(currentLightboxList, currentLightboxIdx - 1);
+            }
+            if (e.key === 'ArrowRight' && currentLightboxList.length > 1) {
+                openLightboxList(currentLightboxList, currentLightboxIdx + 1);
+            }
         }
     });
 
-    await loadGallery();
+    if (modalCloseExplore) modalCloseExplore.addEventListener('click', closeExploreModal);
+    if (cancelExploreBtn) cancelExploreBtn.addEventListener('click', closeExploreModal);
+    if (signUpBtn) {
+        signUpBtn.addEventListener('click', () => {
+            window.location.href = 'signup.html';
+        });
+    }
+    if (exploreModal) {
+        exploreModal.addEventListener('click', (e) => {
+            if (e.target === exploreModal) closeExploreModal();
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && exploreModal && exploreModal.style.display === 'block') {
+            closeExploreModal();
+        }
+    });
+
+    function closeExploreModal() {
+        exploreModal.style.display = 'none';
+        document.body.style.overflow = 'auto';
+    }
 
     // Handle "Request a commission" button with custom modal
+    const registrationModal = document.getElementById('registrationModal');
+    const registerBtn = document.getElementById('registerBtn');
+    const cancelBtn = document.getElementById('cancelBtn');
+    const modalClose = document.querySelector('.modal-close');
+
     const requestCommissionBtns = document.querySelectorAll('.btn-primary');
     requestCommissionBtns.forEach(btn => {
         if (btn.textContent.trim().toLowerCase().includes('request')) {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
-                openSignUpModal(
-                    'Registration Required',
-                    'Please register to continue the commission request process.'
-                );
+                registrationModal.style.display = 'block';
+                document.body.style.overflow = 'hidden';
             });
         }
     });
 
     if (modalClose) modalClose.addEventListener('click', closeRegistrationModal);
-    if (cancelBtn) {
-        cancelBtn.addEventListener('click', () => {
-            modalSecondaryAction();
-        });
-    }
+    if (cancelBtn) cancelBtn.addEventListener('click', closeRegistrationModal);
     if (registerBtn) {
         registerBtn.addEventListener('click', () => {
-            modalPrimaryAction();
+            window.location.href = 'signup.html';
         });
     }
-
     if (registrationModal) {
         registrationModal.addEventListener('click', (e) => {
-            if (e.target === registrationModal) {
-                closeRegistrationModal();
-            }
+            if (e.target === registrationModal) closeRegistrationModal();
         });
     }
 
@@ -269,53 +263,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         document.body.style.overflow = 'auto';
     }
 
-    // Require sign up before artist application (prompting even if an older user session exists)
-    document.querySelectorAll('a[href="artist-application.html"]').forEach(link => {
-        link.addEventListener('click', (e) => {
-            e.preventDefault();
-            if (!isUserSignedIn()) {
-                openSignUpModal(
-                    'Sign up first to apply',
-                    'Please sign up for an account first, then sign in to apply as an artist.',
-                    {
-                        primaryLabel: 'Sign Up First',
-                        secondaryLabel: 'Cancel',
-                        onPrimary: () => {
-                            window.location.href = 'signup.html?redirect=artist-application.html';
-                        }
-                    }
-                );
-                return;
-            }
-            let currentUser = {};
-            try {
-                currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-            } catch (_err) {}
-            const accountLabel = currentUser.email ? ` (${currentUser.email})` : '';
-            openSignUpModal(
-                'Sign up first to apply as an artist',
-                `You are currently signed in${accountLabel}. Sign up a new account first to apply as an artist, or continue with your current account.`,
-                {
-                    primaryLabel: 'Sign Up First',
-                    secondaryLabel: 'Continue Current Account',
-                    onPrimary: () => {
-                        localStorage.removeItem('token');
-                        localStorage.removeItem('user');
-                        window.location.href = 'signup.html?redirect=artist-application.html';
-                    },
-                    onSecondary: () => {
-                        window.location.href = 'artist-application.html';
-                    }
-                }
-            );
-        });
-    });
+    function escapeHtml(str) {
+        return String(str || '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
 });
-
-function escapeHtml(str) {
-    return String(str || '')
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
-}

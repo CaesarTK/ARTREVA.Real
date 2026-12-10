@@ -2,73 +2,66 @@
 const API_URL = '/api';
 
 let allApplications = [];
-const expandedArtistIds = new Set();
-const openRejectBoxIds = new Set();
-let pendingArtistAction = null;
-
-const DECLARATION_TEXTS = [
-    'At least 18 years old and submitted details are true and complete.',
-    'Every submitted work is own work, created by hand.',
-    'No generative AI, traced/copied work, or unpermitted material.',
-    'Keeps copyright in work; customer owns physical piece once paid.',
-    'Read and agreed to Artreva Terms and Conditions for Artists.',
-    'Understands new artists start on a 14-day trial with max 2 open orders.',
-    'Understands commission is 10% on custom portraits and 12% on home decor/finished works.',
-    'Consents to Artreva using details for identity verification, review, and payouts.'
-];
-
-const ART_TYPE_LABELS = {
-    customPortraits: 'Custom portraits',
-    homeDecor: 'Home decor and finished works',
-    other: 'Other'
-};
+let activeApplicationId = null;
+let pendingReplaceTarget = null;
+let portfolioLightboxItems = [];
+let portfolioLightboxIndex = 0;
 
 document.addEventListener('DOMContentLoaded', () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
     const adminToken = localStorage.getItem('adminToken');
+    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
         window.location.href = 'admin-signin.html';
         return;
+    }
+
+    const adminProfile = document.querySelector('.admin-profile');
+    if (adminProfile) {
+        const avatar = adminProfile.querySelector('.admin-avatar');
+        const label = adminProfile.querySelector('span');
+        const name = storedAdmin.fullName || 'Admin';
+        if (avatar) avatar.textContent = name.charAt(0).toUpperCase();
+        if (label) label.textContent = name;
+
+        adminProfile.addEventListener('click', () => {
+            const logoutModal = document.getElementById('adminLogoutModal');
+            if (logoutModal) logoutModal.style.display = 'flex';
+        });
+    }
+
+    const cancelLogout = document.getElementById('cancel-admin-logout');
+    const confirmLogout = document.getElementById('confirm-admin-logout');
+    if (cancelLogout) {
+        cancelLogout.addEventListener('click', () => {
+            const logoutModal = document.getElementById('adminLogoutModal');
+            if (logoutModal) logoutModal.style.display = 'none';
+        });
+    }
+    if (confirmLogout) {
+        confirmLogout.addEventListener('click', () => {
+            localStorage.removeItem('adminToken');
+            localStorage.removeItem('admin');
+            localStorage.removeItem('adminLoggedIn');
+            localStorage.removeItem('adminEmail');
+            window.location.href = 'admin-signin.html';
+        });
     }
 
     loadApplications();
 
     // Filters
     const searchInput = document.getElementById('artistSearch');
-    const topSearchInput = document.getElementById('topArtistSearch');
     const statusFilter = document.getElementById('statusFilter');
     const specialtyFilter = document.getElementById('specialtyFilter');
     const sortFilter = document.getElementById('sortFilter');
-
-    if (topSearchInput && searchInput) {
-        topSearchInput.addEventListener('input', () => {
-            searchInput.value = topSearchInput.value;
-            applyFilters();
-        });
-        searchInput.addEventListener('input', () => {
-            topSearchInput.value = searchInput.value;
-        });
-    }
 
     [searchInput, statusFilter, specialtyFilter, sortFilter].forEach(el => {
         if (!el) return;
         const evt = el.tagName === 'INPUT' ? 'input' : 'change';
         el.addEventListener(evt, applyFilters);
     });
-
-    // Confirmation modal controls
-    const cancelModalBtn = document.getElementById('artist-confirm-cancel');
-    const proceedModalBtn = document.getElementById('artist-confirm-proceed');
-    if (cancelModalBtn) cancelModalBtn.addEventListener('click', closeArtistConfirmModal);
-    if (proceedModalBtn) {
-        proceedModalBtn.addEventListener('click', async () => {
-            const action = pendingArtistAction;
-            closeArtistConfirmModal();
-            if (typeof action === 'function') {
-                await action();
-            }
-        });
-    }
 
     // Invite artist button
     const inviteBtn = document.querySelector('.invite-artist-btn');
@@ -78,43 +71,66 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Admin profile sign out
-    const adminProfile = document.querySelector('.admin-profile');
-    if (adminProfile) {
-        adminProfile.addEventListener('click', () => {
-            localStorage.removeItem('adminToken');
-            localStorage.removeItem('admin');
-            localStorage.removeItem('adminLoggedIn');
-            localStorage.removeItem('adminEmail');
-            window.location.href = 'admin-signin.html';
+    // Modal controls
+    const modal = document.getElementById('applicationModal');
+    const closeTopBtn = document.getElementById('close-application-modal');
+    const closeFooterBtn = document.getElementById('modal-close-footer-btn');
+    const approveBtn = document.getElementById('modal-approve-btn');
+    const rejectOpenBtn = document.getElementById('modal-reject-open-btn');
+    const cancelRejectBtn = document.getElementById('cancel-reject-btn');
+    const confirmRejectBtn = document.getElementById('confirm-reject-btn');
+
+    if (closeTopBtn) closeTopBtn.addEventListener('click', closeApplicationModal);
+    if (closeFooterBtn) closeFooterBtn.addEventListener('click', closeApplicationModal);
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeApplicationModal();
         });
     }
-});
 
-function showFeedbackBanner(message, type = 'success') {
-    const banner = document.getElementById('adminFeedbackBanner');
-    const textEl = document.getElementById('adminFeedbackText');
-    if (!banner || !textEl) return;
-    banner.className = `admin-feedback-banner visible ${type}`;
-    textEl.textContent = message;
-}
-
-function hideFeedbackBanner() {
-    const banner = document.getElementById('adminFeedbackBanner');
-    if (banner) {
-        banner.className = 'admin-feedback-banner';
+    if (approveBtn) {
+        approveBtn.addEventListener('click', async () => {
+            if (activeApplicationId) {
+                await approveArtist(activeApplicationId);
+            }
+        });
     }
-}
+
+    if (rejectOpenBtn) {
+        rejectOpenBtn.addEventListener('click', () => {
+            showRejectBox();
+        });
+    }
+
+    if (cancelRejectBtn) {
+        cancelRejectBtn.addEventListener('click', () => {
+            const box = document.getElementById('modal-reject-section');
+            if (box) box.style.display = 'none';
+        });
+    }
+
+    if (confirmRejectBtn) {
+        confirmRejectBtn.addEventListener('click', async () => {
+            if (!activeApplicationId) return;
+            const reasonEl = document.getElementById('modal-reject-reason');
+            const reason = (reasonEl?.value || '').trim() || 'Application did not meet current portfolio criteria';
+            await submitRejection(activeApplicationId, reason);
+        });
+    }
+
+    initPortfolioControls();
+});
 
 async function loadApplications() {
     const adminToken = localStorage.getItem('adminToken');
     const tbody = document.getElementById('artistsTableBody');
 
     try {
-        const res = await fetch(`${API_URL}/admin/artists/applications?status=all&limit=100`, {
+        const res = await fetch(`${API_URL}/admin/artists/applications?status=all&limit=100&_t=${Date.now()}`, {
             headers: {
                 'Authorization': `Bearer ${adminToken}`
-            }
+            },
+            cache: 'no-store'
         });
 
         if (res.status === 401 || res.status === 403) {
@@ -129,6 +145,7 @@ async function loadApplications() {
         applyFilters();
     } catch (error) {
         console.error('Error loading artist applications:', error);
+        showBanner('Error loading artist applications.', true);
         if (tbody) {
             tbody.innerHTML = `
                 <tr class="empty-state-row">
@@ -149,11 +166,10 @@ function applyFilters() {
 
     if (query) {
         filtered = filtered.filter(app => {
-            const form = app.application_form || {};
-            const name = (app.artist_name || form.artistName || form.fullLegalName || app.user_profiles?.full_name || app.account_name || '').toLowerCase();
-            const email = (form.emailAddress || app.user_profiles?.email || '').toLowerCase();
-            const state = (form.cityState || app.state || '').toLowerCase();
-            const phone = (form.phoneNumber || app.phone_number || '').toLowerCase();
+            const name = (app.user_profiles?.full_name || app.account_name || '').toLowerCase();
+            const email = (app.user_profiles?.email || '').toLowerCase();
+            const state = (app.state || '').toLowerCase();
+            const phone = (app.phone_number || '').toLowerCase();
             return name.includes(query) || email.includes(query) || state.includes(query) || phone.includes(query);
         });
     }
@@ -161,12 +177,8 @@ function applyFilters() {
     if (statusVal) {
         filtered = filtered.filter(app => {
             const st = (app.application_status || '').toLowerCase();
-            const acct = (app.account_status || app.user_status || 'active').toLowerCase();
-            if (statusVal === 'suspended') return acct === 'suspended';
-            if (statusVal === 'deactivated') return acct === 'deactivated';
-            if (statusVal === 'verified' || statusVal === 'active') return st === 'approved' && acct === 'active';
-            if (statusVal === 'pending') return st === 'pending' && acct === 'active';
-            if (statusVal === 'rejected') return st === 'rejected';
+            if (statusVal === 'verified' || statusVal === 'active') return st === 'approved';
+            if (statusVal === 'suspended' || statusVal === 'deactivated') return st === 'rejected';
             return st === statusVal;
         });
     }
@@ -175,14 +187,12 @@ function applyFilters() {
         filtered = filtered.filter(app => {
             const specs = Array.isArray(app.specialties) ? app.specialties.join(' ').toLowerCase() : '';
             const bio = (app.bio || '').toLowerCase();
-            const artTypes = Array.isArray(app.application_form?.artTypes) ? app.application_form.artTypes.join(' ').toLowerCase() : '';
-            const target = specialtyVal.replace('-', ' ');
-            return specs.includes(target) || bio.includes(target) || artTypes.includes(target);
+            return specs.includes(specialtyVal.replace('-', ' ')) || bio.includes(specialtyVal.replace('-', ' '));
         });
     }
 
     if (sortVal === 'name') {
-        filtered.sort((a, b) => (a.artist_name || a.user_profiles?.full_name || a.account_name || '').localeCompare(b.artist_name || b.user_profiles?.full_name || b.account_name || ''));
+        filtered.sort((a, b) => (a.user_profiles?.full_name || a.account_name || '').localeCompare(b.user_profiles?.full_name || b.account_name || ''));
     } else if (sortVal === 'rating') {
         filtered.sort((a, b) => (b.rating || 0) - (a.rating || 0));
     } else {
@@ -219,34 +229,26 @@ function renderApplications(applications) {
     }
 
     tbody.innerHTML = applications.map(app => {
-        const form = app.application_form || {};
-        const displayName = app.artist_name || form.artistName || app.user_profiles?.full_name || app.account_name || 'Artist Applicant';
-        const subline = form.emailAddress || app.user_profiles?.email || `${app.phone_number || ''} · ${app.state || ''}`.trim();
+        const displayName = app.user_profiles?.full_name || app.account_name || 'Artist Applicant';
+        const subline = app.user_profiles?.email || `${app.phone_number || ''} · ${app.state || ''}`.trim();
         const initial = displayName.charAt(0).toUpperCase();
         const specialty = Array.isArray(app.specialties) && app.specialties.length > 0
             ? app.specialties.join(', ')
-            : (form.mainMedium || 'Custom art');
+            : 'Custom art';
         const status = (app.application_status || 'pending').toLowerCase();
-        const accountStatus = (app.account_status || app.user_status || 'active').toLowerCase();
-
-        let badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
-        let statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
-        if (accountStatus === 'suspended') {
-            badgeClass = 'suspended';
-            statusLabel = 'Suspended';
-        } else if (accountStatus === 'deactivated') {
-            badgeClass = 'deactivated';
-            statusLabel = 'Deactivated';
-        }
-
+        const badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
+        const statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
         const joinedDate = app.created_at ? new Date(app.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-        const isExpanded = expandedArtistIds.has(app.id);
+        const avatarUrl = app.avatar_url || app.user_profiles?.avatar_url || '';
+        const avatarHtml = avatarUrl
+            ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(displayName)}" class="artist-avatar">`
+            : `<div class="artist-avatar-placeholder">${escapeHtml(initial)}</div>`;
 
         return `
-            <tr class="artist-summary-row ${isExpanded ? 'is-expanded' : ''}" data-artist-row="${escapeHtml(app.id)}">
+            <tr>
                 <td>
                     <div class="artist-info">
-                        <div class="artist-avatar-placeholder">${escapeHtml(initial)}</div>
+                        ${avatarHtml}
                         <div class="artist-details">
                             <span class="artist-name">${escapeHtml(displayName)}</span>
                             <span class="artist-email">${escapeHtml(subline)}</span>
@@ -259,24 +261,14 @@ function renderApplications(applications) {
                 <td>${app.years_of_experience ?? 0} yrs exp</td>
                 <td>
                     <div class="action-buttons">
-                        ${status === 'pending' && accountStatus === 'active' ? `
-                            <button type="button" class="btn-view btn-approve-inline" onclick="approveArtist('${escapeHtml(app.id)}')">Approve</button>
-                            <button type="button" class="btn-view btn-reject-inline" onclick="openRejectPrompt('${escapeHtml(app.id)}')">Reject</button>
+                        ${status === 'pending' ? `
+                            <button type="button" class="btn-view" style="background:#D1FAE5;color:#065F46;border-color:#A7F3D0;" onclick="approveArtist('${app.id}')">Approve</button>
+                            <button type="button" class="btn-view" style="background:#FEE2E2;color:#991B1B;border-color:#FCA5A5;" onclick="rejectArtist('${app.id}')">Reject</button>
                         ` : ''}
-                        ${accountStatus === 'active' ? `
-                            <button type="button" class="btn-view btn-suspend-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'suspended')">Suspend</button>
-                            <button type="button" class="btn-view btn-deactivate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'deactivated')">Deactivate</button>
-                        ` : `
-                            <button type="button" class="btn-view btn-activate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'active')">Activate</button>
-                        `}
-                        <button type="button" class="btn-view btn-delete-inline" onclick="promptDeleteArtist('${escapeHtml(app.id)}')">Delete</button>
-                        <button type="button" class="btn-view ${isExpanded ? 'is-open' : ''}" aria-expanded="${isExpanded}" onclick="viewApplicationDetails('${escapeHtml(app.id)}')">
-                            ${isExpanded ? 'Hide &#9652;' : 'View &#9662;'}
-                        </button>
+                        <button type="button" class="btn-view" onclick="viewApplicationDetails('${app.id}')">View</button>
                     </div>
                 </td>
             </tr>
-            ${isExpanded ? renderApplicationDropdownRow(app) : ''}
         `;
     }).join('');
 
@@ -284,298 +276,6 @@ function renderApplications(applications) {
         resultsCount.textContent = `Showing ${applications.length} artist${applications.length === 1 ? '' : 's'}`;
         resultsCount.style.display = 'block';
     }
-}
-
-function renderApplicationDropdownRow(app) {
-    const form = app.application_form || {};
-    const status = (app.application_status || 'pending').toLowerCase();
-    const accountStatus = (app.account_status || app.user_status || 'active').toLowerCase();
-    let badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
-    let statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
-    if (accountStatus === 'suspended') {
-        badgeClass = 'suspended';
-        statusLabel = 'Suspended';
-    } else if (accountStatus === 'deactivated') {
-        badgeClass = 'deactivated';
-        statusLabel = 'Deactivated';
-    }
-    const isRejectOpen = openRejectBoxIds.has(app.id);
-
-    const fullLegalName = form.fullLegalName || app.user_profiles?.full_name || 'N/A';
-    const artistName = form.artistName || app.artist_name || app.account_name || 'N/A';
-    const dob = form.dateOfBirth || 'Not provided';
-    const phone = form.phoneNumber || app.phone_number || 'N/A';
-    const email = form.emailAddress || app.user_profiles?.email || 'N/A';
-    const state = form.cityState || app.state || 'N/A';
-    const address = form.fullAddress || app.address || 'N/A';
-
-    const bankName = form.bankName || app.bank_name || 'N/A';
-    const accountNumber = form.accountNumber || app.account_number || 'N/A';
-    const accountName = form.accountName || app.account_name || 'N/A';
-
-    const rawArtTypes = Array.isArray(form.artTypes) ? form.artTypes : [];
-    const artTypeTags = rawArtTypes.map(type => {
-        if (type === 'other' && form.artTypeOther) {
-            return `Other: ${form.artTypeOther}`;
-        }
-        return ART_TYPE_LABELS[type] || type;
-    });
-
-    const mainMedium = form.mainMedium || (Array.isArray(app.specialties) ? app.specialties.join(', ') : '') || 'N/A';
-    const yearsExp = form.yearsExperience ?? app.years_of_experience ?? 0;
-    const aboutWork = form.aboutWork || app.bio || 'Not provided';
-    const sizingPricing = form.sizingPricing || `Starting at ₦${Number(app.starting_price || 25000).toLocaleString()} · Turnaround: ${app.turnaround || '1-2 weeks'}`;
-    const orderCapacity = form.orderCapacity ?? app.completed_orders ?? 0;
-
-    const portfolioFiles = Array.isArray(app.portfolio_files) ? app.portfolio_files : [];
-    const artworks = Array.isArray(app.artworks) ? app.artworks : [];
-    const submittedAt = app.created_at ? new Date(app.created_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : 'N/A';
-    const approvedAt = app.approved_at ? new Date(app.approved_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : null;
-
-    const declarationsObj = form.declarations || {};
-    const hasDeclarationSnapshot = Object.keys(declarationsObj).length > 0;
-    const declarationsAgreedCount = hasDeclarationSnapshot
-        ? DECLARATION_TEXTS.filter((_, idx) => Boolean(declarationsObj[`declaration${idx + 1}`])).length
-        : (app.signature ? 8 : 0);
-
-    return `
-        <tr class="artist-dropdown-row" data-dropdown-for="${escapeHtml(app.id)}">
-            <td colspan="6">
-                <div class="artist-dropdown-panel">
-                    <div class="app-detail-header">
-                        <div class="app-detail-title-group">
-                            <h3>Artist Application Form &mdash; ${escapeHtml(artistName)}</h3>
-                            <div class="app-detail-meta">
-                                <span><span class="status-badge ${badgeClass}">${statusLabel}</span></span>
-                                <span>Application: <strong>${escapeHtml(status.charAt(0).toUpperCase() + status.slice(1))}</strong></span>
-                                <span>Submitted: <strong>${escapeHtml(submittedAt)}</strong></span>
-                                ${approvedAt ? `<span>Approved: <strong>${escapeHtml(approvedAt)}</strong></span>` : ''}
-                                ${status === 'approved' ? `<span>Artist Page: <strong>${app.artist_activated ? 'Activated' : 'Awaiting artist confirmation'}</strong></span>` : ''}
-                            </div>
-                        </div>
-                        <div class="app-detail-actions">
-                            ${status === 'pending' && accountStatus === 'active' ? `
-                                <button type="button" class="btn-view btn-approve-inline" onclick="approveArtist('${escapeHtml(app.id)}')">Approve Application</button>
-                                <button type="button" class="btn-view btn-reject-inline" onclick="toggleInlineReject('${escapeHtml(app.id)}')">Reject Application</button>
-                            ` : ''}
-                            ${accountStatus === 'active' ? `
-                                <button type="button" class="btn-view btn-suspend-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'suspended')">Suspend</button>
-                                <button type="button" class="btn-view btn-deactivate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'deactivated')">Deactivate</button>
-                            ` : `
-                                <button type="button" class="btn-view btn-activate-inline" onclick="promptArtistStatus('${escapeHtml(app.id)}', 'active')">Reactivate Account</button>
-                            `}
-                            <button type="button" class="btn-view btn-delete-inline" onclick="promptDeleteArtist('${escapeHtml(app.id)}')">Delete Account</button>
-                            <button type="button" class="btn-view" onclick="viewApplicationDetails('${escapeHtml(app.id)}')">Close Details</button>
-                        </div>
-                    </div>
-
-                    ${status === 'pending' ? `
-                        <div id="reject-box-${escapeHtml(app.id)}" class="app-reject-box ${isRejectOpen ? 'open' : ''}">
-                            <label for="reject-reason-${escapeHtml(app.id)}" style="font-weight:600;color:#991B1B;font-size:0.88rem;">Rejection reason:</label>
-                            <input type="text" id="reject-reason-${escapeHtml(app.id)}" placeholder="Enter reason for declining this application..." value="Portfolio review required">
-                            <button type="button" class="btn-view btn-reject-inline" onclick="confirmRejectArtist('${escapeHtml(app.id)}')">Confirm Reject</button>
-                            <button type="button" class="btn-view" onclick="cancelInlineReject('${escapeHtml(app.id)}')">Cancel</button>
-                        </div>
-                    ` : ''}
-
-                    ${status === 'rejected' && app.rejection_reason ? `
-                        <div class="app-reject-box open" style="margin-bottom:1.25rem;">
-                            <strong style="color:#991B1B;">Rejection Reason:</strong>
-                            <span>${escapeHtml(app.rejection_reason)}</span>
-                        </div>
-                    ` : ''}
-
-                    <div class="app-detail-sections">
-                        <!-- Section 1: Personal Details -->
-                        <div class="app-detail-card">
-                            <div class="app-detail-card-title">
-                                <span>Section 1: Personal Details</span>
-                            </div>
-                            <table class="app-detail-table">
-                                <tbody>
-                                    <tr><th>Full Legal Name</th><td>${escapeHtml(fullLegalName)}</td></tr>
-                                    <tr><th>Artist / Brand Name</th><td>${escapeHtml(artistName)}</td></tr>
-                                    <tr><th>Date of Birth</th><td>${escapeHtml(dob)}</td></tr>
-                                    <tr><th>Phone Number</th><td>${escapeHtml(phone)}</td></tr>
-                                    <tr><th>Email Address</th><td>${escapeHtml(email)}</td></tr>
-                                    <tr><th>City &amp; State</th><td>${escapeHtml(state)}</td></tr>
-                                    <tr><th>Full Address</th><td>${escapeHtml(address)}</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <!-- Signature & Verification -->
-                        <div class="app-detail-card">
-                            <div class="app-detail-card-title">
-                                <span>Verification &amp; Signature</span>
-                            </div>
-                            <table class="app-detail-table">
-                                <tbody>
-                                    ${(bankName && bankName !== 'N/A' && bankName !== 'Not required' && bankName !== 'Not provided') ? `
-                                        <tr><th>Bank Name</th><td>${escapeHtml(bankName)}</td></tr>
-                                        <tr><th>Account Number</th><td>${escapeHtml(accountNumber)}</td></tr>
-                                        <tr><th>Account Name</th><td>${escapeHtml(accountName)}</td></tr>
-                                    ` : ''}
-                                    <tr><th>Applicant Name</th><td>${escapeHtml(form.applicantName || fullLegalName)}</td></tr>
-                                    <tr><th>Signed Signature</th><td><strong>${escapeHtml(form.signature || app.signature || 'N/A')}</strong></td></tr>
-                                    <tr><th>Signature Date</th><td>${escapeHtml(form.signatureDate || (app.created_at ? app.created_at.slice(0, 10) : 'N/A'))}</td></tr>
-                                    <tr><th>Application ID</th><td style="font-family:monospace;font-size:0.82rem;">${escapeHtml(app.id)}</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <!-- Section 3: About Your Art -->
-                        <div class="app-detail-card full-width">
-                            <div class="app-detail-card-title">
-                                <span>Section 3: About Your Art</span>
-                            </div>
-                            <table class="app-detail-table">
-                                <tbody>
-                                    <tr>
-                                        <th>4.1 What They Make</th>
-                                        <td>
-                                            ${artTypeTags.length > 0
-                                                ? `<div class="app-detail-tags">${artTypeTags.map(t => `<span class="app-detail-tag">${escapeHtml(t)}</span>`).join('')}</div>`
-                                                : escapeHtml(mainMedium)}
-                                        </td>
-                                    </tr>
-                                    <tr><th>4.2 Main Medium / Style</th><td>${escapeHtml(mainMedium)}</td></tr>
-                                    <tr><th>4.3 Years of Experience</th><td>${escapeHtml(String(yearsExp))} year(s)</td></tr>
-                                    <tr><th>4.4 About Artist &amp; Work</th><td>${escapeHtml(aboutWork)}</td></tr>
-                                    <tr><th>4.5 Typical Sizes, Price &amp; Turnaround</th><td>${escapeHtml(sizingPricing)}</td></tr>
-                                    <tr><th>4.6 Concurrent Order Capacity</th><td>${escapeHtml(String(orderCapacity))} open order(s) at a time</td></tr>
-                                </tbody>
-                            </table>
-                        </div>
-
-                        <!-- Section 4: Portfolio, Proof & Online Links -->
-                        <div class="app-detail-card full-width">
-                            <div class="app-detail-card-title">
-                                <span>Section 4: Portfolio Files &amp; Online Links</span>
-                                <span>${portfolioFiles.length} file(s) attached</span>
-                            </div>
-                            <div class="app-detail-portfolio-body">
-                                ${portfolioFiles.length > 0 ? `
-                                    <div class="app-detail-portfolio-grid">
-                                        ${portfolioFiles.map(file => {
-                                            const safeUrl = sanitizeUrl(file.file_path);
-                                            if (!safeUrl) return '';
-                                            if (file.file_type === 'video') {
-                                                return `
-                                                    <div class="app-portfolio-item">
-                                                        <video src="${escapeHtml(safeUrl)}" controls preload="metadata"></video>
-                                                        <div class="app-portfolio-caption">Process Video</div>
-                                                    </div>
-                                                `;
-                                            }
-                                            return `
-                                                <div class="app-portfolio-item">
-                                                    <img src="${escapeHtml(safeUrl)}" alt="Portfolio submission" onclick="openMediaModal('${escapeHtml(safeUrl)}')">
-                                                    <div class="app-portfolio-caption">Portfolio Image (Click to view)</div>
-                                                </div>
-                                            `;
-                                        }).join('')}
-                                    </div>
-                                ` : '<p style="color:#6B6B7B;font-size:0.9rem;margin-bottom:1rem;">No portfolio files uploaded with this application.</p>'}
-
-                                ${artworks.length > 0 ? `
-                                    <div style="margin-bottom:1rem;">
-                                        <strong style="font-size:0.88rem;color:#2B2D42;">Studio Works Posted (${artworks.length}):</strong>
-                                        <div class="app-detail-tags" style="margin-top:0.4rem;">
-                                            ${artworks.map(w => `<span class="app-detail-tag">${escapeHtml(w.title)} (${escapeHtml(w.category || 'Art')}) &mdash; ₦${Number(w.price || 0).toLocaleString()}</span>`).join('')}
-                                        </div>
-                                    </div>
-                                ` : ''}
-
-                                <table class="app-detail-table" style="border:1px solid #E5E7EB;border-radius:8px;overflow:hidden;">
-                                    <tbody>
-                                        <tr><th>Instagram</th><td>${renderExternalLink(form.instagramLink)}</td></tr>
-                                        <tr><th>TikTok</th><td>${renderExternalLink(form.tiktokLink)}</td></tr>
-                                        <tr><th>Website or Other</th><td>${renderExternalLink(form.websiteLink)}</td></tr>
-                                        <tr>
-                                            <th>Portfolio Confirmations</th>
-                                            <td>
-                                                <div class="app-detail-tags">
-                                                    <span class="app-check-badge ${form.portfolioConfirm1 ? 'yes' : 'no'}">${form.portfolioConfirm1 ? '✓' : '—'} 6+ portfolio works</span>
-                                                    <span class="app-check-badge ${form.portfolioConfirm2 ? 'yes' : 'no'}">${form.portfolioConfirm2 ? '✓' : '—'} 2+ process proof</span>
-                                                    <span class="app-check-badge ${form.portfolioConfirm3 ? 'yes' : 'no'}">${form.portfolioConfirm3 ? '✓' : '—'} Keep process photos/videos</span>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-
-                        <!-- Section 5: Declarations -->
-                        <div class="app-detail-card full-width">
-                            <div class="app-detail-card-title">
-                                <span>Section 5: Declarations</span>
-                                <span>${declarationsAgreedCount} / ${DECLARATION_TEXTS.length} Agreed</span>
-                            </div>
-                            <table class="app-detail-table">
-                                <tbody>
-                                    ${DECLARATION_TEXTS.map((text, idx) => {
-                                        const checked = hasDeclarationSnapshot
-                                            ? Boolean(declarationsObj[`declaration${idx + 1}`])
-                                            : Boolean(app.signature);
-                                        return `
-                                            <tr>
-                                                <th style="width:140px;">
-                                                    <span class="app-check-badge ${checked ? 'yes' : 'no'}">${checked ? '✓ Agreed' : 'Not ticked'}</span>
-                                                </th>
-                                                <td>${escapeHtml(text)}</td>
-                                            </tr>
-                                        `;
-                                    }).join('')}
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </div>
-            </td>
-        </tr>
-    `;
-}
-
-function viewApplicationDetails(id) {
-    if (expandedArtistIds.has(id)) {
-        expandedArtistIds.delete(id);
-        openRejectBoxIds.delete(id);
-    } else {
-        expandedArtistIds.add(id);
-    }
-    applyFilters();
-}
-
-function openRejectPrompt(id) {
-    expandedArtistIds.add(id);
-    openRejectBoxIds.add(id);
-    applyFilters();
-    const input = document.getElementById(`reject-reason-${id}`);
-    if (input) input.focus();
-}
-
-function toggleInlineReject(id) {
-    if (openRejectBoxIds.has(id)) {
-        openRejectBoxIds.delete(id);
-    } else {
-        openRejectBoxIds.add(id);
-    }
-    const box = document.getElementById(`reject-box-${id}`);
-    if (box) {
-        box.classList.toggle('open', openRejectBoxIds.has(id));
-        if (openRejectBoxIds.has(id)) {
-            const input = document.getElementById(`reject-reason-${id}`);
-            if (input) input.focus();
-        }
-    }
-}
-
-function cancelInlineReject(id) {
-    openRejectBoxIds.delete(id);
-    const box = document.getElementById(`reject-box-${id}`);
-    if (box) box.classList.remove('open');
 }
 
 async function approveArtist(id) {
@@ -587,21 +287,37 @@ async function approveArtist(id) {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            showFeedbackBanner(data.message || 'Unable to approve application.', 'error');
+            showBanner(data.message || 'Unable to approve application.', true);
             return;
         }
-        openRejectBoxIds.delete(id);
-        showFeedbackBanner(data.message || 'Artist application approved!', 'success');
+        closeApplicationModal();
+        showBanner(data.message || 'Artist application approved successfully.', false);
         await loadApplications();
+        window.dispatchEvent(new CustomEvent('adminNotificationsUpdated'));
     } catch (err) {
         console.error('Approve error:', err);
-        showFeedbackBanner('Error approving application.', 'error');
+        showBanner('Error approving application.', true);
     }
 }
 
-async function confirmRejectArtist(id) {
-    const input = document.getElementById(`reject-reason-${id}`);
-    const reason = (input?.value || '').trim() || 'Application declined';
+function rejectArtist(id) {
+    viewApplicationDetails(id);
+    showRejectBox();
+}
+
+function showRejectBox() {
+    const rejectBox = document.getElementById('modal-reject-section');
+    const reasonInput = document.getElementById('modal-reject-reason');
+    if (rejectBox) {
+        rejectBox.style.display = 'block';
+        if (reasonInput) {
+            reasonInput.value = '';
+            reasonInput.focus();
+        }
+    }
+}
+
+async function submitRejection(id, reason) {
     const adminToken = localStorage.getItem('adminToken');
     try {
         const res = await fetch(`${API_URL}/admin/artists/applications/${id}/reject`, {
@@ -614,170 +330,367 @@ async function confirmRejectArtist(id) {
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            showFeedbackBanner(data.message || 'Unable to reject application.', 'error');
+            showBanner(data.message || 'Unable to reject application.', true);
             return;
         }
-        openRejectBoxIds.delete(id);
-        showFeedbackBanner(data.message || 'Artist application rejected.', 'success');
+        closeApplicationModal();
+        showBanner(data.message || 'Artist application rejected.', false);
         await loadApplications();
+        window.dispatchEvent(new CustomEvent('adminNotificationsUpdated'));
     } catch (err) {
         console.error('Reject error:', err);
-        showFeedbackBanner('Error rejecting application.', 'error');
+        showBanner('Error rejecting application.', true);
     }
 }
 
-function getArtistLabel(artistId) {
-    const app = allApplications.find(a => a.id === artistId);
-    if (!app) return 'this artist';
-    const form = app.application_form || {};
-    const name = app.artist_name || form.artistName || app.user_profiles?.full_name || app.account_name || 'Artist';
-    const email = form.emailAddress || app.user_profiles?.email || '';
-    return email ? `${name} (${email})` : name;
+function renderField(label, value) {
+    return `
+        <div style="background:#FAFAF9; border:1px solid #E5E7EB; border-radius:10px; padding:0.75rem 0.9rem;">
+            <div style="font-size:0.75rem; text-transform:uppercase; letter-spacing:0.04em; color:#6B6B7B; font-weight:600; margin-bottom:0.25rem;">${escapeHtml(label)}</div>
+            <div style="font-size:0.95rem; color:#2B2D42; font-weight:500; word-break:break-word;">${escapeHtml(value || 'Not provided')}</div>
+        </div>
+    `;
 }
 
-function promptArtistStatus(artistId, nextStatus) {
-    const labelText = getArtistLabel(artistId);
-    const verb = nextStatus === 'active'
-        ? 'Reactivate'
-        : nextStatus === 'deactivated'
-            ? 'Deactivate'
-            : 'Suspend';
-    const description = nextStatus === 'active'
-        ? `Allow ${labelText} to sign in and appear publicly as an artist again?`
-        : `${verb} ${labelText}? They will be blocked from signing in and hidden from public listings until reactivated.`;
+function viewApplicationDetails(id) {
+    const app = allApplications.find(a => a.id === id);
+    if (!app) return;
 
-    openArtistConfirmModal(
-        `${verb} artist account`,
-        description,
-        verb,
-        nextStatus !== 'active',
-        async () => {
-            await updateArtistAccountStatus(artistId, nextStatus);
+    activeApplicationId = app.id;
+    const modal = document.getElementById('applicationModal');
+    const bodyEl = document.getElementById('modal-application-body');
+    const nameEl = document.getElementById('modal-artist-name');
+    const avatarEl = document.getElementById('modal-artist-avatar');
+    const subtitleEl = document.getElementById('modal-artist-subtitle');
+    const badgeEl = document.getElementById('modal-status-badge');
+    const footerMetaEl = document.getElementById('modal-footer-meta');
+    const approveBtn = document.getElementById('modal-approve-btn');
+    const rejectOpenBtn = document.getElementById('modal-reject-open-btn');
+    const rejectBox = document.getElementById('modal-reject-section');
+
+    const name = app.user_profiles?.full_name || app.account_name || 'Artist Applicant';
+    const email = app.user_profiles?.email || 'No email provided';
+    const status = (app.application_status || 'pending').toLowerCase();
+    const badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
+    const statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
+    const submittedStr = app.created_at ? new Date(app.created_at).toLocaleString() : 'Unknown';
+    const specialties = Array.isArray(app.specialties) && app.specialties.length > 0 ? app.specialties.join(', ') : 'Not specified';
+    const files = Array.isArray(app.portfolio_files) ? app.portfolio_files : [];
+
+    if (nameEl) nameEl.textContent = name;
+    if (avatarEl) {
+        const avatarUrl = app.avatar_url || app.user_profiles?.avatar_url || '';
+        if (avatarUrl) {
+            avatarEl.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
+        } else {
+            avatarEl.textContent = name.charAt(0).toUpperCase();
         }
-    );
+    }
+    if (subtitleEl) subtitleEl.textContent = `${email} · ${app.state || 'Nigeria'}`;
+    if (badgeEl) {
+        badgeEl.className = `status-badge ${badgeClass}`;
+        badgeEl.textContent = statusLabel;
+    }
+    if (footerMetaEl) footerMetaEl.textContent = `Submitted: ${submittedStr}`;
+    if (rejectBox) rejectBox.style.display = 'none';
+
+    if (approveBtn) approveBtn.style.display = status === 'pending' ? 'inline-flex' : 'none';
+    if (rejectOpenBtn) rejectOpenBtn.style.display = status === 'pending' ? 'inline-flex' : 'none';
+
+    const portfolioHtml = files.length === 0
+        ? '<p style="margin:0; font-size:0.9rem; color:#6B6B7B;">No portfolio files uploaded yet. Use "+ Add Artwork" to upload one.</p>'
+        : `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:0.85rem;">
+            ${files.map((f, idx) => {
+                const url = escapeHtml(f.file_path || '');
+                const isVideo = f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '');
+                const preview = isVideo
+                    ? `<div class="admin-pf-preview" data-pf-idx="${idx}" style="height:120px; background:#2B2D42; color:#fff; display:flex; align-items:center; justify-content:center; font-size:0.86rem; font-weight:600; cursor:zoom-in;">🎬 Video · Full view</div>`
+                    : `<div class="admin-pf-preview" data-pf-idx="${idx}" style="height:120px; cursor:zoom-in; background:#F5E6D3;"><img src="${url}" alt="Portfolio work" style="width:100%; height:100%; object-fit:cover; display:block;" /></div>`;
+                return `
+                    <div style="border:1px solid #E5E7EB; border-radius:10px; overflow:hidden; background:#FAFAF9; display:flex; flex-direction:column;">
+                        ${preview}
+                        <div style="display:flex; gap:0.4rem; padding:0.5rem; background:#fff; border-top:1px solid #E5E7EB;">
+                            <button type="button" class="btn-view admin-pf-replace-btn" data-artist-id="${escapeHtml(app.id)}" data-file-id="${escapeHtml(f.id)}" style="flex:1; padding:0.35rem 0.5rem; font-size:0.78rem;">Replace</button>
+                            <button type="button" class="btn-view admin-pf-delete-btn" data-artist-id="${escapeHtml(app.id)}" data-file-id="${escapeHtml(f.id)}" style="padding:0.35rem 0.55rem; font-size:0.78rem; background:#FEE2E2; color:#991B1B; border-color:#FCA5A5;">Delete</button>
+                        </div>
+                    </div>
+                `;
+            }).join('')}
+        </div>`;
+
+    if (bodyEl) {
+        bodyEl.innerHTML = `
+            ${status === 'rejected' && app.rejection_reason ? `
+                <div style="background:#FEE2E2; border:1px solid #FCA5A5; color:#991B1B; padding:0.9rem 1.1rem; border-radius:12px; font-size:0.92rem;">
+                    <strong>Rejection reason:</strong> ${escapeHtml(app.rejection_reason)}
+                </div>
+            ` : ''}
+
+            <div style="background:#FFFFFF; border:1px solid #E5E7EB; border-radius:14px; padding:1.15rem 1.25rem;">
+                <h4 style="margin:0 0 0.85rem; font-size:1rem; color:#2B2D42; border-bottom:1px solid #F3F4F6; padding-bottom:0.5rem;">Section 1: Personal Details</h4>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:0.75rem;">
+                    ${renderField('Full Legal / Applicant Name', name)}
+                    ${renderField('Email Address', email)}
+                    ${renderField('Phone Number', app.phone_number)}
+                    ${renderField('City / State', app.state)}
+                    <div style="grid-column: 1 / -1;">
+                        ${renderField('Full Residential / Studio Address', app.address)}
+                    </div>
+                </div>
+            </div>
+
+            <div style="background:#FFFFFF; border:1px solid #E5E7EB; border-radius:14px; padding:1.15rem 1.25rem;">
+                <h4 style="margin:0 0 0.85rem; font-size:1rem; color:#2B2D42; border-bottom:1px solid #F3F4F6; padding-bottom:0.5rem;">Section 2: Artistic Background & Capacity</h4>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:0.75rem;">
+                    ${renderField('Main Medium / Specialties', specialties)}
+                    ${renderField('Years of Experience', `${app.years_of_experience ?? 0} years`)}
+                    ${renderField('Order Capacity / Completed', String(app.completed_orders ?? 0))}
+                    <div style="grid-column: 1 / -1;">
+                        ${renderField('About Artist & Work', app.bio || 'No bio provided')}
+                    </div>
+                </div>
+            </div>
+
+            <div style="background:#FFFFFF; border:1px solid #E5E7EB; border-radius:14px; padding:1.15rem 1.25rem;">
+                <h4 style="margin:0 0 0.85rem; font-size:1rem; color:#2B2D42; border-bottom:1px solid #F3F4F6; padding-bottom:0.5rem;">Section 3: Payout & Bank Details</h4>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:0.75rem;">
+                    ${renderField('Bank Name', app.bank_name)}
+                    ${renderField('Account Number', app.account_number)}
+                    ${renderField('Account Name', app.account_name)}
+                </div>
+            </div>
+
+            <div style="background:#FFFFFF; border:1px solid #E5E7EB; border-radius:14px; padding:1.15rem 1.25rem;">
+                <div style="display:flex; align-items:center; justify-content:space-between; gap:0.75rem; border-bottom:1px solid #F3F4F6; padding-bottom:0.5rem; margin-bottom:0.85rem;">
+                    <h4 style="margin:0; font-size:1rem; color:#2B2D42;">Section 4: Portfolio &amp; Signature</h4>
+                    <button type="button" id="modal-add-portfolio-btn" class="btn-primary" style="padding:0.42rem 0.85rem; font-size:0.82rem;">+ Add Artwork</button>
+                </div>
+                <div style="margin-bottom:0.85rem;">
+                    ${renderField('Applicant Signature', app.signature)}
+                </div>
+                <div id="modal-portfolio-feedback" style="display:none; padding:0.6rem 0.85rem; border-radius:8px; font-size:0.86rem; margin-bottom:0.75rem;"></div>
+                ${portfolioHtml}
+            </div>
+        `;
+
+        bindModalPortfolioEvents(app, files, name);
+    }
+
+    if (modal) modal.style.display = 'flex';
 }
 
-function promptDeleteArtist(artistId) {
-    const labelText = getArtistLabel(artistId);
-    openArtistConfirmModal(
-        'Delete artist account permanently',
-        `Are you sure you want to permanently delete ${labelText}? This removes their artist application, portfolio, works, and user login and cannot be undone.`,
-        'Delete permanently',
-        true,
-        async () => {
-            await deleteArtistAccount(artistId);
-        }
-    );
-}
+function bindModalPortfolioEvents(app, files, artistName) {
+    portfolioLightboxItems = files.map((f, idx) => ({
+        url: f.file_path,
+        type: (f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '')) ? 'video' : 'image',
+        caption: `${artistName} — Work ${idx + 1}`
+    }));
 
-async function updateArtistAccountStatus(artistId, status) {
-    const adminToken = localStorage.getItem('adminToken');
-    try {
-        const res = await fetch(`${API_URL}/admin/artists/${artistId}/status`, {
-            method: 'PUT',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${adminToken}`
-            },
-            body: JSON.stringify({ status })
+    document.querySelectorAll('.admin-pf-preview').forEach(el => {
+        el.addEventListener('click', () => {
+            const idx = parseInt(el.getAttribute('data-pf-idx'), 10) || 0;
+            openPortfolioLightbox(idx);
         });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-            showFeedbackBanner(data.message || 'Unable to update artist status.', 'error');
-            return;
-        }
-        showFeedbackBanner(data.message || 'Artist status updated successfully.', 'success');
-        await loadApplications();
-    } catch (err) {
-        console.error('Update artist status error:', err);
-        showFeedbackBanner('Error updating artist status.', 'error');
-    }
-}
+    });
 
-async function deleteArtistAccount(artistId) {
-    const adminToken = localStorage.getItem('adminToken');
-    try {
-        const res = await fetch(`${API_URL}/admin/artists/${artistId}`, {
-            method: 'DELETE',
-            headers: {
-                'Authorization': `Bearer ${adminToken}`
+    const addBtn = document.getElementById('modal-add-portfolio-btn');
+    const addInput = document.getElementById('admin-portfolio-add-input');
+    if (addBtn && addInput) {
+        addBtn.addEventListener('click', () => {
+            addInput.value = '';
+            addInput.click();
+        });
+    }
+
+    document.querySelectorAll('.admin-pf-replace-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            pendingReplaceTarget = {
+                artistId: btn.getAttribute('data-artist-id'),
+                fileId: btn.getAttribute('data-file-id')
+            };
+            const replaceInput = document.getElementById('admin-portfolio-replace-input');
+            if (replaceInput) {
+                replaceInput.value = '';
+                replaceInput.click();
             }
         });
+    });
+
+    document.querySelectorAll('.admin-pf-delete-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const artistId = btn.getAttribute('data-artist-id');
+            const fileId = btn.getAttribute('data-file-id');
+            if (!artistId || !fileId) return;
+            await adminDeletePortfolioFile(artistId, fileId, btn);
+        });
+    });
+}
+
+function initPortfolioControls() {
+    const addInput = document.getElementById('admin-portfolio-add-input');
+    const replaceInput = document.getElementById('admin-portfolio-replace-input');
+
+    if (addInput) {
+        addInput.addEventListener('change', async () => {
+            const file = addInput.files?.[0];
+            if (!file || !activeApplicationId) return;
+            const adminToken = localStorage.getItem('adminToken');
+            const artistId = activeApplicationId;
+
+            try {
+                const fd = new FormData();
+                fd.append('image', file);
+                const res = await fetch(`${API_URL}/admin/artists/${encodeURIComponent(artistId)}/portfolio`, {
+                    method: 'POST',
+                    headers: { 'Authorization': `Bearer ${adminToken}` },
+                    body: fd
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Unable to add artwork');
+                }
+                await loadApplications();
+                viewApplicationDetails(artistId);
+                showModalPortfolioBanner('Portfolio artwork added.', false);
+            } catch (err) {
+                showModalPortfolioBanner(err.message || 'Error adding artwork.', true);
+            } finally {
+                addInput.value = '';
+            }
+        });
+    }
+
+    if (replaceInput) {
+        replaceInput.addEventListener('change', async () => {
+            const file = replaceInput.files?.[0];
+            if (!file || !pendingReplaceTarget) return;
+            const { artistId, fileId } = pendingReplaceTarget;
+            pendingReplaceTarget = null;
+            const adminToken = localStorage.getItem('adminToken');
+
+            try {
+                const fd = new FormData();
+                fd.append('image', file);
+                const res = await fetch(`${API_URL}/admin/artists/${encodeURIComponent(artistId)}/portfolio/${encodeURIComponent(fileId)}`, {
+                    method: 'PUT',
+                    headers: { 'Authorization': `Bearer ${adminToken}` },
+                    body: fd
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Unable to replace image');
+                }
+                await loadApplications();
+                viewApplicationDetails(artistId);
+                showModalPortfolioBanner(data.message || 'Portfolio image replaced immediately.', false);
+            } catch (err) {
+                showModalPortfolioBanner(err.message || 'Error replacing image.', true);
+            } finally {
+                replaceInput.value = '';
+            }
+        });
+    }
+
+    // Lightbox controls
+    const lb = document.getElementById('admin-portfolio-lightbox');
+    const closeBtn = document.getElementById('admin-pf-lb-close');
+    const prevBtn = document.getElementById('admin-pf-lb-prev');
+    const nextBtn = document.getElementById('admin-pf-lb-next');
+
+    if (closeBtn) closeBtn.addEventListener('click', closePortfolioLightbox);
+    if (prevBtn) prevBtn.addEventListener('click', () => openPortfolioLightbox(portfolioLightboxIndex - 1));
+    if (nextBtn) nextBtn.addEventListener('click', () => openPortfolioLightbox(portfolioLightboxIndex + 1));
+    if (lb) {
+        lb.addEventListener('click', (e) => {
+            if (e.target === lb) closePortfolioLightbox();
+        });
+    }
+    document.addEventListener('keydown', (e) => {
+        if (!lb || lb.style.display !== 'flex') return;
+        if (e.key === 'Escape') closePortfolioLightbox();
+        if (e.key === 'ArrowLeft') openPortfolioLightbox(portfolioLightboxIndex - 1);
+        if (e.key === 'ArrowRight') openPortfolioLightbox(portfolioLightboxIndex + 1);
+    });
+}
+
+async function adminDeletePortfolioFile(artistId, fileId, btn) {
+    const adminToken = localStorage.getItem('adminToken');
+    if (btn) btn.disabled = true;
+    try {
+        const res = await fetch(`${API_URL}/admin/artists/${encodeURIComponent(artistId)}/portfolio/${encodeURIComponent(fileId)}`, {
+            method: 'DELETE',
+            headers: { 'Authorization': `Bearer ${adminToken}` }
+        });
         const data = await res.json();
         if (!res.ok || !data.success) {
-            showFeedbackBanner(data.message || 'Unable to delete artist account.', 'error');
-            return;
+            throw new Error(data.message || 'Unable to remove portfolio image');
         }
-        expandedArtistIds.delete(artistId);
-        openRejectBoxIds.delete(artistId);
-        showFeedbackBanner(data.message || 'Artist account deleted permanently.', 'success');
         await loadApplications();
+        viewApplicationDetails(artistId);
+        showModalPortfolioBanner('Portfolio image deleted.', false);
     } catch (err) {
-        console.error('Delete artist error:', err);
-        showFeedbackBanner('Error deleting artist account.', 'error');
+        showModalPortfolioBanner(err.message || 'Error deleting image.', true);
+        if (btn) btn.disabled = false;
     }
 }
 
-function openArtistConfirmModal(title, message, proceedText, isDanger, onConfirm) {
-    const modal = document.getElementById('artist-confirm-modal');
-    const titleEl = document.getElementById('artist-confirm-title');
-    const msgEl = document.getElementById('artist-confirm-message');
-    const proceedBtn = document.getElementById('artist-confirm-proceed');
-    if (!modal || !titleEl || !msgEl || !proceedBtn) return;
+function openPortfolioLightbox(index) {
+    if (!portfolioLightboxItems.length) return;
+    portfolioLightboxIndex = (index + portfolioLightboxItems.length) % portfolioLightboxItems.length;
+    const item = portfolioLightboxItems[portfolioLightboxIndex];
+    const lb = document.getElementById('admin-portfolio-lightbox');
+    const stage = document.getElementById('admin-pf-lb-stage');
+    const caption = document.getElementById('admin-pf-lb-caption');
+    if (!lb || !stage) return;
 
-    titleEl.textContent = title;
-    msgEl.textContent = message;
-    proceedBtn.textContent = proceedText;
-    proceedBtn.classList.toggle('danger', Boolean(isDanger));
-    pendingArtistAction = onConfirm;
-    modal.classList.add('open');
+    if (item.type === 'video') {
+        stage.innerHTML = `<video src="${escapeHtml(item.url)}" controls autoplay style="max-width:90vw;max-height:78vh;border-radius:12px;"></video>`;
+    } else {
+        stage.innerHTML = `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.caption || 'Portfolio work')}" style="max-width:90vw;max-height:78vh;object-fit:contain;border-radius:12px;">`;
+    }
+    if (caption) caption.textContent = `${item.caption || ''} (${portfolioLightboxIndex + 1}/${portfolioLightboxItems.length})`;
+    lb.style.display = 'flex';
 }
 
-function closeArtistConfirmModal() {
-    const modal = document.getElementById('artist-confirm-modal');
-    if (modal) modal.classList.remove('open');
-    pendingArtistAction = null;
+function closePortfolioLightbox() {
+    const lb = document.getElementById('admin-portfolio-lightbox');
+    const stage = document.getElementById('admin-pf-lb-stage');
+    if (stage) stage.innerHTML = '';
+    if (lb) lb.style.display = 'none';
 }
 
-function openMediaModal(url) {
-    const modal = document.getElementById('adminMediaModal');
-    const img = document.getElementById('adminMediaModalImg');
-    if (!modal || !img) return;
-    img.src = url;
-    modal.classList.add('open');
+function showModalPortfolioBanner(msg, isError) {
+    const el = document.getElementById('modal-portfolio-feedback');
+    if (!el) return;
+    el.textContent = msg;
+    el.style.display = 'block';
+    el.style.background = isError ? '#FEE2E2' : '#D1FAE5';
+    el.style.color = isError ? '#991B1B' : '#065F46';
+    el.style.border = isError ? '1px solid #FCA5A5' : '1px solid #A7F3D0';
 }
 
-function closeMediaModal() {
-    const modal = document.getElementById('adminMediaModal');
-    const img = document.getElementById('adminMediaModalImg');
-    if (modal) modal.classList.remove('open');
-    if (img) img.src = '';
+function closeApplicationModal() {
+    const modal = document.getElementById('applicationModal');
+    const rejectBox = document.getElementById('modal-reject-section');
+    if (rejectBox) rejectBox.style.display = 'none';
+    if (modal) modal.style.display = 'none';
+    activeApplicationId = null;
 }
 
-function sanitizeUrl(url) {
-    if (!url || typeof url !== 'string') return '';
-    const trimmed = url.trim();
-    if (trimmed.startsWith('/')) return trimmed;
-    try {
-        const parsed = new URL(trimmed);
-        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-            return parsed.href;
-        }
-    } catch (_e) {}
-    return '';
-}
-
-function renderExternalLink(url) {
-    const safe = sanitizeUrl(url);
-    if (!safe) return '<span style="color:#6B6B7B;">Not provided</span>';
-    return `<a class="app-detail-link" href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(safe)}</a>`;
+function showBanner(message, isError) {
+    const banner = document.getElementById('artist-action-banner');
+    if (!banner) return;
+    banner.textContent = message;
+    banner.style.display = 'block';
+    banner.style.background = isError ? '#FEE2E2' : '#D1FAE5';
+    banner.style.color = isError ? '#991B1B' : '#065F46';
+    banner.style.border = isError ? '1px solid #FCA5A5' : '1px solid #A7F3D0';
 }
 
 function escapeHtml(str) {
-    return String(str ?? '')
+    return String(str || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;')
-        .replace(/'/g, '&#39;');
+        .replace(/"/g, '&quot;');
 }

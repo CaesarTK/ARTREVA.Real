@@ -124,6 +124,35 @@
                         </tr>
                     </tbody>
                 </table>
+
+                <div class="avatar-application-box">
+                    <label class="question-label"><strong>Profile Image (Optional)</strong> — Upload your own photo or pick one of our 4 artist avatars:</label>
+                    <div class="avatar-app-row">
+                        <div class="avatar-app-preview" id="application-avatar-preview">A</div>
+                        <div>
+                            <input type="file" name="profileImage" id="profileImage" accept="image/*" class="file-input" style="max-width: 320px;">
+                            <input type="hidden" name="selectedAvatar" id="selectedAvatar" value="">
+                        </div>
+                    </div>
+                    <div class="app-suggested-avatars" id="app-suggested-avatars">
+                        <button type="button" class="app-avatar-choice" data-avatar="/assets/avatars/avatar-1.jpg">
+                            <img src="/assets/avatars/avatar-1.jpg" alt="Studio Sketch avatar">
+                            <span>Studio Sketch</span>
+                        </button>
+                        <button type="button" class="app-avatar-choice" data-avatar="/assets/avatars/avatar-2.jpg">
+                            <img src="/assets/avatars/avatar-2.jpg" alt="Gold Atelier avatar">
+                            <span>Gold Atelier</span>
+                        </button>
+                        <button type="button" class="app-avatar-choice" data-avatar="/assets/avatars/avatar-3.jpg">
+                            <img src="/assets/avatars/avatar-3.jpg" alt="Pencil Study avatar">
+                            <span>Pencil Study</span>
+                        </button>
+                        <button type="button" class="app-avatar-choice" data-avatar="/assets/avatars/avatar-4.jpg">
+                            <img src="/assets/avatars/avatar-4.jpg" alt="Atelier Light avatar">
+                            <span>Atelier Light</span>
+                        </button>
+                    </div>
+                </div>
             </section>
 
             <!-- Section 2: About Your Art -->

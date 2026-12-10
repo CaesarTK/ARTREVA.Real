@@ -1,122 +1,43 @@
 // Artist Application JavaScript
-document.addEventListener('DOMContentLoaded', async () => {
+document.addEventListener('DOMContentLoaded', () => {
     console.log('Artist application form loaded');
-
-    const rawToken = localStorage.getItem('token');
-    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
-    const user = JSON.parse(localStorage.getItem('user') || '{}');
-
-    // Require user to sign up / sign in first before applying as an artist
-    if (!token) {
-        localStorage.removeItem('token');
-        window.location.replace('signup.html?redirect=artist-application.html');
-        return;
-    }
-
-    localStorage.removeItem('showArtistApplyPrompt');
 
     const applicationForm = document.getElementById('artist-application-form');
     const portfolioFilesInput = document.getElementById('portfolioFiles');
     const filePreview = document.getElementById('filePreview');
-    const errorBanner = document.getElementById('application-error-banner');
-    const accountBar = document.getElementById('applicant-account-bar');
-    const accountEmailEl = document.getElementById('applicant-account-email');
-    const switchSignupBtn = document.getElementById('switch-signup-btn');
+    const profileImgInput = document.getElementById('profileImage');
+    const selectedAvatarInput = document.getElementById('selectedAvatar');
+    const avatarPreviewEl = document.getElementById('application-avatar-preview');
+    const suggestedBtns = document.querySelectorAll('#app-suggested-avatars .app-avatar-choice');
     let uploadedFiles = [];
 
-    const showApplicationError = (msg) => {
-        if (!errorBanner) return;
-        errorBanner.textContent = msg;
-        errorBanner.style.display = 'block';
-        errorBanner.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    };
-    const hideApplicationError = () => {
-        if (errorBanner) {
-            errorBanner.style.display = 'none';
-            errorBanner.textContent = '';
-        }
-    };
-
-    if (accountBar && user.email) {
-        if (accountEmailEl) accountEmailEl.textContent = user.email;
-        accountBar.style.display = 'flex';
-    }
-    if (switchSignupBtn) {
-        switchSignupBtn.addEventListener('click', () => {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            window.location.href = 'signup.html?redirect=artist-application.html';
+    // Optional Profile Image & Suggested Avatars Handling
+    if (suggestedBtns.length > 0 && selectedAvatarInput && avatarPreviewEl) {
+        suggestedBtns.forEach(btn => {
+            btn.addEventListener('click', () => {
+                const avatarPath = btn.getAttribute('data-avatar') || '';
+                if (profileImgInput) profileImgInput.value = '';
+                selectedAvatarInput.value = avatarPath;
+                suggestedBtns.forEach(b => b.classList.remove('selected'));
+                btn.classList.add('selected');
+                avatarPreviewEl.innerHTML = `<img src="${avatarPath}" alt="Selected avatar">`;
+            });
         });
     }
 
-    // Prefill signed-in user's name and email
-    const nameInput = document.querySelector('input[name="fullLegalName"]');
-    const emailInput = document.querySelector('input[name="emailAddress"]');
-    if (nameInput && !nameInput.value && user.fullName) nameInput.value = user.fullName;
-    if (emailInput && !emailInput.value && user.email) emailInput.value = user.email;
-
-    // Check if user already submitted an application (and validate existing session)
-    try {
-        const statusRes = await fetch('/api/artists/application', {
-            cache: 'no-store',
-            headers: { 'Authorization': `Bearer ${token}` }
+    if (profileImgInput && avatarPreviewEl) {
+        profileImgInput.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            if (selectedAvatarInput) selectedAvatarInput.value = '';
+            suggestedBtns.forEach(b => b.classList.remove('selected'));
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                avatarPreviewEl.innerHTML = `<img src="${ev.target.result}" alt="Profile preview">`;
+            };
+            reader.readAsDataURL(file);
         });
-        if (statusRes.status === 401 || statusRes.status === 403) {
-            const errData = await statusRes.json().catch(() => ({}));
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
-            window.location.replace('signin.html');
-            return;
-        }
-        if (statusRes.ok) {
-            const statusData = await statusRes.json();
-            if (statusData.success && statusData.application) {
-                const app = statusData.application;
-                const introText = document.querySelector('.intro-text');
-                const formTitle = document.querySelector('.form-title');
-                const successBox = document.getElementById('application-success');
-                if (applicationForm) applicationForm.style.display = 'none';
-                if (introText) introText.style.display = 'none';
-                if (formTitle) formTitle.style.display = 'none';
-                if (successBox) {
-                    const statusLabel = app.application_status === 'approved'
-                        ? (app.artist_activated ? 'Approved & Active' : 'Approved — Check Messages to Accept Update')
-                        : app.application_status === 'rejected'
-                            ? `Rejected${app.rejection_reason ? `: ${app.rejection_reason}` : ''}`
-                            : 'Pending Review (A response will be sent within 48 hours — Artreva)';
-                    const ctaHref = app.application_status === 'approved'
-                        ? (app.artist_activated ? 'artist-studio.html' : 'messages.html')
-                        : 'account.html';
-                    const ctaText = app.application_status === 'approved'
-                        ? (app.artist_activated ? 'Open Artist Studio' : 'Go to Messages to Accept')
-                        : 'View My Account';
-                    successBox.innerHTML = `
-                        <h3>Application Status: ${statusLabel}</h3>
-                        <p class="success-message">Your artist application is tied to your account (${user.email || ''}).</p>
-                        <div class="success-actions">
-                            <a href="${ctaHref}" class="home-tab-btn">${ctaText}</a>
-                            <button type="button" id="status-switch-signup-btn" class="secondary-tab-btn" style="cursor:pointer;">Sign Up New Account</button>
-                            <a href="signin.html?redirect=account.html" class="secondary-tab-btn">Go to Login</a>
-                        </div>
-                    `;
-                    successBox.style.display = 'block';
-                    const statusSwitchBtn = document.getElementById('status-switch-signup-btn');
-                    if (statusSwitchBtn) {
-                        statusSwitchBtn.addEventListener('click', () => {
-                            localStorage.removeItem('token');
-                            localStorage.removeItem('user');
-                            window.location.href = 'signup.html?redirect=artist-application.html';
-                        });
-                    }
-                }
-                document.documentElement.classList.remove('loading-application');
-                return;
-            }
-        }
-    } catch (_err) {}
-
-    document.documentElement.classList.remove('loading-application');
+    }
 
     // File Upload Handling
     if (portfolioFilesInput) {
@@ -179,7 +100,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Form submission
     applicationForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        hideApplicationError();
 
         // Validate all required checkboxes in declarations
         const declarations = [
@@ -190,11 +110,13 @@ document.addEventListener('DOMContentLoaded', async () => {
         for (const decId of declarations) {
             const checkbox = document.querySelector(`input[name="${decId}"]`);
             if (checkbox && !checkbox.checked) {
-                showApplicationError('Please tick all declaration boxes to proceed.');
+                alert('Please tick all declaration boxes to proceed.');
                 checkbox.focus();
                 return;
             }
         }
+
+        // Portfolio files, process proof, and profile links are optional during testing
 
         // Validate age (must be 18 or older)
         const dobInput = document.querySelector('input[name="dateOfBirth"]');
@@ -205,7 +127,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const monthDiff = today.getMonth() - dob.getMonth();
             
             if (age < 18 || (age === 18 && monthDiff < 0)) {
-                showApplicationError('You must be at least 18 years old to apply.');
+                alert('You must be at least 18 years old to apply.');
                 return;
             }
         }
@@ -219,10 +141,10 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
 
         try {
-            const currentToken = localStorage.getItem('token');
+            const token = localStorage.getItem('token');
             const headers = {};
-            if (currentToken) {
-                headers['Authorization'] = `Bearer ${currentToken}`;
+            if (token) {
+                headers['Authorization'] = `Bearer ${token}`;
             }
 
             const response = await fetch('/api/artists/apply', {
@@ -233,7 +155,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             const data = await response.json();
 
             if (!response.ok || !data.success) {
-                showApplicationError(data.message || 'Unable to submit application. Please check your details.');
+                alert(data.message || 'Unable to submit application. Please check your details.');
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Submit Application';
@@ -244,32 +166,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             const introText = document.querySelector('.intro-text');
             const formTitle = document.querySelector('.form-title');
             const successBox = document.getElementById('application-success');
-            const sentModal = document.getElementById('application-sent-modal');
-            const closeSentModalBtn = document.getElementById('close-sent-modal');
 
             applicationForm.style.display = 'none';
-            if (accountBar) accountBar.style.display = 'none';
             if (introText) introText.style.display = 'none';
             if (formTitle) formTitle.style.display = 'none';
             if (successBox) {
                 successBox.style.display = 'block';
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
-            if (sentModal) {
-                sentModal.style.display = 'flex';
-                const hideModal = () => {
-                    sentModal.style.display = 'none';
-                };
-                if (closeSentModalBtn) {
-                    closeSentModalBtn.onclick = hideModal;
-                }
-                sentModal.onclick = (evt) => {
-                    if (evt.target === sentModal) hideModal();
-                };
-            }
         } catch (error) {
             console.error('Artist application submit error:', error);
-            showApplicationError('Unable to connect to server. Please try again.');
+            alert('Unable to connect to server. Please try again.');
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Submit Application';

@@ -32,21 +32,21 @@
                 <span>Artists</span>
             </a>
 
+            <a href="admin-gallery.html" class="nav-item">
+                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                    <polyline points="21 15 16 10 5 21"></polyline>
+                </svg>
+                <span>Gallery</span>
+            </a>
+
             <a href="admin-users.html" class="nav-item">
                 <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                     <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
                     <circle cx="12" cy="7" r="4"></circle>
                 </svg>
                 <span>Users</span>
-            </a>
-
-            <a href="admin-gallery.html" class="nav-item">
-                <svg class="nav-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                    <circle cx="8.5" cy="8.5" r="1.5"></circle>
-                    <path d="M21 15l-5-5L5 21"></path>
-                </svg>
-                <span>Gallery</span>
             </a>
 
             <a href="admin-messages.html" class="nav-item">
@@ -98,7 +98,7 @@
                         <circle cx="11" cy="11" r="8"></circle>
                         <path d="m21 21-4.35-4.35"></path>
                     </svg>
-                    <input type="search" id="topArtistSearch" placeholder="Search artists, orders...">
+                    <input type="search" placeholder="Search artists, orders...">
                 </div>
 
                 <button class="notification-btn">
@@ -137,6 +137,9 @@
                 </button>
             </div>
 
+            <!-- Action Feedback Banner -->
+            <div id="artist-action-banner" style="display:none; padding: 0.875rem 1.25rem; margin-bottom: 1.5rem; border-radius: 12px; font-size: 0.95rem; font-weight: 500;"></div>
+
             <!-- Filters -->
             <div class="artists-filters">
                 <div class="search-filter">
@@ -152,7 +155,6 @@
                     <option value="verified">Verified</option>
                     <option value="active">Active</option>
                     <option value="pending">Pending review</option>
-                    <option value="rejected">Rejected</option>
                     <option value="suspended">Suspended</option>
                     <option value="deactivated">Deactivated</option>
                 </select>
@@ -171,12 +173,6 @@
                     <option value="joined">Sort: Newest first</option>
                     <option value="rating">Sort: Highest rated</option>
                 </select>
-            </div>
-
-            <!-- Inline Feedback Banner -->
-            <div id="adminFeedbackBanner" class="admin-feedback-banner" role="status" aria-live="polite">
-                <span id="adminFeedbackText"></span>
-                <button type="button" class="admin-feedback-close" onclick="hideFeedbackBanner()" aria-label="Close">&times;</button>
             </div>
 
             <!-- Artists Table -->
@@ -236,24 +232,71 @@
         </div>
     </main>
 
-    <!-- Portfolio Image Lightbox Modal -->
-    <div id="adminMediaModal" class="admin-media-modal" onclick="if (event.target === this) closeMediaModal()">
-        <div class="admin-media-modal-content">
-            <button type="button" class="admin-media-modal-close" onclick="closeMediaModal()" aria-label="Close">&times;</button>
-            <img id="adminMediaModalImg" src="" alt="Portfolio preview">
+    <!-- Artist Application Review Form Modal -->
+    <div id="applicationModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.6); z-index:1000; align-items:center; justify-content:center; padding:1.25rem; overflow-y:auto;">
+        <div style="background:#FFFFFF; border-radius:18px; max-width:780px; width:100%; max-height:90vh; display:flex; flex-direction:column; box-shadow:0 24px 60px rgba(0,0,0,0.22); overflow:hidden;">
+            <!-- Modal Header -->
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; padding:1.35rem 1.75rem; background:#2B2D42; color:#FFFFFF;">
+                <div style="display:flex; align-items:center; gap:0.9rem; min-width:0;">
+                    <div id="modal-artist-avatar" style="width:46px; height:46px; border-radius:50%; background:#F4C430; color:#2B2D42; display:flex; align-items:center; justify-content:center; font-weight:700; font-size:1.15rem; flex-shrink:0;">A</div>
+                    <div style="min-width:0;">
+                        <div style="display:flex; align-items:center; gap:0.65rem; flex-wrap:wrap;">
+                            <h3 id="modal-artist-name" style="margin:0; font-size:1.2rem; font-weight:600;">Artist Application</h3>
+                            <span id="modal-status-badge" class="status-badge pending">Pending review</span>
+                        </div>
+                        <p id="modal-artist-subtitle" style="margin:0.2rem 0 0; font-size:0.86rem; color:rgba(255,255,255,0.78);"></p>
+                    </div>
+                </div>
+                <button type="button" id="close-application-modal" aria-label="Close application form" style="background:rgba(255,255,255,0.12); border:none; color:#FFFFFF; width:34px; height:34px; border-radius:8px; font-size:1.35rem; line-height:1; cursor:pointer;">&times;</button>
+            </div>
+
+            <!-- Modal Body (Structured Application Form View) -->
+            <div id="modal-application-body" style="padding:1.5rem 1.75rem; overflow-y:auto; display:flex; flex-direction:column; gap:1.35rem; background:#FAFAF9;"></div>
+
+            <!-- Inline Rejection Reason Box -->
+            <div id="modal-reject-section" style="display:none; padding:1rem 1.75rem; background:#FEF2F2; border-top:1px solid #FECACA;">
+                <label for="modal-reject-reason" style="display:block; font-size:0.88rem; font-weight:600; color:#991B1B; margin-bottom:0.45rem;">Reason for rejection</label>
+                <textarea id="modal-reject-reason" rows="2" placeholder="Explain why this application is being declined..." style="width:100%; padding:0.65rem 0.85rem; border:1px solid #FCA5A5; border-radius:10px; font-family:inherit; font-size:0.92rem; resize:vertical; background:#FFFFFF;"></textarea>
+                <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:0.7rem;">
+                    <button type="button" id="cancel-reject-btn" class="btn-view">Cancel</button>
+                    <button type="button" id="confirm-reject-btn" class="btn-view" style="background:#DC2626; color:#FFFFFF; border-color:#DC2626;">Confirm Rejection</button>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div id="modal-application-footer" style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; padding:1rem 1.75rem; background:#FFFFFF; border-top:1px solid #E5E7EB;">
+                <span id="modal-footer-meta" style="font-size:0.84rem; color:#6B6B7B;"></span>
+                <div style="display:flex; gap:0.65rem; flex-wrap:wrap;">
+                    <button type="button" id="modal-close-footer-btn" class="btn-view">Close</button>
+                    <button type="button" id="modal-reject-open-btn" class="btn-view" style="display:none; background:#FEE2E2; color:#991B1B; border-color:#FCA5A5;">Reject</button>
+                    <button type="button" id="modal-approve-btn" class="btn-primary" style="display:none; padding:0.6rem 1.25rem; background:#059669;">Approve Artist</button>
+                </div>
+            </div>
         </div>
     </div>
 
-    <!-- In-Page Confirmation Modal -->
-    <div id="artist-confirm-modal" class="admin-confirm-modal" onclick="if (event.target === this) closeArtistConfirmModal()">
-        <div class="admin-confirm-card">
-            <h3 id="artist-confirm-title">Confirm action</h3>
-            <p id="artist-confirm-message"></p>
-            <div class="admin-confirm-actions">
-                <button type="button" class="btn-view" id="artist-confirm-cancel">Cancel</button>
-                <button type="button" class="btn-primary" id="artist-confirm-proceed">Confirm</button>
+    <!-- Sign Out Confirmation Modal -->
+    <div id="adminLogoutModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.55); z-index:1100; align-items:center; justify-content:center; padding:1rem;">
+        <div style="background:#FFFFFF; border-radius:16px; max-width:400px; width:100%; padding:1.65rem; box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+            <h3 style="margin:0 0 0.5rem; font-size:1.2rem; font-weight:600; color:#2B2D42;">Sign out of Admin</h3>
+            <p style="margin:0 0 1.4rem; font-size:0.94rem; color:#6B6B7B;">Are you sure you want to sign out of the Artreva Admin portal?</p>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+                <button type="button" class="btn-view" id="cancel-admin-logout">Cancel</button>
+                <button type="button" class="btn-primary" id="confirm-admin-logout" style="padding:0.6rem 1.25rem;">Sign out</button>
             </div>
         </div>
+    </div>
+
+    <!-- Portfolio File Inputs & Full-View Lightbox -->
+    <input type="file" id="admin-portfolio-add-input" accept="image/*,video/mp4,video/quicktime" hidden>
+    <input type="file" id="admin-portfolio-replace-input" accept="image/*,video/mp4,video/quicktime" hidden>
+
+    <div id="admin-portfolio-lightbox" style="display:none; position:fixed; inset:0; z-index:2100; background:rgba(20,22,34,0.94); flex-direction:column; align-items:center; justify-content:center; padding:1.5rem;">
+        <button type="button" id="admin-pf-lb-close" style="position:fixed; top:1.1rem; right:1.2rem; width:44px; height:44px; border-radius:50%; border:none; background:rgba(255,255,255,0.16); color:#fff; font-size:1.75rem; cursor:pointer;">&times;</button>
+        <button type="button" id="admin-pf-lb-prev" style="position:fixed; top:50%; left:1rem; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:rgba(255,255,255,0.16); color:#fff; font-size:2rem; cursor:pointer;">&#8249;</button>
+        <div id="admin-pf-lb-stage" style="max-width:90vw; max-height:78vh; display:flex; align-items:center; justify-content:center;"></div>
+        <button type="button" id="admin-pf-lb-next" style="position:fixed; top:50%; right:1rem; transform:translateY(-50%); width:46px; height:46px; border-radius:50%; border:none; background:rgba(255,255,255,0.16); color:#fff; font-size:2rem; cursor:pointer;">&#8250;</button>
+        <div id="admin-pf-lb-caption" style="margin-top:0.9rem; color:#F5E6D3; font-size:0.95rem;"></div>
     </div>
 
     <script src="../scripts/admin-notifications-bell.js"></script>

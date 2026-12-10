@@ -1,182 +1,342 @@
 // Account Page JavaScript
 const API_URL = '/api';
 
+let currentUser = {};
+let selectedAvatarChoice = '';
+let pendingAvatarFile = null;
+let infoConfirmCallback = null;
+
 document.addEventListener('DOMContentLoaded', async () => {
-    const rawToken = localStorage.getItem('token');
-    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
-    let user = JSON.parse(localStorage.getItem('user') || '{}');
+    const token = localStorage.getItem('token');
+    currentUser = JSON.parse(localStorage.getItem('user') || '{}');
 
     if (!token) {
-        localStorage.removeItem('token');
         window.location.href = 'signin.html';
         return;
     }
 
-    try {
-        const res = await fetch(`${API_URL}/auth/me`, {
-            cache: 'no-store',
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.status === 401 || res.status === 403) {
-            const errData = await res.json().catch(() => ({}));
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
-            window.location.replace('signin.html');
-            return;
-        }
-        if (res.ok) {
-            const data = await res.json();
-            if (data.success && data.user) {
-                user = data.user;
-                localStorage.setItem('user', JSON.stringify(user));
-            }
-        }
-    } catch (_err) {}
-
-    document.getElementById('user-name').textContent = user.fullName || 'User';
-    document.getElementById('user-email').textContent = user.email || 'user@example.com';
-
-    const artistBtn = document.querySelector('button[onclick="becomeArtist()"]');
-    const statusCard = document.getElementById('artist-app-status-card');
-
-    if (user.role === 'artist') {
-        if (artistBtn) {
-            const title = artistBtn.querySelector('.option-title');
-            const desc = artistBtn.querySelector('.option-desc');
-            if (title) title.textContent = 'Open Artist Studio';
-            if (desc) desc.textContent = 'Post works, view client messages, and manage commission requests';
-            artistBtn.onclick = () => {
-                window.location.href = 'artist-studio.html';
-            };
-        }
-    }
-
-    try {
-        const appRes = await fetch(`${API_URL}/artists/application`, {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (appRes.ok) {
-            const appData = await appRes.json();
-            if (appData.success && appData.application && statusCard) {
-                const app = appData.application;
-                const st = (app.application_status || 'pending').toLowerCase();
-                let heading = 'Artist Application Under Review';
-                let bodyText = 'Thank you for applying! A response will be sent within 48 hours — Artreva.';
-                let borderColor = '#D94F30';
-                let actionHtml = `<a href="artist-application.html" class="btn-sm btn-outline" style="display:inline-block;margin-top:0.65rem;text-decoration:none;">View Application Status</a>`;
-
-                if (st === 'approved' && !app.artist_activated && app.approval_action_status !== 'rejected' && app.approval_action_status !== 'declined') {
-                    heading = 'Artist Application Approved!';
-                    bodyText = 'Congratulations, you are approved to be an artist on Artreva. Welcome on board!';
-                    borderColor = '#16A34A';
-                    actionHtml = `
-                        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.65rem;">
-                            <button type="button" class="btn-sm btn-green" onclick="acceptArtistUpdateFromAccount(this)">Accept</button>
-                            <button type="button" class="btn-sm btn-outline" style="border-color:#FCA5A5;color:#991B1B;" onclick="rejectArtistUpdateFromAccount(this)">Reject</button>
-                            <a href="messages.html" class="btn-sm btn-outline" style="display:inline-block;text-decoration:none;">Open Messages</a>
-                        </div>
-                    `;
-                } else if (st === 'approved' && (app.approval_action_status === 'rejected' || app.approval_action_status === 'declined')) {
-                    heading = 'Artist Invitation Declined';
-                    bodyText = 'You declined the switch to an Artist Page. Your account remains a regular user account.';
-                    borderColor = '#6B7280';
-                    actionHtml = '';
-                } else if (st === 'approved' && app.artist_activated) {
-                    heading = 'Verified Artist Account Active';
-                    bodyText = 'Your Artist Page is live. Manage your artist profile, gallery, and commission requests.';
-                    borderColor = '#16A34A';
-                    actionHtml = `<a href="artist-studio.html" class="btn-sm btn-navy" style="display:inline-block;margin-top:0.65rem;text-decoration:none;">Open Artist Page</a>`;
-                } else if (st === 'rejected') {
-                    heading = 'Artist Application Declined';
-                    bodyText = app.rejection_reason ? `Reason: ${app.rejection_reason}` : 'Your artist application was declined.';
-                    borderColor = '#DC2626';
-                }
-
-                statusCard.style.borderLeftColor = borderColor;
-                statusCard.innerHTML = `
-                    <div style="font-weight:700;color:#2B2D42;font-size:1.05rem;margin-bottom:0.35rem;">${escapeHtml(heading)}</div>
-                    <div style="color:#4B5563;font-size:0.93rem;line-height:1.5;">${escapeHtml(bodyText)}</div>
-                    ${actionHtml}
-                `;
-                statusCard.style.display = 'block';
-
-                if (artistBtn && user.role !== 'artist') {
-                    const title = artistBtn.querySelector('.option-title');
-                    const desc = artistBtn.querySelector('.option-desc');
-                    if (title) title.textContent = st === 'approved' ? 'Artist Approval Status' : 'Artist Application Status';
-                    if (desc) desc.textContent = st === 'pending'
-                        ? 'Under review — response within 48 hours'
-                        : (st === 'approved' ? 'Accept or reject switching to your Artist Page' : 'View application status');
-                }
-            }
-        }
-    } catch (_err) {}
+    renderUserHeader();
+    initEditProfileModal();
+    initInfoModal();
+    bindActions();
+    await syncUserFromServer();
 });
 
-async function acceptArtistUpdateFromAccount(btn) {
+async function syncUserFromServer() {
     const token = localStorage.getItem('token');
-    if (!token) return;
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Activating...';
-    }
     try {
-        const res = await fetch(`${API_URL}/artists/accept-update`, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }
+        const res = await fetch(`${API_URL}/auth/me?_t=${Date.now()}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
         });
-        const data = await res.json();
-        if (res.ok && data.success) {
-            if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
-            window.location.replace('artist-studio.html');
+        if (res.status === 401) {
+            window.location.href = 'signin.html';
             return;
         }
-        showAccountNotice(data.message || 'Unable to activate artist profile.');
-    } catch (_err) {
-        showAccountNotice('Unable to connect to server.');
+        const data = await res.json();
+        if (data.success && data.user) {
+            currentUser = { ...currentUser, ...data.user };
+            localStorage.setItem('user', JSON.stringify(currentUser));
+            renderUserHeader();
+        }
+    } catch (_err) {}
+}
+
+function renderUserHeader() {
+    const name = currentUser.fullName || 'User';
+    const email = currentUser.email || '';
+    const role = currentUser.role || 'client';
+    const avatarUrl = currentUser.avatarUrl || '';
+
+    document.getElementById('user-name').textContent = name;
+    document.getElementById('user-email').textContent = email;
+
+    const rolePill = document.getElementById('user-role-pill');
+    if (rolePill) rolePill.textContent = role === 'artist' ? 'Verified Artist' : 'Client';
+
+    const avatarWrap = document.getElementById('account-avatar-wrap');
+    if (avatarWrap) {
+        if (avatarUrl) {
+            avatarWrap.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}">`;
+        } else {
+            avatarWrap.innerHTML = `<span style="font-size:1.85rem;font-weight:700;color:#2B2D42;">${escapeHtml(name.charAt(0).toUpperCase())}</span>`;
+        }
     }
-    if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'Accept';
+
+    const artistTitle = document.getElementById('artist-option-title');
+    const artistDesc = document.getElementById('artist-option-desc');
+    if (role === 'artist') {
+        if (artistTitle) artistTitle.textContent = 'My Artist Studio & Portfolio';
+        if (artistDesc) artistDesc.textContent = 'Manage your artist profile, avatar, and portfolio works';
+    } else {
+        if (artistTitle) artistTitle.textContent = 'Become an Artist';
+        if (artistDesc) artistDesc.textContent = 'Apply to sell your artwork on Artreva';
     }
 }
 
-async function rejectArtistUpdateFromAccount(btn) {
-    const token = localStorage.getItem('token');
-    if (!token) return;
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Updating...';
-    }
-    try {
-        const res = await fetch(`${API_URL}/artists/reject-update`, {
-            method: 'POST',
-            headers: { 'Authorization': `Bearer ${token}` }
+function bindActions() {
+    const artistBtn = document.getElementById('artist-action-btn');
+    if (artistBtn) {
+        artistBtn.addEventListener('click', () => {
+            if (currentUser.role === 'artist') {
+                window.location.href = 'artist-profile.html';
+            } else {
+                window.location.href = 'artist-application.html';
+            }
         });
-        const data = await res.json();
-        if (res.ok && data.success) {
-            if (data.user) localStorage.setItem('user', JSON.stringify(data.user));
-            window.location.reload();
-            return;
-        }
-        showAccountNotice(data.message || 'Unable to update invitation.');
-    } catch (_err) {
-        showAccountNotice('Unable to connect to server.');
     }
-    if (btn) {
-        btn.disabled = false;
-        btn.textContent = 'Reject';
+
+    const pwBtn = document.getElementById('change-password-btn');
+    if (pwBtn) {
+        pwBtn.addEventListener('click', async () => {
+            if (!currentUser.email) return;
+            openInfoModal(
+                'Reset Password',
+                `Send a password reset email to ${currentUser.email}?`,
+                'Send reset link',
+                async () => {
+                    try {
+                        const res = await fetch(`${API_URL}/auth/forgot-password`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ email: currentUser.email })
+                        });
+                        const data = await res.json();
+                        showBanner(data.message || 'Check your email for the password reset link.', !res.ok || !data.success);
+                    } catch (_err) {
+                        showBanner('Unable to send reset email right now.', true);
+                    }
+                }
+            );
+        });
+    }
+
+    const helpBtn = document.getElementById('help-center-btn');
+    if (helpBtn) {
+        helpBtn.addEventListener('click', () => {
+            openInfoModal(
+                'Artreva Help Center',
+                'Browse verified artists from Explore, message any artist directly from Messages, and submit custom commission requests with reference images. Payments are held securely until you approve your artwork.'
+            );
+        });
+    }
+
+    const supportBtn = document.getElementById('contact-support-btn');
+    if (supportBtn) {
+        supportBtn.addEventListener('click', () => {
+            openInfoModal(
+                'Contact Support',
+                'Need help with a commission or artist account? Reach our support desk at support@artreva.com.'
+            );
+        });
+    }
+
+    const logoutBtn = document.getElementById('logout-btn');
+    if (logoutBtn) {
+        logoutBtn.addEventListener('click', () => {
+            openInfoModal(
+                'Log Out',
+                'Are you sure you want to log out of your Artreva account?',
+                'Log out',
+                () => {
+                    localStorage.removeItem('token');
+                    localStorage.removeItem('user');
+                    localStorage.removeItem('adminToken');
+                    localStorage.removeItem('admin');
+                    window.location.href = 'index.html';
+                }
+            );
+        });
     }
 }
 
-function showAccountNotice(message) {
-    const statusCard = document.getElementById('artist-app-status-card');
-    if (statusCard) {
-        statusCard.style.display = 'block';
-        statusCard.style.borderLeftColor = '#D94F30';
-        statusCard.innerHTML = `<div style="color:#2B2D42;font-size:0.95rem;font-weight:500;">${escapeHtml(message)}</div>`;
+function initEditProfileModal() {
+    const openBtn = document.getElementById('edit-profile-btn');
+    const modal = document.getElementById('editProfileModal');
+    const closeBtn = document.getElementById('close-edit-profile-modal');
+    const cancelBtn = document.getElementById('cancel-edit-profile-modal');
+    const uploadInput = document.getElementById('account-avatar-upload');
+    const form = document.getElementById('edit-profile-form');
+    const suggestionBtns = document.querySelectorAll('#account-suggested-avatars .suggested-avatar-option');
+
+    const closeModal = () => {
+        if (modal) modal.style.display = 'none';
+    };
+
+    if (openBtn) {
+        openBtn.addEventListener('click', () => {
+            pendingAvatarFile = null;
+            selectedAvatarChoice = currentUser.avatarUrl || '';
+            document.getElementById('account-edit-fullname').value = currentUser.fullName || '';
+            updateModalAvatarPreview(selectedAvatarChoice, currentUser.fullName || 'U');
+
+            suggestionBtns.forEach(btn => {
+                btn.classList.toggle('selected', btn.getAttribute('data-avatar') === selectedAvatarChoice);
+            });
+
+            if (modal) modal.style.display = 'flex';
+        });
     }
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal();
+        });
+    }
+
+    suggestionBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+            pendingAvatarFile = null;
+            if (uploadInput) uploadInput.value = '';
+            selectedAvatarChoice = btn.getAttribute('data-avatar') || '';
+            suggestionBtns.forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            updateModalAvatarPreview(selectedAvatarChoice, document.getElementById('account-edit-fullname').value);
+        });
+    });
+
+    if (uploadInput) {
+        uploadInput.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            pendingAvatarFile = file;
+            suggestionBtns.forEach(b => b.classList.remove('selected'));
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                updateModalAvatarPreview(ev.target.result, document.getElementById('account-edit-fullname').value);
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    if (form) {
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const token = localStorage.getItem('token');
+            const saveBtn = document.getElementById('save-account-profile-btn');
+            if (!token) return;
+
+            if (saveBtn) {
+                saveBtn.disabled = true;
+                saveBtn.textContent = 'Saving...';
+            }
+
+            try {
+                let finalAvatarUrl = selectedAvatarChoice;
+
+                if (pendingAvatarFile) {
+                    const fd = new FormData();
+                    fd.append('avatar', pendingAvatarFile);
+                    const upRes = await fetch(`${API_URL}/auth/avatar`, {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${token}` },
+                        body: fd
+                    });
+                    const upData = await upRes.json();
+                    if (!upRes.ok || !upData.success) {
+                        throw new Error(upData.message || 'Unable to upload profile image');
+                    }
+                    finalAvatarUrl = upData.avatarUrl;
+                }
+
+                const fullName = document.getElementById('account-edit-fullname').value.trim();
+                const res = await fetch(`${API_URL}/auth/profile`, {
+                    method: 'PUT',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        fullName,
+                        avatarUrl: finalAvatarUrl
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok || !data.success) {
+                    throw new Error(data.message || 'Unable to update profile');
+                }
+
+                currentUser = { ...currentUser, ...data.user };
+                localStorage.setItem('user', JSON.stringify(currentUser));
+                renderUserHeader();
+                closeModal();
+                showBanner('Profile and avatar updated.', false);
+            } catch (err) {
+                showBanner(err.message || 'Error updating profile.', true);
+            } finally {
+                if (saveBtn) {
+                    saveBtn.disabled = false;
+                    saveBtn.textContent = 'Save changes';
+                }
+            }
+        });
+    }
+}
+
+function updateModalAvatarPreview(url, name) {
+    const preview = document.getElementById('account-modal-avatar-preview');
+    if (!preview) return;
+    if (url) {
+        preview.innerHTML = `<img src="${escapeHtml(url)}" alt="${escapeHtml(name)}" style="width:100%;height:100%;object-fit:cover;display:block;">`;
+    } else {
+        preview.innerHTML = `<span>${escapeHtml(String(name || 'U').charAt(0).toUpperCase())}</span>`;
+    }
+}
+
+function initInfoModal() {
+    const modal = document.getElementById('accountInfoModal');
+    const closeBtn = document.getElementById('close-info-modal');
+    const cancelBtn = document.getElementById('info-modal-cancel');
+    const confirmBtn = document.getElementById('info-modal-confirm');
+
+    const closeModal = () => {
+        if (modal) modal.style.display = 'none';
+        infoConfirmCallback = null;
+    };
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal();
+        });
+    }
+    if (confirmBtn) {
+        confirmBtn.addEventListener('click', async () => {
+            const cb = infoConfirmCallback;
+            closeModal();
+            if (typeof cb === 'function') await cb();
+        });
+    }
+}
+
+function openInfoModal(title, message, confirmLabel = null, onConfirm = null) {
+    const modal = document.getElementById('accountInfoModal');
+    const titleEl = document.getElementById('info-modal-title');
+    const bodyEl = document.getElementById('info-modal-body');
+    const cancelBtn = document.getElementById('info-modal-cancel');
+    const confirmBtn = document.getElementById('info-modal-confirm');
+
+    if (titleEl) titleEl.textContent = title;
+    if (bodyEl) bodyEl.textContent = message;
+
+    infoConfirmCallback = onConfirm;
+    if (cancelBtn) cancelBtn.style.display = onConfirm ? 'inline-flex' : 'none';
+    if (confirmBtn) confirmBtn.textContent = confirmLabel || 'OK';
+    if (modal) modal.style.display = 'flex';
+}
+
+function showBanner(msg, isError) {
+    const banner = document.getElementById('account-banner');
+    if (!banner) return;
+    banner.textContent = msg;
+    banner.className = `inline-banner ${isError ? 'error' : 'success'}`;
+    banner.style.display = 'block';
+    setTimeout(() => {
+        banner.style.display = 'none';
+    }, 4500);
 }
 
 function escapeHtml(str) {
@@ -185,32 +345,4 @@ function escapeHtml(str) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
-}
-
-function editProfile() {
-    showAccountNotice('Profile details are synced from your registered account.');
-}
-
-function changePassword() {
-    window.location.href = 'signin.html';
-}
-
-function becomeArtist() {
-    window.location.href = 'artist-application.html';
-}
-
-function helpCenter() {
-    showAccountNotice('Need help? Reach out to Artreva support at support@artreva.com.');
-}
-
-function contactSupport() {
-    showAccountNotice('Support email: support@artreva.com');
-}
-
-function logout() {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    localStorage.removeItem('adminToken');
-    localStorage.removeItem('admin');
-    window.location.href = 'index.html';
 }

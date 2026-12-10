@@ -4,33 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Explore Artists - Artreva</title>
-    <link rel="stylesheet" href="../styles/dashboard.css?v=3">
+    <link rel="stylesheet" href="../styles/dashboard.css">
 </head>
 <body>
     <div class="dashboard-container">
-        <!-- Small Top Pop Message After Sign Up -->
-        <div id="artist-apply-pop" class="top-pop-banner" style="display: none;">
-            <div class="top-pop-text">
-                <strong>Apply for an artist account?</strong>
-                <span>Get verified and start posting custom art & receiving commissions.</span>
-            </div>
-            <div class="top-pop-actions">
-                <a href="artist-application.html" id="top-pop-apply-btn" class="top-pop-btn-apply">Apply for an artist account</a>
-                <button type="button" id="top-pop-cancel-btn" class="top-pop-btn-cancel">Cancel</button>
-            </div>
-        </div>
-
-        <!-- Approval Notification Banner (if artist application was approved) -->
-        <div id="artist-approved-banner" class="top-pop-banner top-pop-approved" style="display: none;">
-            <div class="top-pop-text">
-                <strong>Artist Application Approved!</strong>
-                <span>Congratulations, you are approved to be an artist on Artreva. Welcome on board!</span>
-            </div>
-            <div class="top-pop-actions">
-                <a href="messages.html" class="top-pop-btn-apply">Open Notification</a>
-            </div>
-        </div>
-
         <!-- Header Section -->
         <header class="dashboard-header">
             <div class="header-card">
@@ -42,31 +19,14 @@
         <!-- Search and Filter Section -->
         <section class="search-section">
             <div class="search-bar">
-                <input type="text" placeholder="Search artists, portraits, home decor, office art, sizes..." class="search-input">
+                <input type="text" placeholder="Portraits, home decor, office art" class="search-input">
             </div>
             
             <div class="filter-tabs">
-                <button class="tab-btn active">All</button>
-                <button class="tab-btn">Portraits</button>
-                <button class="tab-btn">Home decor</button>
-                <button class="tab-btn">Office pieces</button>
-            </div>
-        </section>
-
-        <!-- User Page Gallery Section -->
-        <section class="artists-section user-gallery-section" id="user-gallery-section">
-            <div class="user-gallery-header">
-                <div>
-                    <h2 class="section-heading" style="margin-bottom:0.25rem;">Featured Art Gallery</h2>
-                    <p class="user-gallery-sub">Browse curated works and styles available to commission.</p>
-                </div>
-                <button type="button" id="user-gallery-view-all-btn" class="btn-sm btn-navy" style="display:none;">Open Lightbox</button>
-            </div>
-            <div class="user-gallery-grid" id="user-gallery-container">
-                <!-- User gallery cards dynamically loaded from /api/gallery?section=user -->
-            </div>
-            <div class="empty-state" id="user-gallery-empty" style="display: none; padding: 1.5rem;">
-                <p>No gallery pieces match this filter.</p>
+                <button class="tab-btn active" data-category="all">All artists</button>
+                <button class="tab-btn" data-category="portraits">Portraits</button>
+                <button class="tab-btn" data-category="home decor">Home decor</button>
+                <button class="tab-btn" data-category="office">Office pieces</button>
             </div>
         </section>
 
@@ -79,13 +39,31 @@
             </div>
 
             <div class="empty-state" id="artists-empty-state" style="display: none;">
-                <p>No artists available yet. Check back soon!</p>
+                <p>No artists matched your filter yet. Check back soon!</p>
             </div>
+        </section>
+
+        <!-- Platform Gallery Showcase -->
+        <section class="artists-section" id="client-gallery-section" style="display: none;">
+            <h2 class="section-heading">Gallery showcase</h2>
+            <div class="gallery-showcase-grid" id="client-gallery-grid"></div>
         </section>
 
         <!-- Payment Security Notice -->
         <div class="security-banner">
             <p>Your payment is held securely until you approve the finished work.</p>
+        </div>
+
+        <!-- Full-View Lightbox -->
+        <div id="gallery-lightbox" class="artreva-lightbox" style="display: none;" role="dialog" aria-modal="true" aria-label="Full image preview">
+            <button type="button" class="artreva-lightbox-close" id="lightbox-close-btn" aria-label="Close preview">&times;</button>
+            <button type="button" class="artreva-lightbox-nav prev" id="lightbox-prev-btn" aria-label="Previous image">&#8249;</button>
+            <div class="artreva-lightbox-stage" id="lightbox-stage"></div>
+            <button type="button" class="artreva-lightbox-nav next" id="lightbox-next-btn" aria-label="Next image">&#8250;</button>
+            <div class="artreva-lightbox-meta">
+                <span id="lightbox-caption"></span>
+                <span id="lightbox-counter"></span>
+            </div>
         </div>
 
         <!-- Bottom Navigation -->
@@ -121,35 +99,6 @@
         </nav>
     </div>
 
-    <!-- User Gallery Lightbox Modal -->
-    <div id="user-gallery-lightbox" class="user-lightbox" style="display:none;">
-        <button type="button" class="user-lightbox-close" id="user-lb-close" aria-label="Close gallery">&times;</button>
-        <div class="user-lightbox-stage">
-            <button type="button" class="user-lb-nav" id="user-lb-prev" aria-label="Previous image">&#10094;</button>
-            <img id="user-lb-img" src="" alt="Gallery image">
-            <button type="button" class="user-lb-nav" id="user-lb-next" aria-label="Next image">&#10095;</button>
-        </div>
-        <div class="user-lb-meta">
-            <h3 id="user-lb-title"></h3>
-            <p id="user-lb-desc"></p>
-        </div>
-        <div class="user-lb-thumbs" id="user-lb-thumbs"></div>
-    </div>
-
-    <!-- Artist Sign-Up Prompt Modal -->
-    <div id="artist-signup-modal" class="artist-signup-modal-backdrop" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="artist-signup-modal-title">
-        <div class="artist-signup-modal-card">
-            <button type="button" id="artist-signup-modal-close" class="artist-signup-modal-close" aria-label="Close">&times;</button>
-            <h2 id="artist-signup-modal-title" class="artist-signup-modal-title">Sign up first to apply</h2>
-            <p id="artist-signup-modal-message" class="artist-signup-modal-message">Please sign up for an account first, then sign in to apply as an artist.</p>
-            <div class="artist-signup-modal-actions">
-                <button type="button" id="artist-signup-modal-primary" class="artist-signup-btn-primary">Sign Up First</button>
-                <button type="button" id="artist-signup-modal-secondary" class="artist-signup-btn-secondary">Cancel</button>
-            </div>
-        </div>
-    </div>
-
-    <script src="../scripts/artist-approval-prompt.js?v=1"></script>
-    <script src="../scripts/client-dashboard.js?v=3"></script>
+    <script src="../scripts/client-dashboard.js"></script>
 </body>
 </html>

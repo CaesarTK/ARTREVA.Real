@@ -7,18 +7,17 @@ const storage = multer.memoryStorage();
 // File filter
 const fileFilter = (req, file, cb) => {
   // Allowed image extensions
-  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif', '.avif', '.bmp'];
+  const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif'];
   // Allowed video extensions
   const videoExtensions = ['.mp4', '.mov', '.avi', '.mkv'];
 
-  const ext = path.extname(file.originalname || '').toLowerCase();
-  const isImageMime = Boolean(file.mimetype && file.mimetype.toLowerCase().startsWith('image/'));
+  const ext = path.extname(file.originalname).toLowerCase();
 
-  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage' || file.fieldname === 'image') {
-    if (imageExtensions.includes(ext) || isImageMime) {
+  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage' || file.fieldname === 'avatar' || file.fieldname === 'image') {
+    if (imageExtensions.includes(ext) || (file.mimetype && file.mimetype.startsWith('image/'))) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files (JPG, PNG, WEBP, GIF) are allowed'), false);
+      cb(new Error('Only image files are allowed for images'), false);
     }
   } else if (file.fieldname === 'portfolioVideos') {
     if (videoExtensions.includes(ext)) {
@@ -45,7 +44,8 @@ const portfolioUpload = (req, res, next) => {
   const uploadFields = upload.fields([
     { name: 'portfolioImages', maxCount: 10 },
     { name: 'portfolioVideos', maxCount: 5 },
-    { name: 'portfolioFiles', maxCount: 15 }
+    { name: 'portfolioFiles', maxCount: 15 },
+    { name: 'profileImage', maxCount: 1 }
   ]);
 
   uploadFields(req, res, (err) => {
@@ -82,52 +82,7 @@ const portfolioUpload = (req, res, next) => {
   });
 };
 
-const artworkUpload = (req, res, next) => {
-  upload.single('media')(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      return res.status(400).json({
-        success: false,
-        message: err.code === 'LIMIT_FILE_SIZE' ? 'File too large (max 10MB).' : err.message
-      });
-    } else if (err) {
-      return res.status(400).json({ success: false, message: err.message });
-    }
-    next();
-  });
-};
-
-const commissionUpload = (req, res, next) => {
-  upload.single('referencePhoto')(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      return res.status(400).json({
-        success: false,
-        message: err.code === 'LIMIT_FILE_SIZE' ? 'Reference photo must be under 10MB.' : err.message
-      });
-    } else if (err) {
-      return res.status(400).json({ success: false, message: err.message });
-    }
-    next();
-  });
-};
-
-const galleryUpload = (req, res, next) => {
-  upload.single('image')(req, res, (err) => {
-    if (err instanceof multer.MulterError) {
-      return res.status(400).json({
-        success: false,
-        message: err.code === 'LIMIT_FILE_SIZE' ? 'Image must be under 10MB.' : err.message
-      });
-    } else if (err) {
-      return res.status(400).json({ success: false, message: err.message });
-    }
-    next();
-  });
-};
-
 module.exports = {
   upload,
-  portfolioUpload,
-  artworkUpload,
-  commissionUpload,
-  galleryUpload
+  portfolioUpload
 };

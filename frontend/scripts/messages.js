@@ -1,232 +1,547 @@
-// Messages Page JavaScript
+// Two-Way User <-> Artist Messaging JavaScript
+const API_URL = '/api';
+
+let currentUser = {};
+let activePartnerId = null;
+let activePartnerInfo = null;
+let conversations = [];
+let contacts = [];
+let pollInterval = null;
+let isSending = false;
+
+function getCleanToken() {
+    const raw = localStorage.getItem('token');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function getStoredUser() {
+    try {
+        const raw = localStorage.getItem('user');
+        if (!raw || raw === 'undefined' || raw === 'null') return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch (_e) {
+        return {};
+    }
+}
+
+function redirectToSignin() {
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
+    const target = `${window.location.pathname}${window.location.search}`;
+    window.location.href = `signin.html?redirect=${encodeURIComponent(target)}`;
+}
+
+async function safeParseJson(res) {
+    const text = await res.text();
+    if (!text) return {};
+    try {
+        return JSON.parse(text);
+    } catch (_e) {
+        return { success: false, message: text };
+    }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
-    const rawToken = localStorage.getItem('token');
-    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
+    const token = getCleanToken();
+    currentUser = getStoredUser();
+
     if (!token) {
-        localStorage.removeItem('token');
-        window.location.href = 'signin.html';
+        redirectToSignin();
         return;
     }
 
-    try {
-        const meRes = await fetch('/api/auth/me', {
-            cache: 'no-store',
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (meRes.status === 401 || meRes.status === 403) {
-            const errData = await meRes.json().catch(() => ({}));
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
-            window.location.replace('signin.html');
-            return;
+    initModals();
+    initComposer();
+
+    const authOk = await syncUserRole();
+    if (!authOk) return;
+
+    const params = new URLSearchParams(window.location.search);
+    const targetUserId = (params.get('to') || '').trim();
+
+    await Promise.all([loadContacts(), loadConversations()]);
+
+    if (targetUserId) {
+        if (targetUserId === currentUser.id) {
+            showBanner('You cannot send a message to yourself.', true);
+            renderEmptyPrompt();
+        } else {
+            await openThread(targetUserId, { focusComposer: true });
         }
-        if (meRes.ok) {
-            const meData = await meRes.json();
-            if (meData.success && meData.user) {
-                localStorage.setItem('user', JSON.stringify(meData.user));
-            }
+    } else if (conversations.length > 0) {
+        await openThread(conversations[0].partnerId);
+    } else {
+        renderEmptyPrompt();
+    }
+
+    pollInterval = setInterval(async () => {
+        if (document.visibilityState !== 'visible' || isSending) return;
+        await loadConversations();
+        if (activePartnerId) {
+            await refreshActiveThread(false);
+        }
+    }, 4500);
+});
+
+async function syncUserRole() {
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin();
+        return false;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/auth/me?_t=${Date.now()}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
+        });
+        if (res.status === 401 || res.status === 403) {
+            redirectToSignin();
+            return false;
+        }
+        const data = await safeParseJson(res);
+        if (data.success && data.user) {
+            currentUser = { ...currentUser, ...data.user };
+            localStorage.setItem('user', JSON.stringify(currentUser));
         }
     } catch (_err) {}
 
-    loadMessages();
-});
-
-async function loadMessages() {
-    const token = localStorage.getItem('token');
-    const currentUser = JSON.parse(localStorage.getItem('user') || '{}');
-    const messagesContainer = document.getElementById('messages-container');
-    const emptyState = document.getElementById('empty-messages');
-
-    try {
-        const res = await fetch('/api/messages', {
-            headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.status === 401 || res.status === 403) {
-            const errData = await res.json().catch(() => ({}));
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
-            window.location.replace('signin.html');
-            return;
-        }
-        const data = await res.json();
-        const messages = data.success && Array.isArray(data.messages) ? data.messages : [];
-
-        if (messages.length === 0) {
-            messagesContainer.innerHTML = '';
-            emptyState.style.display = 'flex';
-            return;
-        }
-
-        emptyState.style.display = 'none';
-        messagesContainer.innerHTML = messages.map(m => {
-            const isSentByMe = m.sender_id === currentUser.id;
-            const isApproval = m.type === 'artist_approval';
-            const isPendingApproval = isApproval && m.action_status === 'pending';
-            const canReply = !isApproval && m.sender_id && !isSentByMe;
-            const timeStr = m.created_at ? new Date(m.created_at).toLocaleString() : '';
-
-            return `
-                <div class="message-card ${isApproval ? 'approval-card' : ''}">
-                    <div class="message-card-header">
-                        <span class="message-sender">${isSentByMe ? `To: ${escapeHtml(m.recipient_name || 'Artist')}` : escapeHtml(m.sender_name || 'Artreva')}</span>
-                        <span class="message-time">${escapeHtml(timeStr)}</span>
-                    </div>
-                    <div class="message-title">${escapeHtml(m.title || 'Message')}</div>
-                    <p class="message-body">${escapeHtml(m.body || '')}</p>
-                    ${isPendingApproval ? `
-                        <div style="display: flex; gap: 0.65rem; flex-wrap: wrap; margin-top: 0.5rem;">
-                            <button type="button" class="btn-sm btn-green" onclick="acceptArtistUpdate(this)">Accept</button>
-                            <button type="button" class="btn-sm btn-outline" style="border-color:#FCA5A5;color:#991B1B;" onclick="rejectArtistUpdate(this)">Reject</button>
-                        </div>
-                    ` : isApproval && m.action_status === 'accepted' ? `
-                        <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
-                            <span class="status-badge accepted">Accepted · Artist Page Active</span>
-                            <a href="artist-studio.html" class="btn-sm btn-navy" style="text-decoration: none;">Open Artist Page</a>
-                        </div>
-                    ` : isApproval && (m.action_status === 'rejected' || m.action_status === 'declined') ? `
-                        <div style="display: flex; gap: 0.6rem; align-items: center;">
-                            <span class="status-badge declined">Rejected · Regular User Account</span>
-                        </div>
-                    ` : ''}
-                    ${canReply ? `
-                        <form class="inline-reply-form" onsubmit="sendInlineReply(event, '${escapeHtml(m.sender_id)}', '${escapeHtml(m.title || '')}')">
-                            <input type="text" placeholder="Write a reply..." required>
-                            <button type="submit" class="btn-sm">Reply</button>
-                        </form>
-                    ` : ''}
-                </div>
-            `;
-        }).join('');
-    } catch (error) {
-        console.error('Load messages error:', error);
-        messagesContainer.innerHTML = '';
-        emptyState.style.display = 'flex';
-    }
-}
-
-function showMessagesNotice(text, isError = true) {
-    let notice = document.getElementById('messages-inline-notice');
-    if (!notice) {
-        notice = document.createElement('div');
-        notice.id = 'messages-inline-notice';
-        notice.className = 'studio-inline-feedback';
-        const section = document.querySelector('.messages-section');
-        if (section) section.insertBefore(notice, section.firstChild);
-    }
-    notice.className = `studio-inline-feedback ${isError ? 'error' : 'success'}`;
-    notice.textContent = text;
-    notice.style.display = 'block';
-}
-
-async function acceptArtistUpdate(btn) {
-    const token = localStorage.getItem('token');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Activating Artist Page...';
-    }
-
-    try {
-        const res = await fetch('/api/artists/accept-update', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-            showMessagesNotice(data.message || 'Unable to activate artist profile.');
-            if (btn) {
-                btn.disabled = false;
-                btn.textContent = 'Accept';
-            }
-            return;
-        }
-
-        if (data.user) {
-            localStorage.setItem('user', JSON.stringify(data.user));
-        }
-        window.location.replace('artist-studio.html');
-    } catch (error) {
-        console.error('Accept update error:', error);
-        showMessagesNotice('Unable to connect to server.');
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = 'Accept';
-        }
-    }
-}
-
-async function rejectArtistUpdate(btn) {
-    const token = localStorage.getItem('token');
-    if (btn) {
-        btn.disabled = true;
-        btn.textContent = 'Updating...';
-    }
-
-    try {
-        const res = await fetch('/api/artists/reject-update', {
-            method: 'POST',
-            headers: {
-                'Authorization': `Bearer ${token}`
-            }
-        });
-        const data = await res.json();
-        if (!res.ok || !data.success) {
-            showMessagesNotice(data.message || 'Unable to update decision.');
-            if (btn) {
-                btn.disabled = false;
-                btn.textContent = 'Reject';
-            }
-            return;
-        }
-
-        if (data.user) {
-            localStorage.setItem('user', JSON.stringify(data.user));
-        }
-        const notifBar = document.getElementById('artist-approval-notif-bar');
-        if (notifBar) notifBar.style.display = 'none';
-        const modal = document.getElementById('artist-approved-popup-modal');
-        if (modal) modal.style.display = 'none';
-        document.body.style.overflow = '';
-        await loadMessages();
-    } catch (error) {
-        console.error('Reject update error:', error);
-        showMessagesNotice('Unable to connect to server.');
-        if (btn) {
-            btn.disabled = false;
-            btn.textContent = 'Reject';
-        }
-    }
-}
-
-async function sendInlineReply(e, recipientId, prevTitle) {
-    e.preventDefault();
-    const input = e.target.querySelector('input');
-    const body = input.value.trim();
-    const token = localStorage.getItem('token');
-    if (!body || !token) return;
-
-    const res = await fetch('/api/messages', {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-            recipientId,
-            title: prevTitle.startsWith('Re:') ? prevTitle : `Re: ${prevTitle || 'Message'}`,
-            body
-        })
-    });
-    const data = await res.json();
-    if (res.ok && data.success) {
-        input.value = '';
-        await loadMessages();
+    const subtitle = document.getElementById('messages-role-subtitle');
+    const studioBtn = document.getElementById('studio-shortcut-btn');
+    if (currentUser.role === 'artist') {
+        if (subtitle) subtitle.textContent = 'Reply to client inquiries and manage commission chats';
+        if (studioBtn) studioBtn.style.display = 'inline-flex';
     } else {
-        showMessagesNotice(data.message || 'Unable to send reply.');
+        if (subtitle) subtitle.textContent = 'Message verified artists directly about your commission';
     }
+    return true;
+}
+
+function initModals() {
+    const modal = document.getElementById('newMessageModal');
+    const openBtn = document.getElementById('open-new-message-btn');
+    const emptyStartBtn = document.getElementById('empty-start-chat-btn');
+    const closeBtn = document.getElementById('close-new-msg-modal');
+    const searchInput = document.getElementById('contact-search-input');
+
+    const openPicker = async () => {
+        await loadContacts();
+        renderContactsPicker(searchInput?.value || '');
+        if (modal) modal.style.display = 'flex';
+        if (searchInput) searchInput.focus();
+    };
+
+    window.openNewMessagePicker = openPicker;
+
+    if (openBtn) openBtn.addEventListener('click', openPicker);
+    if (emptyStartBtn) emptyStartBtn.addEventListener('click', openPicker);
+    if (closeBtn) closeBtn.addEventListener('click', () => {
+        if (modal) modal.style.display = 'none';
+    });
+    if (modal) {
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) modal.style.display = 'none';
+        });
+    }
+    if (searchInput) {
+        searchInput.addEventListener('input', () => {
+            renderContactsPicker(searchInput.value);
+        });
+    }
+}
+
+function initComposer() {
+    const form = document.getElementById('chat-composer');
+    const input = document.getElementById('chat-message-input');
+    const sendBtn = document.getElementById('chat-send-btn');
+
+    if (!form) return;
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!activePartnerId || !input || isSending) return;
+
+        const content = input.value.trim();
+        if (!content) return;
+
+        const token = getCleanToken();
+        if (!token) {
+            redirectToSignin();
+            return;
+        }
+
+        isSending = true;
+        if (sendBtn) {
+            sendBtn.disabled = true;
+            sendBtn.textContent = 'Sending...';
+        }
+
+        try {
+            const res = await fetch(`${API_URL}/messages`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                    recipientId: activePartnerId,
+                    content
+                })
+            });
+
+            if (res.status === 401) {
+                redirectToSignin();
+                return;
+            }
+
+            const data = await safeParseJson(res);
+            if (!res.ok || !data.success) {
+                showBanner(data.message || 'Could not send message.', true);
+                return;
+            }
+
+            input.value = '';
+            await Promise.all([refreshActiveThread(true), loadConversations()]);
+            renderConversationsList();
+            input.focus();
+        } catch (err) {
+            console.error('Send message error:', err);
+            showBanner('Unable to send message right now.', true);
+        } finally {
+            isSending = false;
+            if (sendBtn) {
+                sendBtn.disabled = false;
+                sendBtn.textContent = 'Send';
+            }
+        }
+    });
+}
+
+async function loadContacts() {
+    const token = getCleanToken();
+    if (!token) return;
+    try {
+        const res = await fetch(`${API_URL}/messages/contacts?_t=${Date.now()}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
+        });
+        if (res.status === 401) {
+            redirectToSignin();
+            return;
+        }
+        const data = await safeParseJson(res);
+        if (data.success && Array.isArray(data.contacts)) {
+            contacts = data.contacts;
+        }
+    } catch (err) {
+        console.error('Error loading contacts:', err);
+    }
+}
+
+async function loadConversations() {
+    const token = getCleanToken();
+    if (!token) return;
+    try {
+        const res = await fetch(`${API_URL}/messages/conversations?_t=${Date.now()}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
+        });
+        if (res.status === 401) {
+            redirectToSignin();
+            return;
+        }
+        const data = await safeParseJson(res);
+        conversations = data.success && Array.isArray(data.conversations) ? data.conversations : [];
+        renderConversationsList();
+    } catch (err) {
+        console.error('Error loading conversations:', err);
+    }
+}
+
+function renderEmptyPrompt() {
+    const container = document.getElementById('chat-thread-messages');
+    if (!container) return;
+
+    const artistContacts = contacts.filter(c => c.role === 'artist' || c.isApprovedArtist);
+    const listToShow = artistContacts.length > 0 ? artistContacts : contacts;
+
+    const quickButtons = listToShow.slice(0, 6).map(c => {
+        const roleLabel = c.role === 'artist' ? 'Verified Artist' : 'Client';
+        const specs = Array.isArray(c.specialties) && c.specialties.length > 0 ? ` · ${c.specialties.join(', ')}` : '';
+        return `
+            <button type="button" class="contact-picker-item quick-empty-contact" data-user-id="${escapeHtml(c.id)}">
+                <div style="display:flex; align-items:center; gap:0.75rem; min-width:0;">
+                    <div class="convo-avatar">${renderAvatarMarkup(c.avatarUrl, c.fullName)}</div>
+                    <div style="min-width:0;">
+                        <div style="font-weight:600; color:var(--navy);">${escapeHtml(c.fullName)}</div>
+                        <div style="font-size:0.82rem; color:var(--text-gray);">${escapeHtml(roleLabel + specs)}</div>
+                    </div>
+                </div>
+                <span class="btn-card-primary" style="font-size:0.8rem; padding:0.4rem 0.75rem;">Message</span>
+            </button>
+        `;
+    }).join('');
+
+    container.innerHTML = `
+        <div class="empty-state" id="chat-empty-prompt" style="min-height: 300px; width: 100%;">
+            <h3 style="color: #2B2D42;">Start a conversation</h3>
+            <p>${listToShow.length > 0
+                ? 'Choose an artist below to open a chat and send your message right away.'
+                : 'Choose an existing thread on the left or click "+ New message" to reach an artist or client.'}</p>
+            ${listToShow.length > 0 ? `<div style="width:100%; max-width:440px; display:flex; flex-direction:column; gap:0.55rem; margin-bottom:1rem;">${quickButtons}</div>` : ''}
+            <button type="button" id="empty-start-chat-btn" class="btn-new-message">Browse all contacts</button>
+        </div>
+    `;
+
+    const browseBtn = document.getElementById('empty-start-chat-btn');
+    if (browseBtn && typeof window.openNewMessagePicker === 'function') {
+        browseBtn.addEventListener('click', window.openNewMessagePicker);
+    }
+
+    container.querySelectorAll('.quick-empty-contact').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const uid = btn.getAttribute('data-user-id');
+            if (uid) await openThread(uid, { focusComposer: true });
+        });
+    });
+}
+
+function renderConversationsList() {
+    const listEl = document.getElementById('conversations-list');
+    const countEl = document.getElementById('conversations-count');
+    if (!listEl) return;
+
+    // Ensure activePartnerInfo appears at top even if starting a brand-new thread with 0 messages
+    const displayList = [...conversations];
+    if (activePartnerId && activePartnerInfo && !displayList.some(c => c.partnerId === activePartnerId)) {
+        displayList.unshift({
+            partnerId: activePartnerId,
+            partner: activePartnerInfo,
+            lastMessage: 'New conversation',
+            unreadCount: 0,
+            updatedAt: null
+        });
+    }
+
+    if (countEl) countEl.textContent = String(displayList.length);
+
+    if (displayList.length === 0) {
+        listEl.innerHTML = `
+            <div class="empty-state" style="min-height: 220px; padding: 1.5rem;">
+                <p style="margin-bottom: 0.65rem;">No conversations yet.</p>
+                <span style="font-size: 0.85rem; color: var(--text-gray);">Click "+ New message" to reach an artist or client.</span>
+            </div>
+        `;
+        return;
+    }
+
+    listEl.innerHTML = displayList.map(convo => {
+        const partner = convo.partner || {};
+        const name = partner.fullName || 'Artreva User';
+        const role = partner.role === 'artist' ? 'Artist' : 'Client';
+        const isActive = convo.partnerId === activePartnerId;
+        const avatarHtml = renderAvatarMarkup(partner.avatarUrl, name);
+        const unreadHtml = convo.unreadCount > 0
+            ? `<span class="convo-unread-dot">${convo.unreadCount}</span>`
+            : '';
+
+        return `
+            <button type="button" class="convo-row ${isActive ? 'active' : ''}" data-partner-id="${escapeHtml(convo.partnerId)}">
+                <div class="convo-avatar">${avatarHtml}</div>
+                <div class="convo-meta">
+                    <div class="convo-top">
+                        <span class="convo-name">${escapeHtml(name)}</span>
+                        <span class="convo-role-tag">${escapeHtml(role)}</span>
+                    </div>
+                    <div class="convo-preview">${escapeHtml(convo.lastMessage || 'Start chatting')}</div>
+                </div>
+                ${unreadHtml}
+            </button>
+        `;
+    }).join('');
+
+    listEl.querySelectorAll('.convo-row').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const partnerId = btn.getAttribute('data-partner-id');
+            if (partnerId) openThread(partnerId, { focusComposer: true });
+        });
+    });
+}
+
+function renderContactsPicker(filterQuery) {
+    const listEl = document.getElementById('contact-picker-list');
+    if (!listEl) return;
+
+    const q = (filterQuery || '').trim().toLowerCase();
+    const filtered = contacts.filter(c => {
+        const name = (c.fullName || '').toLowerCase();
+        const specs = Array.isArray(c.specialties) ? c.specialties.join(' ').toLowerCase() : '';
+        const role = (c.role || '').toLowerCase();
+        return !q || name.includes(q) || specs.includes(q) || role.includes(q);
+    });
+
+    if (filtered.length === 0) {
+        listEl.innerHTML = `<p style="color: var(--text-gray); text-align: center; padding: 1.25rem;">No matching contacts found.</p>`;
+        return;
+    }
+
+    listEl.innerHTML = filtered.map(c => {
+        const roleLabel = c.role === 'artist' ? 'Verified Artist' : 'Client';
+        const specs = Array.isArray(c.specialties) && c.specialties.length > 0 ? ` · ${c.specialties.join(', ')}` : '';
+        return `
+            <button type="button" class="contact-picker-item" data-user-id="${escapeHtml(c.id)}">
+                <div style="display:flex; align-items:center; gap:0.75rem; min-width:0;">
+                    <div class="convo-avatar">${renderAvatarMarkup(c.avatarUrl, c.fullName)}</div>
+                    <div style="min-width:0;">
+                        <div style="font-weight:600; color:var(--navy);">${escapeHtml(c.fullName)}</div>
+                        <div style="font-size:0.82rem; color:var(--text-gray);">${escapeHtml(roleLabel + specs)}</div>
+                    </div>
+                </div>
+                <span class="btn-card-primary" style="font-size:0.8rem; padding:0.4rem 0.75rem;">Message</span>
+            </button>
+        `;
+    }).join('');
+
+    listEl.querySelectorAll('.contact-picker-item').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const uid = btn.getAttribute('data-user-id');
+            const modal = document.getElementById('newMessageModal');
+            if (modal) modal.style.display = 'none';
+            if (uid) await openThread(uid, { focusComposer: true });
+        });
+    });
+}
+
+async function openThread(partnerUserId, options = {}) {
+    activePartnerId = partnerUserId;
+    const loaded = await refreshActiveThread(true);
+    renderConversationsList();
+    if (loaded && options.focusComposer) {
+        const input = document.getElementById('chat-message-input');
+        if (input) {
+            input.focus();
+            if (window.innerWidth <= 780) {
+                input.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+        }
+    }
+}
+
+async function refreshActiveThread(scrollToBottom) {
+    if (!activePartnerId) return false;
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin();
+        return false;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/messages/thread/${encodeURIComponent(activePartnerId)}?_t=${Date.now()}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
+        });
+        if (res.status === 401) {
+            redirectToSignin();
+            return false;
+        }
+        const data = await safeParseJson(res);
+
+        if (!res.ok || !data.success) {
+            showBanner(data.message || 'Unable to load conversation.', true);
+            return false;
+        }
+
+        activePartnerInfo = data.partner || {};
+        if (activePartnerInfo.id) {
+            activePartnerId = activePartnerInfo.id;
+        }
+        renderChatHeader(activePartnerInfo);
+        renderMessages(data.messages || [], scrollToBottom);
+
+        const composer = document.getElementById('chat-composer');
+        if (composer) composer.style.display = 'flex';
+        return true;
+    } catch (err) {
+        console.error('Error loading thread:', err);
+        return false;
+    }
+}
+
+function renderChatHeader(partner) {
+    const header = document.getElementById('chat-pane-header');
+    const avatarEl = document.getElementById('chat-partner-avatar');
+    const nameEl = document.getElementById('chat-partner-name');
+    const subEl = document.getElementById('chat-partner-sub');
+    const profileLink = document.getElementById('chat-partner-profile-link');
+
+    if (header) header.style.display = 'flex';
+    if (avatarEl) avatarEl.innerHTML = renderAvatarMarkup(partner.avatarUrl, partner.fullName);
+    if (nameEl) nameEl.textContent = partner.fullName || 'Artreva User';
+    if (subEl) {
+        const roleTxt = partner.role === 'artist' ? 'Artist' : 'Client';
+        const loc = partner.state ? ` · ${partner.state}` : '';
+        subEl.textContent = `${roleTxt}${loc}`;
+    }
+
+    if (profileLink) {
+        if (partner.artistId && partner.isApprovedArtist) {
+            profileLink.href = `artist-profile.html?id=${encodeURIComponent(partner.artistId)}`;
+            profileLink.style.display = 'inline-flex';
+        } else {
+            profileLink.style.display = 'none';
+        }
+    }
+}
+
+function renderMessages(messages, scrollToBottom) {
+    const container = document.getElementById('chat-thread-messages');
+    if (!container) return;
+
+    if (!Array.isArray(messages) || messages.length === 0) {
+        const name = activePartnerInfo?.fullName || 'this user';
+        container.innerHTML = `
+            <div class="empty-state" style="min-height: 240px;">
+                <p style="margin-bottom: 0;">No messages with ${escapeHtml(name)} yet. Say hello below!</p>
+            </div>
+        `;
+        return;
+    }
+
+    container.innerHTML = messages.map(msg => {
+        const isMine = msg.senderId === currentUser.id;
+        const timeStr = msg.createdAt
+            ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+            : '';
+        return `
+            <div class="msg-bubble ${isMine ? 'mine' : 'theirs'}">
+                <div>${escapeHtml(msg.content)}</div>
+                <span class="msg-time">${escapeHtml(timeStr)}</span>
+            </div>
+        `;
+    }).join('');
+
+    if (scrollToBottom) {
+        container.scrollTop = container.scrollHeight;
+    }
+}
+
+function renderAvatarMarkup(url, name) {
+    if (url) {
+        return `<img src="${escapeHtml(url)}" alt="${escapeHtml(name || 'User')}">`;
+    }
+    const initial = String(name || 'A').charAt(0).toUpperCase();
+    return `<span>${escapeHtml(initial)}</span>`;
+}
+
+function showBanner(msg, isError) {
+    const banner = document.getElementById('messages-banner');
+    if (!banner) return;
+    banner.textContent = msg;
+    banner.className = `inline-banner ${isError ? 'error' : 'success'}`;
+    banner.style.display = 'block';
+    setTimeout(() => {
+        banner.style.display = 'none';
+    }, 4500);
 }
 
 function escapeHtml(str) {

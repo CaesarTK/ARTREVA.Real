@@ -3,9 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Artreva - Order custom hand-drawn portraits, home decor, and office artwork from verified artists.">
     <title>Artreva - Custom Art by Trusted Artists</title>
-    <link rel="stylesheet" href="../styles/index.css?v=3">
+    <link rel="stylesheet" href="../styles/index.css">
 </head>
 <body>
     <!-- Navigation -->
@@ -30,22 +29,22 @@
                 <h1 class="hero-title">Get a piece made just for you, by artists you can trust</h1>
                 <p class="hero-description">Order hyper-realistic portraits and decor pieces for your home or office. Your payment stays protected until you approve the finished work.</p>
                 <div class="hero-buttons">
-                    <a href="signup.html" class="btn btn-primary">Request a commission</a>
+                    <a href="#" class="btn btn-primary">Request a commission</a>
                     <a href="#for-artists" class="btn btn-secondary">Join as an artist</a>
                 </div>
             </div>
             <div class="hero-images">
-                <div class="portfolio-grid" id="hero-portfolio-grid">
-                    <div class="portfolio-card card-yellow-light clickable-image" data-index="0" data-image="/assets/landing-portfolio-1.jpeg">
+                <div class="portfolio-grid">
+                    <div class="portfolio-card card-yellow-light clickable-image" data-slot="hero-1" data-image="/assets/landing-portfolio-1.jpeg">
                         <img src="/assets/landing-portfolio-1.jpeg" alt="Portfolio work 1" class="portfolio-img">
                     </div>
-                    <div class="portfolio-card card-orange clickable-image" data-index="1" data-image="/assets/landing-portfolio-2.png">
+                    <div class="portfolio-card card-orange clickable-image" data-slot="hero-2" data-image="/assets/landing-portfolio-2.png">
                         <img src="/assets/landing-portfolio-2.png" alt="Portfolio work 2" class="portfolio-img">
                     </div>
-                    <div class="portfolio-card card-gray-light clickable-image" data-index="2" data-image="/assets/landing-portfolio-3.jpg">
+                    <div class="portfolio-card card-gray-light clickable-image" data-slot="hero-3" data-image="/assets/landing-portfolio-3.jpg">
                         <img src="/assets/landing-portfolio-3.jpg" alt="Portfolio work 3" class="portfolio-img">
                     </div>
-                    <div class="portfolio-card card-yellow clickable-image" data-index="3" data-image="/assets/landing-portfolio-4.png">
+                    <div class="portfolio-card card-yellow clickable-image" data-slot="hero-4" data-image="/assets/landing-portfolio-4.png">
                         <img src="/assets/landing-portfolio-4.png" alt="Portfolio work 4" class="portfolio-img">
                     </div>
                 </div>
@@ -107,21 +106,21 @@
         <div class="container">
             <h2 class="section-title">Find the right piece</h2>
             <div class="categories-grid">
-                <div class="category-card">
+                <div class="category-card" data-slot="cat-portraits">
                     <div class="category-image category-yellow-light">
                         <img src="/assets/portrait-example.png" alt="Portrait artwork example" class="category-img">
                     </div>
                     <h3>Portraits</h3>
                     <p>Family, friends, and loved ones in fine detail.</p>
                 </div>
-                <div class="category-card">
+                <div class="category-card" data-slot="cat-home-decor">
                     <div class="category-image category-yellow">
                         <img src="/assets/home-decor-example.jfif" alt="Home decor artwork example" class="category-img">
                     </div>
                     <h3>Home decor</h3>
                     <p>Statement pieces for living rooms and bedrooms.</p>
                 </div>
-                <div class="category-card">
+                <div class="category-card" data-slot="cat-office-art">
                     <div class="category-image category-purple">
                         <img src="/assets/office-art-example.jfif" alt="Office art example" class="category-img">
                     </div>
@@ -129,6 +128,14 @@
                     <p>Artwork for lobbies, meeting rooms, and workspaces.</p>
                 </div>
             </div>
+        </div>
+    </section>
+
+    <!-- Curated Gallery Showcase (Populated dynamically from /api/gallery) -->
+    <section class="landing-gallery-section" id="landing-gallery-section" style="display: none;">
+        <div class="container">
+            <h2 class="section-title">Featured gallery</h2>
+            <div class="landing-gallery-grid" id="landing-gallery-grid"></div>
         </div>
     </section>
 
@@ -148,25 +155,22 @@
         <div class="footer-container">
             <div class="footer-logo">Artreva</div>
             <div class="footer-links">
-                <a href="mailto:support@artreva.com">Contact email</a>
-                <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">Instagram</a>
-                <a href="terms.html">Terms</a>
-                <a href="privacy.html">Privacy</a>
+                <a href="#">Contact email</a>
+                <a href="#">Instagram</a>
+                <a href="#">Terms</a>
+                <a href="#">Privacy</a>
                 <a href="admin-signin.html">Admin</a>
             </div>
         </div>
     </footer>
 
-    <!-- Interactive Gallery Lightbox Modal -->
+    <!-- Lightbox Modal -->
     <div id="lightbox" class="lightbox">
-        <span class="lightbox-close" aria-label="Close gallery">&times;</span>
-        <div class="gallery-lightbox-inner">
-            <button type="button" class="gallery-nav-btn gallery-prev" id="gallery-prev-btn" aria-label="Previous image">&#10094;</button>
-            <img class="lightbox-content" id="lightbox-img" alt="Gallery artwork">
-            <button type="button" class="gallery-nav-btn gallery-next" id="gallery-next-btn" aria-label="Next image">&#10095;</button>
-        </div>
-        <div class="lightbox-caption" id="lightbox-caption"></div>
-        <div class="gallery-thumbs" id="gallery-thumbs"></div>
+        <span class="lightbox-close">&times;</span>
+        <button type="button" class="lightbox-nav prev" id="lightbox-prev" aria-label="Previous image">&#8249;</button>
+        <img class="lightbox-content" id="lightbox-img" alt="Gallery full view">
+        <button type="button" class="lightbox-nav next" id="lightbox-next" aria-label="Next image">&#8250;</button>
+        <div class="lightbox-caption"></div>
     </div>
 
     <!-- Registration Required Modal -->
@@ -180,15 +184,31 @@
                     <line x1="12" y1="8" x2="12.01" y2="8"></line>
                 </svg>
             </div>
-            <h2 class="modal-title" id="registrationModalTitle">Registration Required</h2>
-            <p class="modal-message" id="registrationModalMessage">Please register to continue the commission request process.</p>
+            <h2 class="modal-title">Registration Required</h2>
+            <p class="modal-message">Please register to continue the commission request process.</p>
             <div class="modal-buttons">
-                <button class="modal-btn modal-btn-primary" id="registerBtn">Sign Up Now</button>
+                <button class="modal-btn modal-btn-primary" id="registerBtn">Register Now</button>
                 <button class="modal-btn modal-btn-secondary" id="cancelBtn">Cancel</button>
             </div>
         </div>
     </div>
 
-    <script src="../scripts/index.js?v=4"></script>
+    <!-- Explore More Modal -->
+    <div id="exploreModal" class="modal">
+        <div class="modal-content">
+            <span class="modal-close-explore">&times;</span>
+            <div class="modal-icon">
+                <div style="font-size: 4rem; margin-bottom: 1rem;">😊</div>
+            </div>
+            <h2 class="modal-title">Explore More</h2>
+            <p class="modal-message">Explore more by signing up</p>
+            <div class="modal-buttons">
+                <button class="modal-btn modal-btn-primary" id="signUpBtn">Sign Up</button>
+                <button class="modal-btn modal-btn-secondary" id="cancelExploreBtn">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../scripts/index.js"></script>
 </body>
 </html>

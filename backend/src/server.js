@@ -18,9 +18,8 @@ const { supabase, isSupabaseConfigured } = require('./config/supabase');
 const authRoutes = require('./routes/authRoutes');
 const artistRoutes = require('./routes/artistRoutes');
 const adminRoutes = require('./routes/adminRoutes');
-const messageRoutes = require('./routes/messageRoutes');
-const commissionRoutes = require('./routes/commissionRoutes');
 const galleryRoutes = require('./routes/galleryRoutes');
+const messageRoutes = require('./routes/messageRoutes');
 
 // Initialize Express app
 const app = express();
@@ -46,15 +45,15 @@ app.use(cors({
 // Rate limiting
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 1000,
+    max: 600,
     message: 'Too many requests from this IP, please try again later.'
 });
 app.use('/api', limiter);
 
-// Auth rate limit
+// Stricter rate limit for auth routes
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 100,
+    max: 40,
     message: 'Too many authentication attempts, please try again later.'
 });
 
@@ -75,9 +74,8 @@ app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
 app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/artists', artistRoutes);
 app.use('/api/admin', adminRoutes);
-app.use('/api/messages', messageRoutes);
-app.use('/api/commissions', commissionRoutes);
 app.use('/api/gallery', galleryRoutes);
+app.use('/api/messages', messageRoutes);
 
 // Health check route
 app.get('/api/health', async (req, res) => {
@@ -85,14 +83,12 @@ app.get('/api/health', async (req, res) => {
         await supabaseCheck;
     }
 
-    const available = supabaseStatus === 'connected' || supabaseStatus === 'not_configured';
-    const message = supabaseStatus === 'connected'
+    const available = supabaseStatus === 'connected';
+    const message = available
         ? 'Artreva API is running'
-        : supabaseStatus === 'not_configured'
-            ? 'Artreva API is running in in-memory mock mode'
-            : supabaseStatus === 'checking'
-                ? 'Artreva API is running; checking Supabase'
-                : 'Artreva API is running; Supabase is unavailable';
+        : supabaseStatus === 'checking'
+            ? 'Artreva API is running; checking Supabase'
+            : 'Artreva API is running; Supabase is unavailable';
     res.status(available ? 200 : 503).json({
         success: available,
         message,
@@ -114,7 +110,9 @@ app.get('/api', (req, res) => {
             health: '/api/health',
             auth: '/api/auth',
             artists: '/api/artists',
-            admin: '/api/admin'
+            admin: '/api/admin',
+            gallery: '/api/gallery',
+            messages: '/api/messages'
         }
     });
 });
