@@ -130,7 +130,7 @@ async function ensureGalleryBucket() {
 
 async function loadOrSeedManifest() {
   const existing = await readJson(GALLERY_MANIFEST_KEY, null);
-  if (existing && Array.isArray(existing.items) && existing.items.length > 0) {
+  if (existing && Array.isArray(existing.items)) {
     return existing;
   }
 
@@ -377,20 +377,6 @@ exports.deleteGalleryItem = async (req, res) => {
         }
       }
 
-      if (current.defaultImageUrl) {
-        // Landing slot: reset back to default asset cleanly
-        manifest.items[index] = {
-          ...current,
-          imageUrl: current.defaultImageUrl,
-          storagePath: null,
-          updatedAt: new Date().toISOString()
-        };
-        manifest.updatedAt = new Date().toISOString();
-        await writeJson(GALLERY_MANIFEST_KEY, manifest);
-
-        return { resetItem: manifest.items[index] };
-      }
-
       manifest.items.splice(index, 1);
       manifest.updatedAt = new Date().toISOString();
       await writeJson(GALLERY_MANIFEST_KEY, manifest);
@@ -405,17 +391,9 @@ exports.deleteGalleryItem = async (req, res) => {
     }
 
     res.set('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-    if (result.resetItem) {
-      return res.status(200).json({
-        success: true,
-        message: 'Slot reset to default image',
-        item: result.resetItem
-      });
-    }
-
     res.status(200).json({
       success: true,
-      message: 'Gallery image removed successfully',
+      message: 'Gallery image deleted successfully',
       deletedId: result.deletedId
     });
   } catch (error) {

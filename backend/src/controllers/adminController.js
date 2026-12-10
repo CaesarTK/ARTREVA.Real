@@ -11,16 +11,18 @@ async function attachProfiles(artists) {
   const avatarMap = new Map();
 
   if (userIds.length > 0) {
-    const { data: profiles } = await supabaseAdmin
-      .from('user_profiles')
-      .select('id, full_name')
-      .in('id', userIds);
+    try {
+      const { data: profiles } = await supabaseAdmin
+        .from('user_profiles')
+        .select('id, full_name')
+        .in('id', userIds);
 
-    (profiles || []).forEach(p => profileMap.set(p.id, p));
+      (profiles || []).forEach(p => profileMap.set(p.id, p));
+    } catch (_e) {}
 
     if (supabaseAdmin.auth?.admin?.listUsers) {
       try {
-        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers();
+        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
         (usersData?.users || []).forEach(u => {
           emailMap.set(u.id, u.email || '');
           avatarMap.set(u.id, u.user_metadata?.avatar_url || '');
@@ -79,8 +81,10 @@ async function attachProfiles(artists) {
 // @access  Private (Admin)
 exports.getArtistApplications = async (req, res) => {
   try {
-    const { status = 'pending', page = 1, limit = 20 } = req.query;
-    const offset = (page - 1) * limit;
+    const { status = 'pending' } = req.query;
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 20));
+    const offset = (pageNum - 1) * limitNum;
 
     let query = supabaseAdmin
       .from('artists')
@@ -89,15 +93,16 @@ exports.getArtistApplications = async (req, res) => {
         portfolio_files(*)
       `, { count: 'exact' });
 
-    if (status !== 'all') {
+    if (status && status !== 'all') {
       query = query.eq('application_status', status);
     }
 
     const { data: applications, error, count } = await query
       .order('created_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+      .range(offset, offset + limitNum - 1);
 
-    if (error) {
+    if (error && error.code !== 'PGRST103') {
+      console.error('Supabase getArtistApplications error:', error);
       return res.status(400).json({
         success: false,
         message: error.message
@@ -110,8 +115,8 @@ exports.getArtistApplications = async (req, res) => {
     res.status(200).json({
       success: true,
       applications: enrichedApplications,
-      totalPages: Math.ceil((count || 0) / limit),
-      currentPage: parseInt(page),
+      totalPages: Math.ceil((count || 0) / limitNum),
+      currentPage: pageNum,
       totalApplications: count || 0
     });
   } catch (error) {

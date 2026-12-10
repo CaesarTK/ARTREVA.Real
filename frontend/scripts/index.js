@@ -96,15 +96,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const cancelExploreBtn = document.getElementById('cancelExploreBtn');
     const modalCloseExplore = document.querySelector('.modal-close-explore');
 
-    clickableImages.forEach((card, index) => {
+    clickableImages.forEach((card) => {
         card.addEventListener('click', function () {
+            const visibleCards = Array.from(clickableImages).filter(c => c.style.display !== 'none');
+            const visibleIndex = visibleCards.indexOf(card);
             const isSignedIn = Boolean(localStorage.getItem('token'));
-            if (index === 0 || isSignedIn) {
-                const heroList = Array.from(clickableImages).map(c => ({
+            if (visibleIndex === 0 || isSignedIn) {
+                const heroList = visibleCards.map(c => ({
                     src: c.getAttribute('data-image') || c.querySelector('img')?.src || '',
                     caption: c.querySelector('img')?.alt || 'Portfolio artwork'
                 }));
-                openLightboxList(heroList, index);
+                openLightboxList(heroList, Math.max(0, visibleIndex));
             } else {
                 exploreModal.style.display = 'block';
                 document.body.style.overflow = 'hidden';
@@ -122,11 +124,14 @@ document.addEventListener('DOMContentLoaded', () => {
             if (!data.success || !Array.isArray(data.items)) return;
 
             const extraGalleryItems = [];
+            const activeSlots = new Set();
 
             data.items.forEach(item => {
                 if (item.slot && (item.slot.startsWith('hero-') || item.slot.startsWith('cat-'))) {
+                    activeSlots.add(item.slot);
                     const slotEl = document.querySelector(`[data-slot="${item.slot}"]`);
                     if (slotEl) {
+                        slotEl.style.display = '';
                         const imgEl = slotEl.querySelector('img');
                         if (imgEl && item.imageUrl) {
                             imgEl.src = item.imageUrl;
@@ -147,29 +152,42 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             });
 
+            // Hide any hero or category slot that has been deleted by admin
+            document.querySelectorAll('[data-slot^="hero-"], [data-slot^="cat-"]').forEach(el => {
+                const slotName = el.getAttribute('data-slot');
+                if (slotName && !activeSlots.has(slotName)) {
+                    el.style.display = 'none';
+                }
+            });
+
             const gallerySection = document.getElementById('landing-gallery-section');
             const galleryGrid = document.getElementById('landing-gallery-grid');
-            if (gallerySection && galleryGrid && extraGalleryItems.length > 0) {
-                gallerySection.style.display = 'block';
-                const lightboxPayload = extraGalleryItems.map(g => ({
-                    src: g.imageUrl,
-                    caption: g.caption || g.title || 'Artreva Gallery'
-                }));
-                galleryGrid.innerHTML = extraGalleryItems.map((item, idx) => `
-                    <div class="landing-gallery-card clickable-gallery-card" data-idx="${idx}">
-                        <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery artwork')}" loading="lazy">
-                        <div class="landing-gallery-overlay">
-                            <span>${escapeHtml(item.title || 'Artwork')}</span>
+            if (gallerySection && galleryGrid) {
+                if (extraGalleryItems.length > 0) {
+                    gallerySection.style.display = 'block';
+                    const lightboxPayload = extraGalleryItems.map(g => ({
+                        src: g.imageUrl,
+                        caption: g.caption || g.title || 'Artreva Gallery'
+                    }));
+                    galleryGrid.innerHTML = extraGalleryItems.map((item, idx) => `
+                        <div class="landing-gallery-card clickable-gallery-card" data-idx="${idx}">
+                            <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery artwork')}" loading="lazy">
+                            <div class="landing-gallery-overlay">
+                                <span>${escapeHtml(item.title || 'Artwork')}</span>
+                            </div>
                         </div>
-                    </div>
-                `).join('');
+                    `).join('');
 
-                galleryGrid.querySelectorAll('.clickable-gallery-card').forEach(card => {
-                    card.addEventListener('click', () => {
-                        const idx = parseInt(card.getAttribute('data-idx'), 10) || 0;
-                        openLightboxList(lightboxPayload, idx);
+                    galleryGrid.querySelectorAll('.clickable-gallery-card').forEach(card => {
+                        card.addEventListener('click', () => {
+                            const idx = parseInt(card.getAttribute('data-idx'), 10) || 0;
+                            openLightboxList(lightboxPayload, idx);
+                        });
                     });
-                });
+                } else {
+                    gallerySection.style.display = 'none';
+                    galleryGrid.innerHTML = '';
+                }
             }
         } catch (err) {
             console.error('Error loading landing gallery:', err);

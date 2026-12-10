@@ -1,14 +1,33 @@
 // Admin Dashboard JavaScript
 const API_URL = '/api';
 
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
+
+function getAdminToken() {
+    const raw = localStorage.getItem('adminToken');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToAdminSignin() {
+    localStorage.removeItem('adminToken');
+    localStorage.removeItem('adminLoggedIn');
+    window.location.href = 'admin-signin.html';
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
     const adminEmail = localStorage.getItem('adminEmail');
-    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+    const storedAdmin = safeParseJson(localStorage.getItem('admin'), {});
 
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
-        window.location.href = 'admin-signin.html';
+        redirectToAdminSignin();
         return;
     }
 
@@ -41,8 +60,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.location.href = 'admin-gallery.html';
             } else if (href === '#users') {
                 window.location.href = 'admin-users.html';
-            } else if (href === '#gallery') {
-                window.location.href = 'admin-gallery.html';
             } else if (href === '#messages') {
                 window.location.href = 'admin-messages.html';
             } else if (href === '#announcements') {
@@ -57,17 +74,30 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Admin profile dropdown
+    // Admin profile logout modal
     const adminProfile = document.querySelector('.admin-profile');
     if (adminProfile) {
         adminProfile.addEventListener('click', () => {
-            if (confirm('Do you want to sign out?')) {
-                localStorage.removeItem('adminToken');
-                localStorage.removeItem('admin');
-                localStorage.removeItem('adminLoggedIn');
-                localStorage.removeItem('adminEmail');
-                window.location.href = 'admin-signin.html';
-            }
+            const logoutModal = document.getElementById('adminLogoutModal');
+            if (logoutModal) logoutModal.style.display = 'flex';
+        });
+    }
+
+    const cancelLogout = document.getElementById('cancel-admin-logout');
+    const confirmLogout = document.getElementById('confirm-admin-logout');
+    if (cancelLogout) {
+        cancelLogout.addEventListener('click', () => {
+            const logoutModal = document.getElementById('adminLogoutModal');
+            if (logoutModal) logoutModal.style.display = 'none';
+        });
+    }
+    if (confirmLogout) {
+        confirmLogout.addEventListener('click', () => {
+            localStorage.removeItem('adminToken');
+            localStorage.removeItem('admin');
+            localStorage.removeItem('adminLoggedIn');
+            localStorage.removeItem('adminEmail');
+            window.location.href = 'admin-signin.html';
         });
     }
 
@@ -97,27 +127,31 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function loadDashboardOverview() {
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
 
     try {
         const [statsRes, appsRes] = await Promise.all([
             fetch(`${API_URL}/admin/stats`, {
-                headers: { 'Authorization': `Bearer ${adminToken}` }
+                headers: { 'Authorization': `Bearer ${adminToken}` },
+                cache: 'no-store'
             }),
-            fetch(`${API_URL}/admin/artists/applications?status=all&limit=10`, {
-                headers: { 'Authorization': `Bearer ${adminToken}` }
+            fetch(`${API_URL}/admin/artists/applications?status=all&limit=10&_t=${Date.now()}`, {
+                headers: { 'Authorization': `Bearer ${adminToken}` },
+                cache: 'no-store'
             })
         ]);
 
-        if (statsRes.status === 401 || statsRes.status === 403) {
-            localStorage.removeItem('adminToken');
-            localStorage.removeItem('adminLoggedIn');
-            window.location.href = 'admin-signin.html';
+        if (statsRes.status === 401 || statsRes.status === 403 || appsRes.status === 401 || appsRes.status === 403) {
+            redirectToAdminSignin();
             return;
         }
 
-        const statsData = await statsRes.json();
-        const appsData = await appsRes.json();
+        const statsData = await statsRes.json().catch(() => ({}));
+        const appsData = await appsRes.json().catch(() => ({}));
 
         const applications = appsData.success && Array.isArray(appsData.applications) ? appsData.applications : [];
         const approvedCount = applications.filter(a => a.application_status === 'approved').length;

@@ -123,7 +123,7 @@ function buildGalleryCardHtml(item, isSlot) {
                 <div class="gallery-card-actions">
                     <button type="button" class="btn-replace-img" data-replace-id="${escapeHtml(item.id)}">Replace Image</button>
                     <button type="button" class="btn-save-meta" data-save-id="${escapeHtml(item.id)}">Save Text</button>
-                    <button type="button" class="btn-danger-sm" data-delete-id="${escapeHtml(item.id)}">${isSlot ? 'Reset' : 'Delete'}</button>
+                    <button type="button" class="btn-danger-sm" data-delete-id="${escapeHtml(item.id)}">Delete</button>
                 </div>
             </div>
         </div>
@@ -281,7 +281,7 @@ async function deleteOrResetGalleryItem(itemId, btn) {
     const originalLabel = btn ? btn.textContent : 'Delete';
     if (btn) {
         btn.disabled = true;
-        btn.textContent = originalLabel.trim().toLowerCase() === 'reset' ? 'Resetting...' : 'Deleting...';
+        btn.textContent = 'Deleting...';
     }
 
     try {

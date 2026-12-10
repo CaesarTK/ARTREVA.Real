@@ -391,8 +391,10 @@ exports.getApplicationStatus = async (req, res) => {
 // @access  Public
 exports.getAllArtists = async (req, res) => {
   try {
-    const { page = 1, limit = 12, sortBy = 'rating' } = req.query;
-    const offset = (page - 1) * limit;
+    const { sortBy = 'rating' } = req.query;
+    const pageNum = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 12));
+    const offset = (pageNum - 1) * limitNum;
 
     const { data: artists, error, count } = await supabase
       .from('artists')
@@ -403,9 +405,9 @@ exports.getAllArtists = async (req, res) => {
       .eq('application_status', 'approved')
       .eq('is_available', true)
       .order(sortBy === 'rating' ? 'rating' : 'created_at', { ascending: false })
-      .range(offset, offset + limit - 1);
+      .range(offset, offset + limitNum - 1);
 
-    if (error) {
+    if (error && error.code !== 'PGRST103') {
       return res.status(400).json({
         success: false,
         message: error.message
@@ -417,8 +419,8 @@ exports.getAllArtists = async (req, res) => {
     res.status(200).json({
       success: true,
       artists: enrichedArtists,
-      totalPages: Math.ceil((count || 0) / limit),
-      currentPage: parseInt(page),
+      totalPages: Math.ceil((count || 0) / limitNum),
+      currentPage: pageNum,
       totalArtists: count || 0
     });
   } catch (error) {

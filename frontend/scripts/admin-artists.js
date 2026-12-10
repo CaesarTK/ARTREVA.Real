@@ -18,10 +18,18 @@ function redirectToAdminSignin() {
     window.location.href = 'admin-signin.html';
 }
 
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
     const adminToken = getAdminToken();
-    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+    const storedAdmin = safeParseJson(localStorage.getItem('admin'), {});
 
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
         redirectToAdminSignin();
@@ -132,9 +140,14 @@ document.addEventListener('DOMContentLoaded', () => {
     initPortfolioControls();
 });
 
-async function loadApplications() {
-    const adminToken = localStorage.getItem('adminToken');
+async function loadApplications(retryCount = 0) {
+    const adminToken = getAdminToken();
     const tbody = document.getElementById('artistsTableBody');
+
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
 
     try {
         const res = await fetch(`${API_URL}/admin/artists/applications?status=all&limit=100&_t=${Date.now()}`, {
@@ -145,18 +158,28 @@ async function loadApplications() {
         });
 
         if (res.status === 401 || res.status === 403) {
-            localStorage.removeItem('adminToken');
-            localStorage.removeItem('adminLoggedIn');
-            window.location.href = 'admin-signin.html';
+            redirectToAdminSignin();
             return;
         }
 
-        const data = await res.json();
-        allApplications = data.success && Array.isArray(data.applications) ? data.applications : [];
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data || !data.success) {
+            if (res.status >= 500 && retryCount < 1) {
+                await new Promise(r => setTimeout(r, 600));
+                return loadApplications(retryCount + 1);
+            }
+            throw new Error(data?.message || `Unable to load artist applications (${res.status})`);
+        }
+
+        allApplications = Array.isArray(data.applications) ? data.applications : [];
         applyFilters();
     } catch (error) {
+        if (retryCount < 1 && error instanceof TypeError) {
+            await new Promise(r => setTimeout(r, 600));
+            return loadApplications(retryCount + 1);
+        }
         console.error('Error loading artist applications:', error);
-        showBanner('Error loading artist applications.', true);
+        showBanner(error.message || 'Error loading artist applications.', true);
         if (tbody) {
             tbody.innerHTML = `
                 <tr class="empty-state-row">
@@ -290,13 +313,21 @@ function renderApplications(applications) {
 }
 
 async function approveArtist(id) {
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
     try {
         const res = await fetch(`${API_URL}/admin/artists/applications/${id}/approve`, {
             method: 'PUT',
             headers: { 'Authorization': `Bearer ${adminToken}` }
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             showBanner(data.message || 'Unable to approve application.', true);
             return;
@@ -329,7 +360,11 @@ function showRejectBox() {
 }
 
 async function submitRejection(id, reason) {
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
     try {
         const res = await fetch(`${API_URL}/admin/artists/applications/${id}/reject`, {
             method: 'PUT',
@@ -339,7 +374,11 @@ async function submitRejection(id, reason) {
             },
             body: JSON.stringify({ reason })
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             showBanner(data.message || 'Unable to reject application.', true);
             return;
@@ -545,7 +584,11 @@ function initPortfolioControls() {
         addInput.addEventListener('change', async () => {
             const file = addInput.files?.[0];
             if (!file || !activeApplicationId) return;
-            const adminToken = localStorage.getItem('adminToken');
+            const adminToken = getAdminToken();
+            if (!adminToken) {
+                redirectToAdminSignin();
+                return;
+            }
             const artistId = activeApplicationId;
 
             try {
@@ -556,7 +599,11 @@ function initPortfolioControls() {
                     headers: { 'Authorization': `Bearer ${adminToken}` },
                     body: fd
                 });
-                const data = await res.json();
+                if (res.status === 401 || res.status === 403) {
+                    redirectToAdminSignin();
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Unable to add artwork');
                 }
@@ -577,7 +624,11 @@ function initPortfolioControls() {
             if (!file || !pendingReplaceTarget) return;
             const { artistId, fileId } = pendingReplaceTarget;
             pendingReplaceTarget = null;
-            const adminToken = localStorage.getItem('adminToken');
+            const adminToken = getAdminToken();
+            if (!adminToken) {
+                redirectToAdminSignin();
+                return;
+            }
 
             try {
                 const fd = new FormData();
@@ -587,7 +638,11 @@ function initPortfolioControls() {
                     headers: { 'Authorization': `Bearer ${adminToken}` },
                     body: fd
                 });
-                const data = await res.json();
+                if (res.status === 401 || res.status === 403) {
+                    redirectToAdminSignin();
+                    return;
+                }
+                const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Unable to replace image');
                 }
