@@ -1595,3 +1595,277 @@ body {
     }
 }
 
+/* ==================== TOP STATUS BANNERS & APPROVAL MODAL ==================== */
+.top-pop-banner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    margin: 0 1.5rem 1rem;
+    padding: 0.95rem 1.25rem;
+    border-radius: 14px;
+    border: 1.5px solid #E5E7EB;
+    background-color: var(--white);
+    box-shadow: 0 4px 14px rgba(43, 45, 66, 0.08);
+}
+
+.top-pop-apply {
+    background-color: #FFF7ED;
+    border-color: #FDBA74;
+}
+
+.top-pop-pending {
+    background-color: #FEF9C3;
+    border-color: #FACC15;
+}
+
+.top-pop-rejected {
+    background-color: #FEE2E2;
+    border-color: #FCA5A5;
+}
+
+.top-pop-approved {
+    background-color: #ECFDF5;
+    border-color: #6EE7B7;
+}
+
+.top-pop-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    flex: 1;
+    min-width: 220px;
+}
+
+.top-pop-text strong {
+    font-size: 0.96rem;
+    color: var(--navy);
+}
+
+.top-pop-text span {
+    font-size: 0.86rem;
+    color: var(--text-gray);
+    line-height: 1.4;
+}
+
+.top-pop-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex-wrap: wrap;
+}
+
+.top-pop-btn-apply {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.55rem 1.1rem;
+    border-radius: 10px;
+    background-color: var(--orange);
+    color: var(--white);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    border: none;
+    cursor: pointer;
+    transition: opacity 0.2s;
+}
+
+.top-pop-btn-apply:hover {
+    opacity: 0.92;
+}
+
+.top-pop-btn-cancel {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.55rem 1rem;
+    border-radius: 10px;
+    background-color: var(--white);
+    color: var(--navy);
+    border: 1.5px solid var(--border-color);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.nav-notif-dot {
+    position: absolute;
+    top: 4px;
+    right: 8px;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 99px;
+    background-color: var(--orange);
+    color: var(--white);
+    font-size: 0.68rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
+}
+
+.artist-approval-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2500;
+    background-color: rgba(20, 22, 34, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.artist-approval-modal-card {
+    width: 100%;
+    max-width: 460px;
+    background-color: var(--white);
+    border-radius: 20px;
+    padding: 2rem 1.75rem;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.32);
+    border: 2px solid var(--yellow);
+}
+
+.artist-approval-modal-badge {
+    display: inline-block;
+    padding: 0.3rem 0.85rem;
+    border-radius: 99px;
+    background-color: #DCFCE7;
+    color: #166534;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    margin-bottom: 1rem;
+}
+
+.artist-approval-modal-icon {
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    background-color: #ECFDF5;
+    margin: 0 auto 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.artist-approval-modal-title {
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 0.65rem;
+}
+
+.artist-approval-modal-message {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--navy);
+    line-height: 1.5;
+    margin-bottom: 0.65rem;
+}
+
+.artist-approval-modal-sub {
+    font-size: 0.9rem;
+    color: var(--text-gray);
+    line-height: 1.55;
+    margin-bottom: 1.4rem;
+}
+
+.artist-approval-modal-actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.artist-approval-btn-accept,
+.artist-approval-btn-reject {
+    flex: 1;
+    min-width: 130px;
+    padding: 0.85rem 1.25rem;
+    border-radius: 12px;
+    font-size: 0.98rem;
+    font-weight: 700;
+    cursor: pointer;
+    border: none;
+    transition: opacity 0.2s, transform 0.15s;
+}
+
+.artist-approval-btn-accept {
+    background-color: #16A34A;
+    color: var(--white);
+}
+
+.artist-approval-btn-accept:hover:not(:disabled) {
+    opacity: 0.92;
+    transform: translateY(-1px);
+}
+
+.artist-approval-btn-reject {
+    background-color: var(--cream);
+    color: var(--navy);
+    border: 1.5px solid var(--border-color);
+}
+
+.artist-approval-btn-reject:hover:not(:disabled) {
+    background-color: #FEE2E2;
+    border-color: #DC2626;
+    color: #991B1B;
+}
+
+/* Uploaded Works Strip on Client Dashboard Artist Cards */
+.artist-card-works-strip {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.65rem;
+    flex-wrap: wrap;
+}
+
+.artist-card-work-thumb {
+    width: 54px;
+    height: 54px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #E5E7EB;
+    background-color: var(--yellow-light);
+    padding: 0;
+    cursor: zoom-in;
+    flex-shrink: 0;
+    transition: transform 0.15s;
+}
+
+.artist-card-work-thumb:hover {
+    transform: scale(1.05);
+}
+
+.artist-card-work-thumb img,
+.artist-card-work-thumb video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.artist-card-work-more {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--navy);
+    background-color: var(--cream);
+    padding: 0.3rem 0.6rem;
+    border-radius: 8px;
+    text-decoration: none;
+}
+
+@media (max-width: 640px) {
+    .top-pop-banner {
+        margin: 0 1rem 1rem;
+        padding: 0.85rem 1rem;
+    }
+}

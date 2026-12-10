@@ -39,6 +39,24 @@
 
         <div id="application-error-banner" role="alert" style="display:none;padding:0.9rem 1.15rem;margin-bottom:1.25rem;border-radius:10px;background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;font-size:0.94rem;font-weight:500;"></div>
 
+        <div id="application-pending-card" class="application-success" style="display: none;">
+            <div class="success-icon">
+                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="#D97706" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="12 6 12 12 16 14"></polyline>
+                </svg>
+            </div>
+            <h2 class="success-title">Artist Application Pending</h2>
+            <p class="success-message">
+                <strong>Application submitted, response will be sent within 48 hours.</strong><br>
+                We are currently reviewing your portfolio and application details. You will receive an approval pop-up as soon as our team reviews your account.
+            </p>
+            <div class="success-actions">
+                <a href="client-dashboard.html" class="home-tab-btn">Back to Home Page</a>
+                <a href="account.html" class="secondary-tab-btn">View My Account</a>
+            </div>
+        </div>
+
         <!-- Application Form -->
         <form id="artist-application-form">
             <!-- Section 1: Personal Details -->
@@ -60,20 +78,6 @@
                         <tr>
                             <td>Artist or brand name (as it will appear on the platform)</td>
                             <td><input type="text" name="artistName" required></td>
-                        </tr>
-                        <tr>
-                            <td>Profile image (optional, max 2MB)</td>
-                            <td>
-                                <div style="display:flex;align-items:center;gap:0.9rem;flex-wrap:wrap;">
-                                    <div id="profileImagePreview" style="width:60px;height:60px;border-radius:50%;background:#F5E6D3;border:2px solid #2B2D42;display:flex;align-items:center;justify-content:center;overflow:hidden;font-weight:700;color:#2B2D42;font-size:0.78rem;flex-shrink:0;">
-                                        <span>Photo</span>
-                                    </div>
-                                    <div style="flex:1;min-width:180px;">
-                                        <input type="file" name="profileImage" id="profileImageInput" accept="image/jpeg,image/png,image/webp,image/gif" style="font-size:0.88rem;">
-                                        <div style="font-size:0.78rem;color:#6B6B7B;margin-top:0.2rem;">JPEG, PNG, WEBP or GIF up to 2MB</div>
-                                    </div>
-                                </div>
-                            </td>
                         </tr>
                         <tr>
                             <td>Date of birth (you must be 18 or older)</td>
@@ -144,7 +148,8 @@
                     <div class="avatar-app-row">
                         <div class="avatar-app-preview" id="application-avatar-preview">A</div>
                         <div>
-                            <input type="file" name="profileImage" id="profileImage" accept="image/*" class="file-input" style="max-width: 320px;">
+                            <input type="file" name="profileImage" id="profileImage" accept="image/jpeg,image/png,image/webp,image/gif" class="file-input" style="max-width: 320px;">
+                            <div style="font-size:0.78rem;color:#6B6B7B;margin-top:0.25rem;">JPEG, PNG, WEBP or GIF up to 2MB</div>
                             <input type="hidden" name="selectedAvatar" id="selectedAvatar" value="">
                         </div>
                     </div>
@@ -312,9 +317,8 @@
                 <strong>Application submitted, response will be sent within 48 hours.</strong>
             </p>
             <div class="success-actions">
-                <a href="account.html" class="home-tab-btn">View My Account</a>
-                <a href="client-dashboard.html" class="secondary-tab-btn">Explore Gallery</a>
-                <a href="index.html" class="secondary-tab-btn">Back to Home</a>
+                <a href="client-dashboard.html" class="home-tab-btn">Back to Home Page</a>
+                <a href="account.html" class="secondary-tab-btn">View My Account</a>
             </div>
         </div>
     </div>
@@ -335,15 +339,15 @@
                 <strong>Application submitted, response will be sent within 48 hours.</strong>
             </p>
             <p class="app-popup-sub">
-                Your application is now linked to your account. We will notify you on your account as soon as it is reviewed.
+                Your application is now linked to your account. We will notify you on your home page as soon as it is reviewed.
             </p>
             <div class="app-popup-actions">
-                <a href="account.html" id="popup-goto-account-btn" class="app-popup-btn-primary">View My Account</a>
-                <a href="client-dashboard.html" class="app-popup-btn-secondary">Explore Gallery</a>
+                <a href="client-dashboard.html" class="app-popup-btn-primary">Back to Home Page</a>
+                <a href="account.html" id="popup-goto-account-btn" class="app-popup-btn-secondary">View My Account</a>
             </div>
         </div>
     </div>
 
-    <script src="../scripts/artist-application.js?v=4"></script>
+    <script src="../scripts/artist-application.js?v=5"></script>
 </body>
 </html>

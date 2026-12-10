@@ -173,6 +173,8 @@ exports.signin = async (req, res) => {
         email: data.user.email,
         role: profile?.role || 'client',
         avatarUrl: data.user.user_metadata?.avatar_url || '',
+        artistActivated: profile?.role === 'artist' || Boolean(data.user.user_metadata?.artist_activated),
+        artistApprovalStatus: data.user.user_metadata?.artist_approval_status || '',
         isEmailVerified: Boolean(data.user.email_confirmed_at)
       }
     });
@@ -286,6 +288,8 @@ exports.getMe = async (req, res) => {
         email: user.email,
         role: profile?.role || 'client',
         avatarUrl: user.user_metadata?.avatar_url || '',
+        artistActivated: profile?.role === 'artist' || Boolean(user.user_metadata?.artist_activated),
+        artistApprovalStatus: user.user_metadata?.artist_approval_status || '',
         isEmailVerified: user.email_confirmed_at ? true : false,
         createdAt: user.created_at
       }

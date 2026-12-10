@@ -1,9 +1,28 @@
 const crypto = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 
 const APP_DATA_BUCKET = 'app-data';
 const memoryStore = new Map();
 let bucketReady = false;
+
+function getLocalStoreBaseDir() {
+  const localDir = path.resolve(__dirname, '../../data/app-store');
+  try {
+    if (!fs.existsSync(localDir)) {
+      fs.mkdirSync(localDir, { recursive: true });
+    }
+    return localDir;
+  } catch (_err) {
+    const tmpDir = path.join(os.tmpdir(), 'artreva-app-store');
+    if (!fs.existsSync(tmpDir)) {
+      fs.mkdirSync(tmpDir, { recursive: true });
+    }
+    return tmpDir;
+  }
+}
 
 function sanitizeKey(key) {
   return String(key || '')
@@ -39,8 +58,21 @@ async function ensureAppDataBucket() {
 async function readJson(key, fallbackValue = null) {
   const safeKey = sanitizeKey(key);
   if (!isSupabaseConfigured) {
-    if (!memoryStore.has(safeKey)) return fallbackValue;
-    return JSON.parse(JSON.stringify(memoryStore.get(safeKey)));
+    if (memoryStore.has(safeKey)) {
+      return JSON.parse(JSON.stringify(memoryStore.get(safeKey)));
+    }
+    try {
+      const filePath = path.join(getLocalStoreBaseDir(), safeKey);
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf8');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          memoryStore.set(safeKey, parsed);
+          return JSON.parse(JSON.stringify(parsed));
+        }
+      }
+    } catch (_err) {}
+    return fallbackValue;
   }
 
   try {
@@ -94,7 +126,16 @@ async function readJson(key, fallbackValue = null) {
 async function writeJson(key, value) {
   const safeKey = sanitizeKey(key);
   if (!isSupabaseConfigured) {
-    memoryStore.set(safeKey, JSON.parse(JSON.stringify(value)));
+    const cloned = JSON.parse(JSON.stringify(value));
+    memoryStore.set(safeKey, cloned);
+    try {
+      const filePath = path.join(getLocalStoreBaseDir(), safeKey);
+      const parent = path.dirname(filePath);
+      if (!fs.existsSync(parent)) {
+        fs.mkdirSync(parent, { recursive: true });
+      }
+      fs.writeFileSync(filePath, JSON.stringify(cloned, null, 2), 'utf8');
+    } catch (_err) {}
     return true;
   }
 

@@ -28,10 +28,14 @@ const singleAvatarUpload = (req, res, next) => {
 };
 
 const singleWorkUpload = (req, res, next) => {
-  upload.single('file')(req, res, (err) => {
+  upload.fields([
+    { name: 'file', maxCount: 1 },
+    { name: 'media', maxCount: 1 }
+  ])(req, res, (err) => {
     if (err) {
       return res.status(400).json({ success: false, message: err.message || 'Invalid artwork file' });
     }
+    req.file = req.files?.file?.[0] || req.files?.media?.[0] || null;
     next();
   });
 };
@@ -43,6 +47,8 @@ router.post('/apply', optionalProtect, portfolioUpload, artistController.applyAs
 // Specific protected routes MUST come before '/:id'
 router.get('/me', protect, artistController.getMyArtistProfile);
 router.get('/application', protect, artistController.getApplicationStatus);
+router.post('/accept-update', protect, artistController.acceptArtistUpgrade);
+router.post('/reject-update', protect, artistController.rejectArtistUpgrade);
 router.put('/profile', protect, restrictTo('artist'), artistController.updateProfile);
 router.post('/avatar', protect, restrictTo('artist'), singleAvatarUpload, artistController.uploadArtistAvatar);
 router.post('/works', protect, restrictTo('artist'), singleWorkUpload, artistController.uploadArtistWork);

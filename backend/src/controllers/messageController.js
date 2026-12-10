@@ -50,7 +50,13 @@ async function getAllUsersDirectory() {
 
     const prof = profileMap.get(u.id);
     const artist = artistByUserId.get(u.id);
-    const isApprovedArtist = artist?.application_status === 'approved';
+    const approvalMeta = u.user_metadata?.artist_approval_status;
+    const isApprovedArtist = Boolean(
+      artist?.application_status === 'approved' &&
+      approvalMeta !== 'pending' &&
+      approvalMeta !== 'declined' &&
+      (prof?.role === 'artist' || u.user_metadata?.artist_activated === true || !approvalMeta)
+    );
     const role = isApprovedArtist ? 'artist' : (prof?.role || 'client');
 
     directory.set(u.id, {
@@ -150,13 +156,17 @@ async function resolvePartnerRecord(rawId, directoryCtx) {
 exports.getInboxSummary = async (req, res) => {
   try {
     const currentUserId = req.user.id;
-    const index = await readJson(INDEX_KEY, { conversations: [] });
+    const notifKey = `notifications/${sanitizeKey(currentUserId)}.json`;
+    const [index, notifStore] = await Promise.all([
+      readJson(INDEX_KEY, { conversations: [] }),
+      readJson(notifKey, { items: [] })
+    ]);
     const myConvos = (index.conversations || []).filter(
       c => Array.isArray(c.participants) && c.participants.includes(currentUserId)
     );
     res.status(200).json({
       success: true,
-      messages: [],
+      messages: Array.isArray(notifStore?.items) ? notifStore.items : [],
       conversationsCount: myConvos.length
     });
   } catch (error) {

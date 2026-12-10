@@ -340,6 +340,33 @@ if (isConfigured) {
         }
       }
 
+      if (op === 'upsert') {
+        const conflictCol = upsertOpts?.onConflict || 'id';
+        const items = Array.isArray(payload) ? payload : [payload];
+        const results = [];
+        for (const item of items) {
+          const matchIdx = store.findIndex(r => r[conflictCol] !== undefined && r[conflictCol] === item[conflictCol]);
+          if (matchIdx !== -1) {
+            store[matchIdx] = { ...store[matchIdx], ...item, updated_at: new Date().toISOString() };
+            results.push(store[matchIdx]);
+          } else {
+            const created = {
+              id: item.id || makeId(),
+              created_at: item.created_at || new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+              ...item
+            };
+            store.push(created);
+            results.push(created);
+          }
+        }
+        persistStore();
+        if (isSingle) {
+          return { data: results[0] || null, error: null };
+        }
+        return { data: results, error: null };
+      }
+
       if (op === 'insert') {
         const items = (Array.isArray(payload) ? payload : [payload]).map(item => ({
           id: item.id || makeId(),
@@ -433,6 +460,7 @@ if (isConfigured) {
       return { data: rows, count: totalCount, error: null };
     };
 
+    let upsertOpts = {};
     const builder = {
       select(_cols, opts = {}) {
         selectOpts = opts || {};
@@ -441,6 +469,12 @@ if (isConfigured) {
       insert(data) {
         op = 'insert';
         payload = data;
+        return builder;
+      },
+      upsert(data, opts = {}) {
+        op = 'upsert';
+        payload = data;
+        upsertOpts = opts || {};
         return builder;
       },
       update(data) {
@@ -671,10 +705,22 @@ if (isConfigured) {
   };
 
   const mockStorage = {
+    async listBuckets() {
+      return { data: [{ name: 'portfolios' }, { name: 'profiles' }, { name: 'works' }, { name: 'app-data' }], error: null };
+    },
+    async createBucket() {
+      return { data: {}, error: null };
+    },
     from(bucket) {
       return {
         async upload(fileName) {
           return { data: { path: `${bucket}/${fileName}` }, error: null };
+        },
+        async list() {
+          return { data: [], error: null };
+        },
+        async remove() {
+          return { data: [], error: null };
         },
         getPublicUrl(fileName) {
           return { data: { publicUrl: `/uploads/${bucket}/${fileName}` } };

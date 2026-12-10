@@ -208,15 +208,51 @@ exports.approveArtistApplication = async (req, res) => {
       });
     }
 
-    // Update user role to artist
-    await supabaseAdmin
-      .from('user_profiles')
-      .update({ role: 'artist' })
-      .eq('id', artist.user_id);
+    // Keep user_profiles.role as 'client' until the user explicitly clicks Accept on the approval prompt
+    if (supabaseAdmin.auth?.admin?.updateUserById && artist.user_id) {
+      try {
+        let curMeta = {};
+        if (supabaseAdmin.auth.admin.getUserById) {
+          const { data: uData } = await supabaseAdmin.auth.admin.getUserById(artist.user_id);
+          curMeta = uData?.user?.user_metadata || {};
+        }
+        await supabaseAdmin.auth.admin.updateUserById(artist.user_id, {
+          user_metadata: {
+            ...curMeta,
+            artist_approval_status: 'pending',
+            artist_activated: false,
+            artist_approval_notified_at: new Date().toISOString()
+          }
+        });
+      } catch (metaErr) {
+        console.warn('Approval metadata update warning:', metaErr.message);
+      }
+    }
+
+    if (artist.user_id) {
+      try {
+        const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+        const notifKey = `notifications/${sanitizeKey(artist.user_id)}.json`;
+        const existing = await readJson(notifKey, { items: [] });
+        const filtered = (existing.items || []).filter(item => item.type !== 'artist_approval');
+        filtered.unshift({
+          id: `approval_${artist.id}`,
+          type: 'artist_approval',
+          title: 'Artist Application Approved',
+          body: 'Congratulations, your application as an artist has been approved. Choose whether or not to accept or decline.',
+          action_status: 'pending',
+          artist_id: artist.id,
+          created_at: new Date().toISOString()
+        });
+        await writeJson(notifKey, { items: filtered });
+      } catch (notifErr) {
+        console.warn('Approval notification save warning:', notifErr.message);
+      }
+    }
 
     res.status(200).json({
       success: true,
-      message: 'Artist application approved successfully',
+      message: 'Artist application approved. Approval notification sent to user.',
       artist: updatedArtist
     });
   } catch (error) {

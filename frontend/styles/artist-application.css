@@ -733,3 +733,135 @@ select:focus {
     }
 }
 
+/* Application Submitted Modal & Action Links */
+.success-actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.secondary-tab-btn {
+    display: inline-block;
+    padding: 1rem 1.75rem;
+    background-color: #ffffff;
+    color: var(--navy);
+    text-decoration: none;
+    border-radius: 10px;
+    border: 2px solid var(--navy);
+    font-size: 1rem;
+    font-weight: 600;
+    transition: background-color 0.2s ease, transform 0.2s ease;
+}
+
+.secondary-tab-btn:hover {
+    background-color: var(--cream);
+    transform: translateY(-2px);
+}
+
+.app-popup-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background-color: rgba(20, 22, 34, 0.72);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1.25rem;
+}
+
+.app-popup-modal {
+    position: relative;
+    width: 100%;
+    max-width: 460px;
+    background-color: #ffffff;
+    border-radius: 18px;
+    padding: 2.15rem 1.75rem;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+    border: 2px solid var(--yellow);
+}
+
+.app-popup-close {
+    position: absolute;
+    top: 0.85rem;
+    right: 0.95rem;
+    background: #f3f4f6;
+    border: none;
+    color: var(--navy);
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    font-size: 1.35rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.app-popup-icon {
+    margin-bottom: 0.85rem;
+}
+
+.app-popup-badge {
+    display: inline-block;
+    padding: 0.25rem 0.75rem;
+    border-radius: 99px;
+    background-color: #DCFCE7;
+    color: #166534;
+    font-size: 0.78rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin-bottom: 0.75rem;
+}
+
+.app-popup-title {
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 0.65rem;
+}
+
+.app-popup-message {
+    font-size: 1rem;
+    color: var(--navy);
+    line-height: 1.5;
+    margin-bottom: 0.6rem;
+}
+
+.app-popup-sub {
+    font-size: 0.9rem;
+    color: var(--text-gray);
+    line-height: 1.5;
+    margin-bottom: 1.45rem;
+}
+
+.app-popup-actions {
+    display: flex;
+    gap: 0.75rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.app-popup-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.85rem 1.4rem;
+    border-radius: 10px;
+    background-color: var(--orange);
+    color: #ffffff;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.app-popup-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.85rem 1.4rem;
+    border-radius: 10px;
+    background-color: #ffffff;
+    color: var(--navy);
+    border: 1.5px solid var(--navy);
+    font-weight: 600;
+    text-decoration: none;
+}

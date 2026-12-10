@@ -294,6 +294,48 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.style.overflow = 'auto';
     }
 
+    // Handle "Apply as an artist" button — prompt user to sign up account first if not signed in
+    const artistApplyModal = document.getElementById('artistApplyModal');
+    const artistApplySignUpBtn = document.getElementById('artistApplySignUpBtn');
+    const cancelArtistApplyBtn = document.getElementById('cancelArtistApplyBtn');
+    const modalCloseArtistApply = document.querySelector('.modal-close-artist-apply');
+
+    function closeArtistApplyModal() {
+        if (artistApplyModal) artistApplyModal.style.display = 'none';
+        document.body.style.overflow = 'auto';
+    }
+
+    document.querySelectorAll('a[href="artist-application.html"]').forEach(link => {
+        link.addEventListener('click', (e) => {
+            const rawToken = localStorage.getItem('token');
+            const isSignedIn = Boolean(rawToken && rawToken !== 'undefined' && rawToken !== 'null');
+            if (!isSignedIn && artistApplyModal) {
+                e.preventDefault();
+                artistApplyModal.style.display = 'block';
+                document.body.style.overflow = 'hidden';
+            }
+        });
+    });
+
+    if (modalCloseArtistApply) modalCloseArtistApply.addEventListener('click', closeArtistApplyModal);
+    if (cancelArtistApplyBtn) cancelArtistApplyBtn.addEventListener('click', closeArtistApplyModal);
+    if (artistApplySignUpBtn) {
+        artistApplySignUpBtn.addEventListener('click', () => {
+            window.location.href = 'signup.html';
+        });
+    }
+    if (artistApplyModal) {
+        artistApplyModal.addEventListener('click', (e) => {
+            if (e.target === artistApplyModal) closeArtistApplyModal();
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && artistApplyModal && artistApplyModal.style.display === 'block') {
+            closeArtistApplyModal();
+        }
+    });
+
     function escapeHtml(str) {
         return String(str || '')
             .replace(/&/g, '&amp;')

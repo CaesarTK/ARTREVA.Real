@@ -30,7 +30,9 @@ async function enrichArtists(artists) {
           metaMap.set(u.id, {
             avatar_url: u.user_metadata?.avatar_url || '',
             full_name: u.user_metadata?.full_name || '',
-            email: u.email || ''
+            email: u.email || '',
+            artist_approval_status: u.user_metadata?.artist_approval_status || '',
+            artist_activated: Boolean(u.user_metadata?.artist_activated)
           });
         });
       } catch (_err) {}
@@ -51,6 +53,10 @@ async function enrichArtists(artists) {
     const existingProfile = artist.user_profiles || {};
     const fullName = existingProfile.full_name || prof?.full_name || meta.full_name || artist.account_name || 'Artist';
     const avatarUrl = existingProfile.avatar_url || artist.avatar_url || meta.avatar_url || '';
+    const isActivated = prof?.role === 'artist' || meta.artist_activated || (artist.application_status === 'approved' && !meta.artist_approval_status);
+    const approvalActionStatus = prof?.role === 'artist' || meta.artist_activated
+      ? 'accepted'
+      : (meta.artist_approval_status || (artist.application_status === 'approved' ? 'accepted' : 'none'));
 
     const dbFiles = Array.isArray(artist.portfolio_files) ? artist.portfolio_files : [];
     const seenUrls = new Set(dbFiles.map(f => (f.file_path || '').split('?')[0]));
@@ -73,6 +79,8 @@ async function enrichArtists(artists) {
     return {
       ...artist,
       avatar_url: avatarUrl,
+      artist_activated: isActivated,
+      approval_action_status: approvalActionStatus,
       portfolio_files: [...dbFiles, ...bucketWorks],
       user_profiles: {
         full_name: fullName,
@@ -108,26 +116,26 @@ exports.applyAsArtist = async (req, res) => {
     }
 
     // Normalize fields from both API payloads and artist-application.html form
-    const phoneNumber = req.body.phoneNumber;
-    const state = req.body.state || req.body.cityState;
-    const address = req.body.address || req.body.fullAddress;
+    const phoneNumber = (req.body.phoneNumber || '').trim();
+    const state = (req.body.state || req.body.cityState || '').trim();
+    const address = (req.body.address || req.body.fullAddress || '').trim();
     const yearsOfExperience = req.body.yearsOfExperience ?? req.body.yearsExperience;
     const completedOrders = req.body.completedOrders ?? req.body.orderCapacity ?? '0';
-    const bankName = req.body.bankName;
-    const accountNumber = (req.body.accountNumber || '').trim();
-    const accountName = req.body.accountName;
-    const signature = req.body.signature;
+    const rawAccountNumber = (req.body.accountNumber || '').trim();
+    const bankName = (req.body.bankName || '').trim() || 'Not provided';
+    const accountNumber = rawAccountNumber || '0000000000';
+    const accountName = (req.body.accountName || req.body.artistName || req.body.fullLegalName || req.user?.user_metadata?.full_name || 'Artist').trim();
+    const signature = (req.body.signature || req.body.applicantName || '').trim();
 
-    if (!phoneNumber || !state || !address || yearsOfExperience === undefined || yearsOfExperience === '' ||
-        !bankName || !accountNumber || !accountName || !signature) {
+    if (!phoneNumber || !state || !address || yearsOfExperience === undefined || yearsOfExperience === '' || !signature) {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields'
       });
     }
 
-    // Validate account number
-    if (!/^\d{10}$/.test(accountNumber)) {
+    // Validate account number format only when supplied
+    if (rawAccountNumber && !/^\d{10}$/.test(rawAccountNumber)) {
       return res.status(400).json({
         success: false,
         message: 'Account number must be 10 digits'
@@ -206,6 +214,13 @@ exports.applyAsArtist = async (req, res) => {
       ...(req.files?.portfolioVideos || []),
       ...((req.files?.portfolioFiles || []).filter(f => f.mimetype?.startsWith('video/')))
     ];
+
+    if (isSupabaseConfigured && (uploadedImages.length > 0 || uploadedVideos.length > 0)) {
+      const { data: buckets } = await supabaseAdmin.storage.listBuckets().catch(() => ({ data: [] }));
+      if (!Array.isArray(buckets) || !buckets.some(b => b.name === 'portfolios')) {
+        await supabaseAdmin.storage.createBucket('portfolios', { public: true }).catch(() => {});
+      }
+    }
 
     for (const file of uploadedImages) {
       const fileName = `${userId}_${Date.now()}_${file.originalname}`;
@@ -306,6 +321,10 @@ exports.applyAsArtist = async (req, res) => {
       const ext = path.extname(profileImgFile.originalname || '').toLowerCase() || '.jpg';
       const avatarPath = `avatar_${userId}_${Date.now()}${ext}`;
       if (isSupabaseConfigured) {
+        const { data: buckets } = await supabaseAdmin.storage.listBuckets().catch(() => ({ data: [] }));
+        if (!Array.isArray(buckets) || !buckets.some(b => b.name === 'profiles')) {
+          await supabaseAdmin.storage.createBucket('profiles', { public: true }).catch(() => {});
+        }
         const { error: avErr } = await supabaseAdmin.storage
           .from('profiles')
           .upload(avatarPath, profileImgFile.buffer, {
@@ -336,7 +355,7 @@ exports.applyAsArtist = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Application submitted successfully. We will review it and get back to you soon.',
+      message: 'Application submitted, response will be sent within 48 hours.',
       application: {
         id: artist.id,
         status: artist.application_status,
@@ -357,14 +376,21 @@ exports.applyAsArtist = async (req, res) => {
 // @access  Private
 exports.getApplicationStatus = async (req, res) => {
   try {
-    const { data: artist, error } = await supabase
-      .from('artists')
-      .select(`
-        *,
-        portfolio_files (*)
-      `)
-      .eq('user_id', req.user.id)
-      .single();
+    const [{ data: artist, error }, { data: profile }] = await Promise.all([
+      supabaseAdmin
+        .from('artists')
+        .select(`
+          *,
+          portfolio_files (*)
+        `)
+        .eq('user_id', req.user.id)
+        .single(),
+      supabaseAdmin
+        .from('user_profiles')
+        .select('role, full_name')
+        .eq('id', req.user.id)
+        .single()
+    ]);
 
     if (error || !artist) {
       return res.status(404).json({
@@ -373,15 +399,166 @@ exports.getApplicationStatus = async (req, res) => {
       });
     }
 
+    const meta = req.user.user_metadata || {};
+    const artistActivated = profile?.role === 'artist' || Boolean(meta.artist_activated);
+    const approvalActionStatus = artistActivated
+      ? 'accepted'
+      : (meta.artist_approval_status || (artist.application_status === 'approved' ? 'pending' : 'none'));
+
     res.status(200).json({
       success: true,
-      application: artist
+      application: {
+        ...artist,
+        artist_activated: artistActivated,
+        approval_action_status: approvalActionStatus
+      }
     });
   } catch (error) {
     console.error('Get application error:', error);
     res.status(500).json({
       success: false,
       message: 'Error fetching application'
+    });
+  }
+};
+
+// @desc    Accept approved artist upgrade and switch account to Artist Page
+// @route   POST /api/artists/accept-update
+// @access  Private
+exports.acceptArtistUpgrade = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { data: artist, error } = await supabaseAdmin
+      .from('artists')
+      .select('*')
+      .eq('user_id', userId)
+      .single();
+
+    if (error || !artist || artist.application_status !== 'approved') {
+      return res.status(400).json({
+        success: false,
+        message: 'No approved artist application found for this account'
+      });
+    }
+
+    const fullName = req.user.user_metadata?.full_name || artist.account_name || 'Artist';
+    await supabaseAdmin
+      .from('user_profiles')
+      .upsert({ id: userId, full_name: fullName, role: 'artist' }, { onConflict: 'id' });
+
+    await supabaseAdmin
+      .from('artists')
+      .update({ is_available: true })
+      .eq('id', artist.id);
+
+    const nextMeta = {
+      ...(req.user.user_metadata || {}),
+      artist_approval_status: 'accepted',
+      artist_activated: true
+    };
+    if (supabaseAdmin.auth?.admin?.updateUserById) {
+      await supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: nextMeta }).catch(() => {});
+    }
+
+    try {
+      const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+      const notifKey = `notifications/${sanitizeKey(userId)}.json`;
+      const store = await readJson(notifKey, { items: [] });
+      if (Array.isArray(store.items) && store.items.length > 0) {
+        const updated = store.items.map(item =>
+          item.type === 'artist_approval' ? { ...item, action_status: 'accepted' } : item
+        );
+        await writeJson(notifKey, { items: updated });
+      }
+    } catch (_err) {}
+
+    res.status(200).json({
+      success: true,
+      message: 'Welcome to Artreva as a verified artist!',
+      user: {
+        id: userId,
+        fullName,
+        email: req.user.email,
+        role: 'artist',
+        avatarUrl: nextMeta.avatar_url || '',
+        artistActivated: true,
+        artistApprovalStatus: 'accepted',
+        isEmailVerified: Boolean(req.user.email_confirmed_at)
+      }
+    });
+  } catch (error) {
+    console.error('Accept artist upgrade error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Unable to activate artist account'
+    });
+  }
+};
+
+// @desc    Decline approved artist upgrade and keep regular user account
+// @route   POST /api/artists/reject-update
+// @access  Private
+exports.rejectArtistUpgrade = async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { data: artist } = await supabaseAdmin
+      .from('artists')
+      .select('id, account_name')
+      .eq('user_id', userId)
+      .single();
+
+    const fullName = req.user.user_metadata?.full_name || artist?.account_name || 'User';
+    await supabaseAdmin
+      .from('user_profiles')
+      .upsert({ id: userId, full_name: fullName, role: 'client' }, { onConflict: 'id' });
+
+    if (artist?.id) {
+      await supabaseAdmin
+        .from('artists')
+        .update({ is_available: false })
+        .eq('id', artist.id);
+    }
+
+    const nextMeta = {
+      ...(req.user.user_metadata || {}),
+      artist_approval_status: 'declined',
+      artist_activated: false
+    };
+    if (supabaseAdmin.auth?.admin?.updateUserById) {
+      await supabaseAdmin.auth.admin.updateUserById(userId, { user_metadata: nextMeta }).catch(() => {});
+    }
+
+    try {
+      const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+      const notifKey = `notifications/${sanitizeKey(userId)}.json`;
+      const store = await readJson(notifKey, { items: [] });
+      if (Array.isArray(store.items) && store.items.length > 0) {
+        const updated = store.items.map(item =>
+          item.type === 'artist_approval' ? { ...item, action_status: 'declined' } : item
+        );
+        await writeJson(notifKey, { items: updated });
+      }
+    } catch (_err) {}
+
+    res.status(200).json({
+      success: true,
+      message: 'Your account remains a regular user account.',
+      user: {
+        id: userId,
+        fullName,
+        email: req.user.email,
+        role: 'client',
+        avatarUrl: nextMeta.avatar_url || '',
+        artistActivated: false,
+        artistApprovalStatus: 'declined',
+        isEmailVerified: Boolean(req.user.email_confirmed_at)
+      }
+    });
+  } catch (error) {
+    console.error('Reject artist upgrade error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Unable to update artist preference'
     });
   }
 };
@@ -396,7 +573,7 @@ exports.getAllArtists = async (req, res) => {
     const limitNum = Math.min(200, Math.max(1, parseInt(req.query.limit, 10) || 12));
     const offset = (pageNum - 1) * limitNum;
 
-    const { data: artists, error, count } = await supabase
+    const { data: artists, error, count } = await supabaseAdmin
       .from('artists')
       .select(`
         *,
@@ -414,14 +591,15 @@ exports.getAllArtists = async (req, res) => {
       });
     }
 
-    const enrichedArtists = await enrichArtists(artists || []);
+    const enrichedArtists = (await enrichArtists(artists || []))
+      .filter(a => a.approval_action_status !== 'pending' && a.approval_action_status !== 'declined');
 
     res.status(200).json({
       success: true,
       artists: enrichedArtists,
       totalPages: Math.ceil((count || 0) / limitNum),
       currentPage: pageNum,
-      totalArtists: count || 0
+      totalArtists: enrichedArtists.length
     });
   } catch (error) {
     console.error('Get artists error:', error);
@@ -631,6 +809,10 @@ exports.uploadArtistAvatar = async (req, res) => {
     let avatarUrl = '';
 
     if (isSupabaseConfigured) {
+      const { data: buckets } = await supabaseAdmin.storage.listBuckets().catch(() => ({ data: [] }));
+      if (!Array.isArray(buckets) || !buckets.some(b => b.name === 'profiles')) {
+        await supabaseAdmin.storage.createBucket('profiles', { public: true }).catch(() => {});
+      }
       const { error: uploadError } = await supabaseAdmin.storage
         .from('profiles')
         .upload(fileName, req.file.buffer, {
@@ -704,6 +886,10 @@ exports.uploadArtistWork = async (req, res) => {
     let fileUrl = '';
 
     if (isSupabaseConfigured) {
+      const { data: buckets } = await supabaseAdmin.storage.listBuckets().catch(() => ({ data: [] }));
+      if (!Array.isArray(buckets) || !buckets.some(b => b.name === 'portfolios')) {
+        await supabaseAdmin.storage.createBucket('portfolios', { public: true }).catch(() => {});
+      }
       const { error: uploadError } = await supabaseAdmin.storage
         .from('portfolios')
         .upload(fileName, req.file.buffer, {

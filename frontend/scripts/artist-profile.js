@@ -97,16 +97,32 @@ function renderArtist(artist) {
     const addWorkBtn = document.getElementById('add-work-btn');
     const publicActions = document.getElementById('public-artist-actions');
     const bottomNav = document.getElementById('artist-bottom-nav');
+    const backLink = document.getElementById('back-link');
+    const avatarDisplay = document.getElementById('artist-avatar-display');
 
     if (isOwnProfile) {
+        if (backLink) backLink.style.display = 'none';
         if (editBtn) editBtn.style.display = 'inline-flex';
         if (addWorkBtn && artist.application_status === 'approved') addWorkBtn.style.display = 'inline-flex';
         if (publicActions) publicActions.style.display = 'none';
         if (bottomNav) bottomNav.style.display = 'flex';
+        if (avatarDisplay && editBtn) {
+            avatarDisplay.style.cursor = 'pointer';
+            avatarDisplay.title = 'Click to add or change your profile image';
+            avatarDisplay.onclick = () => editBtn.click();
+        }
+        if (!avatarUrl && (!Array.isArray(artist.portfolio_files) || artist.portfolio_files.length === 0)) {
+            showBanner('Welcome to your Artist Portal! Add your profile image and upload your works so users can discover and message you.', false);
+        }
     } else {
+        if (backLink) backLink.style.display = 'inline-flex';
         if (editBtn) editBtn.style.display = 'none';
         if (addWorkBtn) addWorkBtn.style.display = 'none';
         if (bottomNav) bottomNav.style.display = 'none';
+        if (avatarDisplay) {
+            avatarDisplay.style.cursor = 'default';
+            avatarDisplay.onclick = null;
+        }
         if (publicActions) {
             publicActions.style.display = 'flex';
             const msgBtn = document.getElementById('message-artist-btn');

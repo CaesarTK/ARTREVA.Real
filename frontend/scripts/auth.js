@@ -160,10 +160,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 const data = await response.json().catch(() => ({}));
 
                 if (response.ok && data.success) {
+                    const rawRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
+                    const safeRedirect = (rawRedirect && !rawRedirect.startsWith('//') && !/^https?:/i.test(rawRedirect)) ? rawRedirect : '';
                     if (typeof data.token === 'string' && data.token) {
                         localStorage.setItem('token', data.token);
                         localStorage.setItem('user', JSON.stringify(data.user));
-                        window.location.href = 'client-dashboard.html';
+                        window.location.href = safeRedirect || 'client-dashboard.html';
                     } else {
                         localStorage.removeItem('token');
                         localStorage.setItem('user', JSON.stringify(data.user || {}));
@@ -171,7 +173,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         if (modal) {
                             modal.style.display = 'flex';
                         } else {
-                            window.location.href = 'signin.html';
+                            window.location.href = safeRedirect ? `signin.html?redirect=${encodeURIComponent(safeRedirect)}` : 'signin.html';
                         }
                     }
                 } else {

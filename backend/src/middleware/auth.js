@@ -130,7 +130,7 @@ exports.restrictTo = (...roles) => {
   return async (req, res, next) => {
     try {
       // Get user profile to check role
-      const { data: profile } = await supabase
+      const { data: profile } = await supabaseAdmin
         .from('user_profiles')
         .select('role')
         .eq('id', req.user.id)

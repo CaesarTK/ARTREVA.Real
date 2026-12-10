@@ -19,30 +19,21 @@
         const path = window.location.pathname;
         const isMessages = path.endsWith('messages.html');
         const isAccount = path.endsWith('account.html');
+        const isStudio = path.endsWith('artist-profile.html');
+
+        // On public artist-profile.html?id=..., only switch nav if artist-bottom-nav is active (own profile)
+        if (isStudio && bottomNav.id === 'artist-bottom-nav' && bottomNav.style.display === 'none') {
+            return;
+        }
 
         bottomNav.innerHTML = `
-            <a href="artist-studio.html" class="nav-item">
+            <a href="artist-profile.html" class="nav-item ${isStudio ? 'active' : ''}">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
                     <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="2"/>
                     <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="2"/>
                     <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="2"/>
                 </svg>
                 <span>Artist Page</span>
-            </a>
-            <a href="artist-studio.html?tab=works" class="nav-item">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
-                    <circle cx="8.5" cy="8.5" r="1.5" fill="currentColor"/>
-                    <path d="M21 15l-5-5L5 21" stroke="currentColor" stroke-width="2"/>
-                </svg>
-                <span>Gallery</span>
-            </a>
-            <a href="artist-studio.html?tab=requests" class="nav-item">
-                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
-                    <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" stroke="currentColor" stroke-width="2"/>
-                    <path d="M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="2"/>
-                </svg>
-                <span>Requests</span>
             </a>
             <a href="messages.html" class="nav-item ${isMessages ? 'active' : ''}">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -80,18 +71,20 @@
 
         const existingStatic = document.getElementById('artist-approved-banner');
         if (existingStatic) existingStatic.style.display = 'none';
+        const clientStatusBar = document.getElementById('client-artist-status-bar');
+        if (clientStatusBar) clientStatusBar.style.display = 'none';
 
         const bar = document.createElement('div');
         bar.id = 'artist-approval-notif-bar';
         bar.className = 'top-pop-banner top-pop-approved';
         bar.innerHTML = `
             <div class="top-pop-text">
-                <strong>Artist Approval Notification</strong>
-                <span>Congratulations, you are approved to be an artist on Artreva. Welcome on board!</span>
+                <strong>Artist Application Approved</strong>
+                <span>Congratulations, your application as an artist has been approved. Choose whether or not to accept or decline.</span>
             </div>
             <div class="top-pop-actions">
                 <button type="button" id="notif-accept-artist-btn" class="top-pop-btn-apply" style="background:#16A34A;color:#fff;border:none;cursor:pointer;">Accept</button>
-                <button type="button" id="notif-reject-artist-btn" class="top-pop-btn-cancel" style="cursor:pointer;">Reject</button>
+                <button type="button" id="notif-reject-artist-btn" class="top-pop-btn-cancel" style="cursor:pointer;">Decline</button>
                 <button type="button" id="notif-view-popup-btn" class="top-pop-btn-apply" style="cursor:pointer;">View Message</button>
             </div>
         `;
@@ -121,23 +114,23 @@
             backdrop.setAttribute('aria-labelledby', 'artist-approval-modal-title');
             backdrop.innerHTML = `
                 <div class="artist-approval-modal-card">
-                    <div class="artist-approval-modal-badge">Notification</div>
+                    <div class="artist-approval-modal-badge">Artist Approval</div>
                     <div class="artist-approval-modal-icon" aria-hidden="true">
                         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#16A34A" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                             <polyline points="20 6 9 17 4 12"></polyline>
                         </svg>
                     </div>
-                    <h2 id="artist-approval-modal-title" class="artist-approval-modal-title">Artist Application Approved!</h2>
+                    <h2 id="artist-approval-modal-title" class="artist-approval-modal-title">Application Approved</h2>
                     <p class="artist-approval-modal-message">
-                        Congratulations, you are approved to be an artist on Artreva. Welcome on board!
+                        Congratulations, your application as an artist has been approved. Choose whether or not to accept or decline.
                     </p>
                     <p class="artist-approval-modal-sub">
-                        Click <strong>Accept</strong> to convert your account into your Artist Page (with your artist profile, gallery, and commission request notifications), or <strong>Reject</strong> to keep your regular user account.
+                        Click <strong>Accept</strong> to switch directly to your Artist Portal where you can add your profile image and upload your works, or <strong>Decline</strong> to keep your regular user account.
                     </p>
                     <div id="artist-approval-modal-error" style="display:none;margin-bottom:0.9rem;padding:0.65rem 0.85rem;border-radius:8px;background:#FEE2E2;color:#991B1B;font-size:0.88rem;font-weight:500;"></div>
                     <div class="artist-approval-modal-actions">
                         <button type="button" id="artist-popup-accept-btn" class="artist-approval-btn-accept">Accept</button>
-                        <button type="button" id="artist-popup-reject-btn" class="artist-approval-btn-reject">Reject</button>
+                        <button type="button" id="artist-popup-reject-btn" class="artist-approval-btn-reject">Decline</button>
                     </div>
                 </div>
             `;
@@ -167,7 +160,7 @@
         if (errorEl) errorEl.style.display = 'none';
         if (activeBtn) {
             activeBtn.disabled = true;
-            activeBtn.textContent = isAccept ? 'Activating Artist Page...' : 'Updating...';
+            activeBtn.textContent = isAccept ? 'Switching to Artist Portal...' : 'Updating...';
         }
         if (siblingBtn) siblingBtn.disabled = true;
 
@@ -196,7 +189,7 @@
             }
 
             if (isAccept) {
-                window.location.replace('artist-studio.html');
+                window.location.replace('artist-profile.html');
                 return;
             }
 
@@ -211,7 +204,7 @@
             if (staticBanner) staticBanner.style.display = 'none';
             document.querySelectorAll('.nav-notif-dot').forEach(dot => dot.remove());
 
-            if (window.location.pathname.endsWith('messages.html') || window.location.pathname.endsWith('account.html')) {
+            if (window.location.pathname.endsWith('messages.html') || window.location.pathname.endsWith('account.html') || window.location.pathname.endsWith('client-dashboard.html')) {
                 window.location.reload();
             }
         } catch (_err) {
@@ -240,7 +233,7 @@
         } catch (_e) {}
 
         try {
-            const meRes = await fetch('/api/auth/me', {
+            const meRes = await fetch('/api/auth/me?_t=' + Date.now(), {
                 cache: 'no-store',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
@@ -256,7 +249,7 @@
         const path = window.location.pathname;
         if (currentUser.role === 'artist') {
             if (path.endsWith('client-dashboard.html') || path.endsWith('orders.html')) {
-                window.location.replace('artist-studio.html');
+                window.location.replace('artist-profile.html');
                 return;
             }
             switchBottomNavToArtistMode();
@@ -266,11 +259,11 @@
         // Check for pending approval notification & show popup immediately on user account
         try {
             const [appRes, msgRes] = await Promise.all([
-                fetch('/api/artists/application', {
+                fetch('/api/artists/application?_t=' + Date.now(), {
                     cache: 'no-store',
                     headers: { 'Authorization': `Bearer ${token}` }
                 }),
-                fetch('/api/messages', {
+                fetch('/api/messages?_t=' + Date.now(), {
                     cache: 'no-store',
                     headers: { 'Authorization': `Bearer ${token}` }
                 })
@@ -298,9 +291,7 @@
                 appStatus &&
                 appStatus.application_status === 'approved' &&
                 !appStatus.artist_activated &&
-                appStatus.approval_action_status !== 'rejected' &&
-                appStatus.approval_action_status !== 'declined' &&
-                (!approvalMsg || approvalMsg.action_status === 'pending')
+                appStatus.approval_action_status === 'pending'
             );
 
             if (hasPendingMsg || hasPendingApp) {
