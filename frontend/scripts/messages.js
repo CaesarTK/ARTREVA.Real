@@ -244,22 +244,55 @@ async function loadAnnouncements() {
     if (!token || !strip) return;
 
     try {
-        const res = await fetch(`${API_URL}/messages?_t=${Date.now()}`, {
-            headers: { 'Authorization': `Bearer ${token}` },
-            cache: 'no-store'
-        });
-        if (!res.ok) return;
-        const data = await safeParseJson(res);
+        const [msgRes, commRes] = await Promise.all([
+            fetch(`${API_URL}/messages?_t=${Date.now()}`, {
+                headers: { 'Authorization': `Bearer ${token}` },
+                cache: 'no-store'
+            }),
+            currentUser.role !== 'artist'
+                ? fetch(`${API_URL}/commissions/my?status=accepted&_t=${Date.now()}`, {
+                    headers: { 'Authorization': `Bearer ${token}` },
+                    cache: 'no-store'
+                }).catch(() => null)
+                : Promise.resolve(null)
+        ]);
+        if (!msgRes.ok) return;
+        const data = await safeParseJson(msgRes);
         const announcements = (data.success && Array.isArray(data.announcements)) ? data.announcements : [];
 
-        if (announcements.length === 0) {
+        let unpaidCommissions = [];
+        if (commRes && commRes.ok) {
+            const cData = await safeParseJson(commRes);
+            if (cData.success && Array.isArray(cData.commissions)) {
+                unpaidCommissions = cData.commissions.filter(c => c.status === 'accepted' && c.payment_status === 'unpaid');
+            }
+        }
+
+        if (announcements.length === 0 && unpaidCommissions.length === 0) {
             strip.style.display = 'none';
             strip.innerHTML = '';
             return;
         }
 
-        strip.style.display = 'flex';
-        strip.innerHTML = announcements.map(a => {
+        const commCardsHtml = unpaidCommissions.map(c => {
+            const partAmt = Number(c.part_payment_amount || Math.round((c.agreed_price || c.total_amount || 0) * 0.3));
+            const totalAmt = Number(c.agreed_price || c.total_amount || 0);
+            return `
+                <div class="user-announcement-card commission-approved-notice">
+                    <div class="user-announcement-head">
+                        <span class="user-announcement-badge commission-notice">Commission Approved</span>
+                        <span class="user-announcement-date">${escapeHtml(c.artist_name || 'Artist')} · ${escapeHtml(c.size)}</span>
+                    </div>
+                    <strong class="user-announcement-title">Your commissioned work has been approved</strong>
+                    <p class="user-announcement-body">Make part payment of <strong>₦${partAmt.toLocaleString()}</strong>${totalAmt > 0 ? ` (30% of ₦${totalAmt.toLocaleString()})` : ''} for work to commence.</p>
+                    <div style="margin-top:0.35rem;">
+                        <a href="orders.html?pay=${encodeURIComponent(c.id)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.84rem;padding:0.45rem 0.9rem;">Make Part Payment (₦${partAmt.toLocaleString()})</a>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        const annCardsHtml = announcements.map(a => {
             const aud = a.audience === 'artists' ? 'Artists Notice' : 'General Announcement';
             const badgeCls = a.audience === 'artists' ? 'artist-notice' : 'general-notice';
             const dateStr = a.createdAt ? new Date(a.createdAt).toLocaleDateString() : '';
@@ -275,6 +308,9 @@ async function loadAnnouncements() {
                 </div>
             `;
         }).join('');
+
+        strip.style.display = 'flex';
+        strip.innerHTML = commCardsHtml + annCardsHtml;
 
         strip.querySelectorAll('.user-announcement-dismiss').forEach(btn => {
             btn.addEventListener('click', async () => {
@@ -570,9 +606,35 @@ function renderMessages(messages, scrollToBottom) {
         const timeStr = msg.createdAt
             ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             : '';
+        const meta = msg.meta || null;
+
+        let extraHtml = '';
+        if (meta?.type === 'commission_request' && meta.referencePhotoUrl) {
+            extraHtml = `
+                <div class="chat-comm-card">
+                    <img src="${escapeHtml(meta.referencePhotoUrl)}" alt="Commission reference photo" class="chat-comm-ref-img">
+                    <div style="font-size:0.8rem;opacity:0.9;">Size: ${escapeHtml(meta.size || '')} · Budget: ${escapeHtml(meta.budget || '')}</div>
+                </div>
+            `;
+        } else if (meta?.type === 'commission_approved') {
+            const partAmt = Number(meta.partPaymentAmount || 0);
+            const totalAmt = Number(meta.totalAmount || 0);
+            const payCta = (!isMine && meta.commissionId)
+                ? `<div style="margin-top:0.55rem;"><a href="orders.html?pay=${encodeURIComponent(meta.commissionId)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.82rem;padding:0.4rem 0.85rem;">Make Part Payment (₦${partAmt.toLocaleString()})</a></div>`
+                : '';
+            extraHtml = `
+                <div class="chat-comm-card approved">
+                    <div style="font-weight:700;margin-bottom:0.2rem;">Your commissioned work has been approved</div>
+                    <div style="font-size:0.86rem;">Make part payment of <strong>₦${partAmt.toLocaleString()}</strong>${totalAmt > 0 ? ` (of ₦${totalAmt.toLocaleString()})` : ''} for work to commence.</div>
+                    ${payCta}
+                </div>
+            `;
+        }
+
         return `
             <div class="msg-bubble ${isMine ? 'mine' : 'theirs'}">
-                <div>${escapeHtml(msg.content)}</div>
+                <div style="white-space:pre-wrap;">${escapeHtml(msg.content)}</div>
+                ${extraHtml}
                 <span class="msg-time">${escapeHtml(timeStr)}</span>
             </div>
         `;

@@ -54,6 +54,16 @@
             <div class="verification-badge">
                 <p class="badge-text" id="verification-text">Hand-drawn artwork verified on Artreva</p>
             </div>
+        <!-- Artist Info -->
+        </section>
+
+        <!-- Incoming Commission Requests (Artist Studio View Only) -->
+        <section class="portfolio-section" id="artist-commissions-section" style="display: none;">
+            <div class="section-row-header">
+                <h2 class="section-heading" style="margin-bottom: 0;">Commission Requests</h2>
+                <span class="gallery-hint" id="artist-commissions-count">0 requests</span>
+            </div>
+            <div id="artist-commissions-list" class="orders-list" style="padding: 0;"></div>
         </section>
 
         <!-- Portfolio Grid -->
@@ -233,6 +243,32 @@
         </div>
     </div>
 
-    <script src="../scripts/artist-profile.js?v=3"></script>
+    <!-- Review Reference & Approve Commission Modal -->
+    <div id="approveCommissionModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Review commission request and approve">
+        <div class="artreva-modal-card">
+            <div class="artreva-modal-header">
+                <h3>Review &amp; Approve Commission</h3>
+                <button type="button" class="artreva-modal-close" id="close-approve-comm-modal">&times;</button>
+            </div>
+            <form id="approve-commission-form" class="artreva-modal-body">
+                <div id="approve-comm-summary" style="margin-bottom: 1rem;"></div>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="approve-agreed-price">Agreed Total Price (₦)</label>
+                    <input type="number" id="approve-agreed-price" class="form-input" min="100" step="100" required>
+                    <div id="approve-part-calc-preview" style="margin-top:0.55rem;padding:0.65rem 0.85rem;border-radius:10px;background:#FFF7ED;border:1px solid #FED7AA;font-size:0.88rem;color:#9A3412;"></div>
+                </div>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="approve-artist-note">Message to Client (optional)</label>
+                    <textarea id="approve-artist-note" rows="2" class="form-input" placeholder="e.g. Reference looks clear! I can start as soon as part payment is made."></textarea>
+                </div>
+                <div class="artreva-modal-footer">
+                    <button type="button" class="btn-card-secondary" id="cancel-approve-comm-modal">Cancel</button>
+                    <button type="submit" class="btn-card-primary" id="confirm-approve-comm-btn">Approve Commission</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="../scripts/artist-profile.js?v=4"></script>
 </body>
 </html>

@@ -300,5 +300,50 @@
                 openApprovalPopupModal();
             }
         } catch (_err) {}
+
+        // Also check for approved commissions awaiting part payment (approval-first flow)
+        try {
+            const commRes = await fetch('/api/commissions/my?status=accepted&_t=' + Date.now(), {
+                cache: 'no-store',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            if (commRes.ok) {
+                const commData = await commRes.json();
+                const unpaidApproved = (commData.success && Array.isArray(commData.commissions))
+                    ? commData.commissions.filter(c => c.status === 'accepted' && c.payment_status === 'unpaid')
+                    : [];
+
+                if (unpaidApproved.length > 0) {
+                    const orderLinks = document.querySelectorAll('.bottom-nav a[href="orders.html"]');
+                    orderLinks.forEach(link => {
+                        if (link.querySelector('.nav-notif-dot')) return;
+                        link.style.position = 'relative';
+                        const dot = document.createElement('span');
+                        dot.className = 'nav-notif-dot';
+                        dot.textContent = String(unpaidApproved.length);
+                        link.appendChild(dot);
+                    });
+
+                    const first = unpaidApproved[0];
+                    const container = document.querySelector('.dashboard-container');
+                    if (container && !document.getElementById('client-commission-approved-bar')) {
+                        const partAmt = Number(first.part_payment_amount || Math.round((first.agreed_price || first.total_amount || 0) * 0.3));
+                        const bar = document.createElement('div');
+                        bar.id = 'client-commission-approved-bar';
+                        bar.className = 'top-pop-banner top-pop-approved';
+                        bar.innerHTML = `
+                            <div class="top-pop-text">
+                                <strong>Your commissioned work has been approved</strong>
+                                <span>Make part payment of ₦${partAmt.toLocaleString()} for work to commence.</span>
+                            </div>
+                            <div class="top-pop-actions">
+                                <a href="orders.html?pay=${encodeURIComponent(first.id)}" class="top-pop-btn-apply" style="background:#16A34A;color:#fff;text-decoration:none;">Make Part Payment</a>
+                            </div>
+                        `;
+                        container.insertBefore(bar, container.firstChild);
+                    }
+                }
+            }
+        } catch (_err) {}
     });
 })();

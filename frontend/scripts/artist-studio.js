@@ -557,12 +557,15 @@ async function loadStudioData() {
                     <p style="font-size: 0.92rem; color: var(--text-gray); margin-bottom: 0.5rem;">
                         Budget: ${escapeHtml(c.budget)} · Needed by: ${escapeHtml(c.deadline)}
                     </p>
+                    ${c.notes ? `<p style="font-size: 0.88rem; color: #374151; margin-bottom: 0.45rem;">${escapeHtml(c.notes)}</p>` : ''}
                     ${c.reference_photo_url ? `<img src="${escapeHtml(c.reference_photo_url)}" alt="Reference" style="max-width: 150px; border-radius: 8px; margin-bottom: 0.6rem; display: block;">` : ''}
+                    ${c.status === 'accepted' && c.payment_status === 'unpaid' ? `<p style="font-size:0.84rem;color:#B45309;margin-bottom:0.5rem;">Approved — waiting for client part payment (₦${Number(c.part_payment_amount || 0).toLocaleString()}) for work to commence.</p>` : ''}
+                    ${c.status === 'accepted' && (c.payment_status === 'partial' || c.payment_status === 'paid') ? `<p style="font-size:0.84rem;color:#15803D;margin-bottom:0.5rem;">Part payment (₦${Number(c.part_payment_amount || 0).toLocaleString()}) completed. Work can commence.</p>` : ''}
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                         ${c.status === 'pending' ? `
-                            <button type="button" class="btn-sm btn-green" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'accepted')">Accept</button>
+                            <button type="button" class="btn-sm btn-green" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'accepted')">Approve &amp; Request Part Payment</button>
                             <button type="button" class="btn-sm btn-outline" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'declined')">Decline</button>
-                        ` : c.status === 'accepted' ? `
+                        ` : (c.status === 'accepted' && (c.payment_status === 'partial' || c.payment_status === 'paid')) ? `
                             <button type="button" class="btn-sm btn-navy" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'in-progress')">Mark In Progress</button>
                         ` : c.status === 'in-progress' ? `
                             <button type="button" class="btn-sm btn-green" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'completed')">Mark Completed</button>
@@ -620,11 +623,12 @@ async function updateCommissionStatus(id, status) {
         },
         body: JSON.stringify({ status })
     });
-    if (res.ok) {
-        showStudioFeedback(`Commission request marked as ${status}.`);
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.success) {
+        showStudioFeedback(data.message || `Commission request marked as ${status}.`);
         await loadStudioData();
     } else {
-        showStudioFeedback('Unable to update commission status.', true);
+        showStudioFeedback(data.message || 'Unable to update commission status.', true);
     }
 }
 

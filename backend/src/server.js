@@ -20,6 +20,7 @@ const artistRoutes = require('./routes/artistRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const galleryRoutes = require('./routes/galleryRoutes');
 const messageRoutes = require('./routes/messageRoutes');
+const commissionRoutes = require('./routes/commissionRoutes');
 
 // Initialize Express app
 const app = express();
@@ -76,6 +77,7 @@ app.use('/api/artists', artistRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/gallery', galleryRoutes);
 app.use('/api/messages', messageRoutes);
+app.use('/api/commissions', commissionRoutes);
 
 // Health check route
 app.get('/api/health', async (req, res) => {

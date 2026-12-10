@@ -13,7 +13,7 @@ const fileFilter = (req, file, cb) => {
 
   const ext = path.extname(file.originalname).toLowerCase();
 
-  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage' || file.fieldname === 'avatar' || file.fieldname === 'image') {
+  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage' || file.fieldname === 'avatar' || file.fieldname === 'image' || file.fieldname === 'referencePhoto') {
     if (imageExtensions.includes(ext) || (file.mimetype && file.mimetype.startsWith('image/'))) {
       cb(null, true);
     } else {
@@ -82,7 +82,25 @@ const portfolioUpload = (req, res, next) => {
   });
 };
 
+const commissionUpload = (req, res, next) => {
+  upload.single('referencePhoto')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({
+        success: false,
+        message: err.code === 'LIMIT_FILE_SIZE' ? 'Reference photo must be under 10MB.' : err.message
+      });
+    } else if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Invalid reference photo'
+      });
+    }
+    next();
+  });
+};
+
 module.exports = {
   upload,
-  portfolioUpload
+  portfolioUpload,
+  commissionUpload
 };

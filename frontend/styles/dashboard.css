@@ -2024,3 +2024,111 @@ body {
     }
 }
 
+/* ==================== APPROVAL-FIRST COMMISSION & PART PAYMENT ==================== */
+.comm-policy-pill {
+    margin-top: 0.65rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: 10px;
+    background-color: #F3F4F6;
+    color: #374151;
+    font-size: 0.86rem;
+    line-height: 1.45;
+}
+
+.comm-policy-pill.waiting {
+    background-color: #FFFBEB;
+    color: #92400E;
+    border: 1px solid #FDE68A;
+}
+
+.comm-policy-pill.paid {
+    background-color: #ECFDF5;
+    color: #065F46;
+    border: 1px solid #A7F3D0;
+}
+
+.comm-approved-notice-card {
+    margin-top: 0.65rem;
+    padding: 0.9rem 1rem;
+    border-radius: 12px;
+    background-color: #ECFDF5;
+    border: 1px solid #86EFAC;
+    color: #14532D;
+}
+
+.comm-approved-notice-card strong {
+    display: block;
+    font-size: 0.95rem;
+    margin-bottom: 0.25rem;
+}
+
+.comm-approved-notice-card p {
+    font-size: 0.88rem;
+    margin: 0;
+    line-height: 1.45;
+}
+
+.comm-breakdown-line {
+    font-size: 0.82rem;
+    color: #166534;
+    margin-top: 0.35rem;
+    line-height: 1.45;
+}
+
+.comm-ref-thumb-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding: 0.45rem 0.75rem 0.45rem 0.45rem;
+    border-radius: 10px;
+    border: 1px solid #E5E7EB;
+    background-color: #F9FAFB;
+    cursor: zoom-in;
+    color: var(--navy);
+    font-size: 0.84rem;
+    font-weight: 600;
+}
+
+.comm-ref-thumb-btn img {
+    width: 58px;
+    height: 58px;
+    border-radius: 8px;
+    object-fit: cover;
+    display: block;
+}
+
+.user-announcement-card.commission-approved-notice {
+    border-left-color: #16A34A;
+    background-color: #F0FDF4;
+}
+
+.user-announcement-badge.commission-notice {
+    background-color: #DCFCE7;
+    color: #166534;
+}
+
+.chat-comm-card {
+    margin-top: 0.55rem;
+    padding: 0.65rem 0.75rem;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.msg-bubble.theirs .chat-comm-card.approved {
+    background-color: #F0FDF4;
+    border-color: #86EFAC;
+    color: #14532D;
+}
+
+.chat-comm-ref-img {
+    width: 100%;
+    max-width: 220px;
+    max-height: 180px;
+    object-fit: cover;
+    border-radius: 8px;
+    margin-bottom: 0.4rem;
+    display: block;
+}
+
+

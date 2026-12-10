@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Orders - Artreva</title>
-    <link rel="stylesheet" href="../styles/dashboard.css?v=3">
+    <link rel="stylesheet" href="../styles/dashboard.css?v=4">
 </head>
 <body>
     <div class="dashboard-container">
@@ -16,11 +16,14 @@
             </div>
         </header>
 
+        <div id="orders-banner" class="inline-banner" style="display: none;"></div>
+
         <!-- Filter Tabs -->
         <section class="search-section">
             <div class="filter-tabs">
                 <button class="tab-btn active" data-status="all">All Orders</button>
                 <button class="tab-btn" data-status="pending">Pending</button>
+                <button class="tab-btn" data-status="accepted">Approved</button>
                 <button class="tab-btn" data-status="in-progress">In Progress</button>
                 <button class="tab-btn" data-status="completed">Completed</button>
             </div>
@@ -79,7 +82,31 @@
         </nav>
     </div>
 
-    <script src="../scripts/artist-approval-prompt.js?v=2"></script>
-    <script src="../scripts/orders.js?v=2"></script>
+    <!-- Make Part Payment Modal -->
+    <div id="partPaymentModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Make part payment for approved commission">
+        <div class="artreva-modal-card" style="max-width:460px;">
+            <div class="artreva-modal-header">
+                <h3>Commission Approved — Part Payment</h3>
+                <button type="button" class="artreva-modal-close" id="close-part-pay-modal">&times;</button>
+            </div>
+            <form id="part-payment-form" class="artreva-modal-body">
+                <div id="part-pay-summary" style="margin-bottom:1rem;"></div>
+                <div class="form-group" style="margin-bottom:1rem;">
+                    <label for="part-pay-method">Payment Method</label>
+                    <select id="part-pay-method" class="form-select">
+                        <option value="Escrow Bank Transfer">Escrow Bank Transfer</option>
+                        <option value="Debit Card">Debit Card</option>
+                    </select>
+                </div>
+                <div class="artreva-modal-footer">
+                    <button type="button" class="btn-card-secondary" id="cancel-part-pay-modal">Cancel</button>
+                    <button type="submit" class="btn-card-primary" id="confirm-part-pay-btn">Make Part Payment</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="../scripts/artist-approval-prompt.js?v=4"></script>
+    <script src="../scripts/orders.js?v=4"></script>
 </body>
 </html>

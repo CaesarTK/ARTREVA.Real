@@ -7,6 +7,8 @@ let selectedAvatarChoice = '';
 let pendingAvatarFile = null;
 let lightboxItems = [];
 let lightboxIndex = 0;
+let artistCommissions = [];
+let activeReviewCommissionId = null;
 
 document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -15,6 +17,7 @@ document.addEventListener('DOMContentLoaded', () => {
     initLightbox();
     initEditProfileModal();
     initAddWorkUpload();
+    initApproveCommissionModal();
 
     if (artistId) {
         loadPublicArtistProfile(artistId);
@@ -113,6 +116,9 @@ function renderArtist(artist) {
         }
         if (!avatarUrl && (!Array.isArray(artist.portfolio_files) || artist.portfolio_files.length === 0)) {
             showBanner('Welcome to your Artist Portal! Add your profile image and upload your works so users can discover and message you.', false);
+        }
+        if (artist.application_status === 'approved') {
+            loadArtistCommissions();
         }
     } else {
         if (backLink) backLink.style.display = 'inline-flex';
@@ -639,4 +645,264 @@ function escapeHtml(str) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+}
+
+function formatNaira(amount) {
+    return `₦${Math.max(0, Math.round(Number(amount) || 0)).toLocaleString()}`;
+}
+
+function parseBudgetNumber(rawBudget) {
+    const cleaned = String(rawBudget || '').replace(/,/g, '');
+    const nums = cleaned.match(/\d+/g);
+    if (!nums || nums.length === 0) return 0;
+    return parseInt(nums[nums.length - 1], 10) || 0;
+}
+
+async function loadArtistCommissions() {
+    const section = document.getElementById('artist-commissions-section');
+    const listEl = document.getElementById('artist-commissions-list');
+    const countEl = document.getElementById('artist-commissions-count');
+    const token = localStorage.getItem('token');
+    if (!section || !listEl || !token) return;
+
+    section.style.display = 'block';
+    try {
+        const res = await fetch(`${API_URL}/commissions/artist?_t=${Date.now()}`, {
+            cache: 'no-store',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json();
+        artistCommissions = (data.success && Array.isArray(data.commissions)) ? data.commissions : [];
+        if (countEl) {
+            const pendingCount = artistCommissions.filter(c => c.status === 'pending').length;
+            countEl.textContent = pendingCount > 0
+                ? `${pendingCount} awaiting your review · ${artistCommissions.length} total`
+                : `${artistCommissions.length} request${artistCommissions.length === 1 ? '' : 's'}`;
+        }
+        renderArtistCommissions();
+    } catch (_err) {
+        listEl.innerHTML = '<div class="portfolio-empty-card">Unable to load commission requests right now.</div>';
+    }
+}
+
+function renderArtistCommissions() {
+    const listEl = document.getElementById('artist-commissions-list');
+    if (!listEl) return;
+
+    if (artistCommissions.length === 0) {
+        listEl.innerHTML = '<div class="portfolio-empty-card">No commission requests yet. When a client sends a request and reference photo, it appears here for your review.</div>';
+        return;
+    }
+
+    listEl.innerHTML = artistCommissions.map(c => {
+        const isPaidPart = c.payment_status === 'partial' || c.payment_status === 'paid';
+        const statusLabel = c.status === 'pending'
+            ? 'Pending Your Review'
+            : c.status === 'accepted'
+                ? (isPaidPart ? 'Part Paid · Ready to Start' : 'Approved · Awaiting Part Payment')
+                : c.status;
+
+        const partAmt = c.part_payment_amount || Math.round((c.agreed_price || c.total_amount || 0) * 0.3);
+        const totalAmt = c.agreed_price || c.total_amount || 0;
+
+        let paymentNoticeHtml = '';
+        if (c.status === 'pending') {
+            paymentNoticeHtml = `<div class="comm-policy-pill">No part payment applies until you inspect the reference and approve.</div>`;
+        } else if (c.status === 'accepted' && !isPaidPart) {
+            paymentNoticeHtml = `<div class="comm-policy-pill waiting">Approved (${formatNaira(totalAmt)}). Waiting for client part payment of <strong>${formatNaira(partAmt)}</strong> for work to commence.</div>`;
+        } else if (c.status === 'accepted' && isPaidPart) {
+            paymentNoticeHtml = `<div class="comm-policy-pill paid">Part payment of <strong>${formatNaira(partAmt)}</strong> completed! You can start work now.</div>`;
+        }
+
+        let actionsHtml = '';
+        if (c.status === 'pending') {
+            actionsHtml = `
+                <button type="button" class="btn-card-primary artist-approve-comm-btn" data-comm-id="${escapeHtml(c.id)}">Review &amp; Approve</button>
+                <button type="button" class="btn-card-secondary artist-decline-comm-btn" data-comm-id="${escapeHtml(c.id)}" style="color:#B91C1C;border-color:#FCA5A5;">Decline</button>
+            `;
+        } else if (c.status === 'accepted' && isPaidPart) {
+            actionsHtml = `<button type="button" class="btn-card-primary artist-status-comm-btn" data-comm-id="${escapeHtml(c.id)}" data-next-status="in-progress">Start Work (In Progress)</button>`;
+        } else if (c.status === 'in-progress') {
+            actionsHtml = `<button type="button" class="btn-card-primary artist-status-comm-btn" data-comm-id="${escapeHtml(c.id)}" data-next-status="completed" style="background:#16A34A;">Mark Completed</button>`;
+        }
+
+        return `
+            <div class="order-card artist-comm-card">
+                <div class="order-card-header">
+                    <div>
+                        <strong>${escapeHtml(c.client_name || 'Client')} · ${escapeHtml(c.size)}</strong>
+                        <div style="font-size:0.84rem;color:#6B6B7B;margin-top:0.2rem;">
+                            Proposed budget: ${escapeHtml(c.budget)} · Needed by: ${escapeHtml(c.deadline)}
+                        </div>
+                    </div>
+                    <span class="status-badge ${escapeHtml(c.status)}">${escapeHtml(statusLabel)}</span>
+                </div>
+                ${c.notes ? `<p style="font-size:0.9rem;color:#374151;margin:0.5rem 0;">${escapeHtml(c.notes)}</p>` : ''}
+                ${c.reference_photo_url ? `
+                    <div style="margin:0.65rem 0;">
+                        <button type="button" class="comm-ref-thumb-btn" data-ref-url="${escapeHtml(c.reference_photo_url)}" data-client="${escapeHtml(c.client_name || 'Client')}" title="Click to inspect reference photo">
+                            <img src="${escapeHtml(c.reference_photo_url)}" alt="Client reference photo">
+                            <span>Click to inspect reference</span>
+                        </button>
+                    </div>
+                ` : '<p style="font-size:0.84rem;color:#6B6B7B;margin:0.35rem 0;">No reference photo attached.</p>'}
+                ${paymentNoticeHtml}
+                <div style="display:flex;gap:0.6rem;flex-wrap:wrap;margin-top:0.75rem;align-items:center;">
+                    ${actionsHtml}
+                    <a href="messages.html?to=${encodeURIComponent(c.client_id)}" class="btn-card-secondary" style="text-decoration:none;">Message Client</a>
+                </div>
+            </div>
+        `;
+    }).join('');
+
+    listEl.querySelectorAll('.comm-ref-thumb-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const url = btn.getAttribute('data-ref-url');
+            const client = btn.getAttribute('data-client') || 'Client';
+            if (url) {
+                openLightboxWithList([{
+                    url,
+                    type: 'image',
+                    title: `Reference photo from ${client}`,
+                    caption: `Reference photo submitted by ${client}`
+                }], 0);
+            }
+        });
+    });
+
+    listEl.querySelectorAll('.artist-approve-comm-btn').forEach(btn => {
+        btn.addEventListener('click', () => openApproveCommissionModal(btn.getAttribute('data-comm-id')));
+    });
+
+    listEl.querySelectorAll('.artist-decline-comm-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-comm-id');
+            if (!id) return;
+            await updateArtistCommissionStatus(id, { status: 'declined' });
+        });
+    });
+
+    listEl.querySelectorAll('.artist-status-comm-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-comm-id');
+            const nextStatus = btn.getAttribute('data-next-status');
+            if (id && nextStatus) await updateArtistCommissionStatus(id, { status: nextStatus });
+        });
+    });
+}
+
+function initApproveCommissionModal() {
+    const modal = document.getElementById('approveCommissionModal');
+    const closeBtn = document.getElementById('close-approve-comm-modal');
+    const cancelBtn = document.getElementById('cancel-approve-comm-modal');
+    const priceInput = document.getElementById('approve-agreed-price');
+    const form = document.getElementById('approve-commission-form');
+
+    if (!modal || !form) return;
+    const closeModal = () => {
+        modal.style.display = 'none';
+        activeReviewCommissionId = null;
+    };
+
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (cancelBtn) cancelBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+
+    if (priceInput) {
+        priceInput.addEventListener('input', updateApprovePartPreview);
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!activeReviewCommissionId) return;
+        const agreedPrice = Number(priceInput?.value || 0);
+        const note = document.getElementById('approve-artist-note')?.value.trim() || '';
+        const submitBtn = document.getElementById('confirm-approve-comm-btn');
+        if (submitBtn) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Approving...';
+        }
+        const ok = await updateArtistCommissionStatus(activeReviewCommissionId, {
+            status: 'accepted',
+            agreedPrice,
+            note
+        });
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = 'Approve Commission';
+        }
+        if (ok) closeModal();
+    });
+}
+
+function updateApprovePartPreview() {
+    const priceInput = document.getElementById('approve-agreed-price');
+    const previewEl = document.getElementById('approve-part-calc-preview');
+    if (!priceInput || !previewEl) return;
+    const total = Math.max(0, Math.round(Number(priceInput.value) || 0));
+    const part = Math.round(total * 0.3);
+    const balance = Math.max(0, total - part);
+    previewEl.innerHTML = `
+        Auto-calculated part payment (30%): <strong>${formatNaira(part)}</strong> · Remaining balance after completion: <strong>${formatNaira(balance)}</strong><br>
+        <span style="font-size:0.82rem;color:#7C2D12;">User will be notified: "Your commissioned work has been approved" and asked to pay ${formatNaira(part)} for work to commence.</span>
+    `;
+}
+
+function openApproveCommissionModal(commId) {
+    const comm = artistCommissions.find(c => c.id === commId);
+    const modal = document.getElementById('approveCommissionModal');
+    const summaryEl = document.getElementById('approve-comm-summary');
+    const priceInput = document.getElementById('approve-agreed-price');
+    const noteInput = document.getElementById('approve-artist-note');
+    if (!comm || !modal) return;
+
+    activeReviewCommissionId = comm.id;
+    const parsedPrice = comm.agreed_price || comm.total_amount || parseBudgetNumber(comm.budget) || 25000;
+    if (priceInput) priceInput.value = String(parsedPrice);
+    if (noteInput) noteInput.value = '';
+
+    if (summaryEl) {
+        summaryEl.innerHTML = `
+            <div style="display:flex;gap:0.85rem;align-items:flex-start;background:#F8FAFC;padding:0.75rem;border-radius:12px;">
+                ${comm.reference_photo_url ? `<img src="${escapeHtml(comm.reference_photo_url)}" alt="Reference" style="width:78px;height:78px;object-fit:cover;border-radius:10px;flex-shrink:0;">` : ''}
+                <div style="font-size:0.88rem;color:#2B2D42;">
+                    <div style="font-weight:700;margin-bottom:0.2rem;">${escapeHtml(comm.client_name || 'Client')} · ${escapeHtml(comm.size)}</div>
+                    <div style="color:#6B6B7B;">Proposed Budget: ${escapeHtml(comm.budget)} · Needed by: ${escapeHtml(comm.deadline)}</div>
+                    ${comm.notes ? `<div style="margin-top:0.35rem;color:#374151;">${escapeHtml(comm.notes)}</div>` : ''}
+                </div>
+            </div>
+        `;
+    }
+
+    updateApprovePartPreview();
+    modal.style.display = 'flex';
+}
+
+async function updateArtistCommissionStatus(commId, payload) {
+    const token = localStorage.getItem('token');
+    if (!token) return false;
+
+    try {
+        const res = await fetch(`${API_URL}/commissions/${encodeURIComponent(commId)}/status`, {
+            method: 'PUT',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            showBanner(data.message || 'Unable to update commission status.', true);
+            return false;
+        }
+        showBanner(data.message || 'Commission status updated.', false);
+        await loadArtistCommissions();
+        return true;
+    } catch (_err) {
+        showBanner('Unable to connect to server.', true);
+        return false;
+    }
 }

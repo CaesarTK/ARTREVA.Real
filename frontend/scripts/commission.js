@@ -1,6 +1,7 @@
-// Commission Request JavaScript
+// Commission Request JavaScript (Approval-first: part payment does not apply until artist approves)
 document.addEventListener('DOMContentLoaded', async () => {
-    const token = localStorage.getItem('token');
+    const rawToken = localStorage.getItem('token');
+    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
     if (!token) {
         window.location.href = `signin.html?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
         return;
@@ -9,67 +10,94 @@ document.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const artistId = params.get('artistId');
     const subtitleEl = document.querySelector('.form-subtitle');
+    const backLink = document.getElementById('commission-back-link');
+    const successMsgLink = document.getElementById('success-open-messages');
 
-    if (artistId && subtitleEl) {
+    let targetArtistUserId = '';
+    if (artistId) {
+        if (backLink) backLink.href = `artist-profile.html?id=${encodeURIComponent(artistId)}`;
         try {
-            const res = await fetch(`/api/artists/${encodeURIComponent(artistId)}`);
+            const res = await fetch(`/api/artists/${encodeURIComponent(artistId)}?_t=${Date.now()}`, { cache: 'no-store' });
             const data = await res.json();
             if (data.success && data.artist) {
-                const name = data.artist.artist_name || data.artist.user_profiles?.full_name || 'Artist';
-                subtitleEl.textContent = `To ${name}`;
+                const name = data.artist.user_profiles?.full_name || data.artist.artist_name || data.artist.account_name || 'Artist';
+                targetArtistUserId = data.artist.user_id || '';
+                if (subtitleEl) subtitleEl.textContent = `To ${name}`;
+                if (successMsgLink && targetArtistUserId) {
+                    successMsgLink.href = `messages.html?to=${encodeURIComponent(targetArtistUserId)}`;
+                }
             }
         } catch (_err) {}
     }
 
     const commissionForm = document.getElementById('commission-form');
     const referencePhotoInput = document.getElementById('reference-photo');
+    const uploadPlaceholder = document.getElementById('reference-upload-placeholder');
     const sizeSelect = document.getElementById('size');
+    const customSizeGroup = document.getElementById('custom-size-group');
+    const customSizeInput = document.getElementById('custom-size');
     const budgetInput = document.getElementById('budget');
     const deadlineInput = document.getElementById('deadline');
+    const notesInput = document.getElementById('notes');
+    const estRow = document.getElementById('estimated-budget-row');
+    const estAmount = document.getElementById('estimated-budget-amount');
 
-    referencePhotoInput.addEventListener('change', (e) => {
-        const file = e.target.files[0];
-        if (file) {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-                const uploadPlaceholder = document.querySelector('.upload-placeholder');
-                uploadPlaceholder.innerHTML = `
-                    <img src="${event.target.result}" alt="Reference photo" style="max-width: 100%; border-radius: 12px;">
-                `;
-            };
-            reader.readAsDataURL(file);
-        }
-    });
+    if (sizeSelect && customSizeGroup && customSizeInput) {
+        sizeSelect.addEventListener('change', () => {
+            const isCustom = sizeSelect.value === 'custom';
+            customSizeGroup.style.display = isCustom ? 'block' : 'none';
+            customSizeInput.required = isCustom;
+            if (!isCustom) customSizeInput.value = '';
+        });
+    }
 
-    budgetInput.addEventListener('input', () => {
-        const numbers = budgetInput.value.match(/\d+/g);
-        if (numbers && numbers.length > 0) {
-            const maxBudget = parseInt(numbers[numbers.length - 1], 10);
-            const deposit = Math.floor(maxBudget * 0.3);
-            const balance = maxBudget - deposit;
-            const paymentAmounts = document.querySelectorAll('.payment-amount');
-            if (paymentAmounts.length >= 2) {
-                paymentAmounts[0].textContent = `₦${deposit.toLocaleString()}`;
-                paymentAmounts[1].textContent = `₦${balance.toLocaleString()}`;
+    if (referencePhotoInput && uploadPlaceholder) {
+        referencePhotoInput.addEventListener('change', (e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    uploadPlaceholder.innerHTML = `
+                        <img src="${event.target.result}" alt="Reference photo" style="max-width: 100%; max-height: 260px; object-fit: contain; border-radius: 12px;">
+                        <p style="margin-top:0.5rem;font-size:0.84rem;">Tap to change reference photo</p>
+                    `;
+                };
+                reader.readAsDataURL(file);
             }
-        }
-    });
+        });
+    }
+
+    if (budgetInput && estRow && estAmount) {
+        budgetInput.addEventListener('input', () => {
+            const cleaned = budgetInput.value.replace(/,/g, '');
+            const numbers = cleaned.match(/\d+/g);
+            if (numbers && numbers.length > 0) {
+                const parsed = parseInt(numbers[numbers.length - 1], 10);
+                if (Number.isFinite(parsed) && parsed > 0) {
+                    estAmount.textContent = `₦${parsed.toLocaleString()}`;
+                    estRow.style.display = 'flex';
+                    return;
+                }
+            }
+            estRow.style.display = 'none';
+        });
+    }
 
     const today = new Date().toISOString().split('T')[0];
-    deadlineInput.setAttribute('min', today);
+    if (deadlineInput) deadlineInput.setAttribute('min', today);
 
     commissionForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        hideBanner();
 
         if (!artistId) {
-            alert('Please select an artist from Explore first.');
-            window.location.href = 'client-dashboard.html';
+            showBanner('Please select an artist from Explore first.', true);
             return;
         }
 
         const termsCheckbox = document.getElementById('commission-terms');
-        if (!termsCheckbox.checked) {
-            alert('Please agree to the commission terms');
+        if (!termsCheckbox?.checked) {
+            showBanner('Please agree to the commission terms.', true);
             return;
         }
 
@@ -82,23 +110,27 @@ document.addEventListener('DOMContentLoaded', async () => {
         const formData = new FormData();
         formData.append('artistId', artistId);
         formData.append('size', sizeSelect.value);
-        formData.append('budget', budgetInput.value);
+        if (sizeSelect.value === 'custom' && customSizeInput?.value) {
+            formData.append('customSize', customSizeInput.value.trim());
+        }
+        formData.append('budget', budgetInput.value.trim());
         formData.append('deadline', deadlineInput.value);
-        if (referencePhotoInput.files[0]) {
+        if (notesInput?.value) {
+            formData.append('notes', notesInput.value.trim());
+        }
+        if (referencePhotoInput?.files?.[0]) {
             formData.append('referencePhoto', referencePhotoInput.files[0]);
         }
 
         try {
             const res = await fetch('/api/commissions', {
                 method: 'POST',
-                headers: {
-                    'Authorization': `Bearer ${token}`
-                },
+                headers: { 'Authorization': `Bearer ${token}` },
                 body: formData
             });
             const data = await res.json();
             if (!res.ok || !data.success) {
-                alert(data.message || 'Unable to submit commission request.');
+                showBanner(data.message || 'Unable to submit commission request.', true);
                 if (submitBtn) {
                     submitBtn.disabled = false;
                     submitBtn.textContent = 'Send request';
@@ -106,11 +138,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
 
-            alert('Commission request sent!');
-            window.location.href = 'orders.html';
+            const modal = document.getElementById('commissionSuccessModal');
+            if (modal) {
+                modal.style.display = 'flex';
+            } else {
+                window.location.href = 'orders.html';
+            }
         } catch (err) {
             console.error('Commission submit error:', err);
-            alert('Unable to connect to server.');
+            showBanner('Unable to connect to server.', true);
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.textContent = 'Send request';
@@ -118,3 +154,17 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     });
 });
+
+function showBanner(msg, isError) {
+    const banner = document.getElementById('commission-banner');
+    if (!banner) return;
+    banner.textContent = msg;
+    banner.className = `inline-banner ${isError ? 'error' : 'success'}`;
+    banner.style.display = 'block';
+    banner.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function hideBanner() {
+    const banner = document.getElementById('commission-banner');
+    if (banner) banner.style.display = 'none';
+}

@@ -10,5 +10,6 @@ router.post('/', commissionUpload, commissionController.createCommission);
 router.get('/my', commissionController.getMyCommissions);
 router.get('/artist', restrictTo('artist'), commissionController.getArtistCommissions);
 router.put('/:id/status', restrictTo('artist'), commissionController.updateCommissionStatus);
+router.post('/:id/pay-part', commissionController.payPartPayment);
 
 module.exports = router;

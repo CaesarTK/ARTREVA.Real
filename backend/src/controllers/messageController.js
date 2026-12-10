@@ -172,12 +172,13 @@ async function resolvePartnerRecord(rawId, directoryCtx) {
   return null;
 }
 
-async function appendDirectMessage({ senderId, recipientId, content }) {
+async function appendDirectMessage({ senderId, recipientId, content, meta = null }) {
   const newMessage = {
     id: crypto.randomUUID(),
     senderId,
     recipientId,
     content,
+    meta: meta && typeof meta === 'object' ? meta : null,
     read: false,
     createdAt: new Date().toISOString()
   };
