@@ -125,11 +125,18 @@ document.addEventListener('DOMContentLoaded', () => {
             const password = document.getElementById('password')?.value || '';
             const confirmPassword = document.getElementById('confirm-password')?.value || password;
             const terms = document.getElementById('terms')?.checked;
+            const safetyEl = document.getElementById('safety-policy');
+            const safetyPolicyAccepted = safetyEl ? safetyEl.checked : true;
             const submitBtn = signUpForm.querySelector('button[type="submit"]');
             const originalText = submitBtn ? submitBtn.textContent : 'Create account';
 
             if (!terms) {
                 showAuthNotice('Please agree to the Terms of Service and Privacy Policy');
+                return;
+            }
+
+            if (safetyEl && !safetyPolicyAccepted) {
+                showAuthNotice('Please acknowledge the Artreva Off-Platform Communication & Transaction Policy');
                 return;
             }
 
@@ -153,7 +160,8 @@ document.addEventListener('DOMContentLoaded', () => {
                         fullName,
                         email,
                         password,
-                        confirmPassword
+                        confirmPassword,
+                        safetyPolicyAccepted
                     })
                 });
 

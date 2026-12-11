@@ -51,6 +51,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         return;
     }
 
+    const noticeEl = document.getElementById('messages-safety-notice');
+    if (noticeEl && window.ArtrevaSafety) {
+        noticeEl.innerHTML = window.ArtrevaSafety.renderSafetyNoticeMarkup(true);
+    }
+
     initModals();
     initComposer();
 
@@ -149,12 +154,44 @@ function initModals() {
             renderContactsPicker(searchInput.value);
         });
     }
+    const reportBtn = document.getElementById('chat-report-btn');
+    if (reportBtn) {
+        reportBtn.addEventListener('click', () => {
+            if (!activePartnerId || !window.ArtrevaSafety) return;
+            window.ArtrevaSafety.openReportModal({
+                reportedUserId: activePartnerId,
+                reportedArtistId: activePartnerInfo?.artistId || '',
+                reportedName: activePartnerInfo?.fullName || 'Account',
+                token: getCleanToken(),
+                onSubmitted: () => showBanner('Safety report submitted to Artreva Admin for review.', false)
+            });
+        });
+    }
+}
+
+function showChatOffPlatformAlert(message) {
+    const alertEl = document.getElementById('chat-offplatform-warning');
+    if (!alertEl) return;
+    if (!message) {
+        alertEl.style.display = 'none';
+        alertEl.textContent = '';
+        return;
+    }
+    alertEl.textContent = message;
+    alertEl.style.display = 'block';
 }
 
 function initComposer() {
     const form = document.getElementById('chat-composer');
     const input = document.getElementById('chat-message-input');
     const sendBtn = document.getElementById('chat-send-btn');
+
+    if (input && window.ArtrevaSafety) {
+        input.addEventListener('input', () => {
+            const check = window.ArtrevaSafety.detectOffPlatformSolicitation(input.value);
+            showChatOffPlatformAlert(check.flagged ? check.reminder : '');
+        });
+    }
 
     if (!form) return;
     form.addEventListener('submit', async (e) => {
@@ -168,6 +205,15 @@ function initComposer() {
         if (!token) {
             redirectToSignin();
             return;
+        }
+
+        if (!currentUser.safetyAcknowledged && window.ArtrevaSafety) {
+            const ackOk = await window.ArtrevaSafety.ensurePolicyAcknowledged(token);
+            if (!ackOk) {
+                showBanner('Please acknowledge Artreva\'s safety policy before sending messages.', true);
+                return;
+            }
+            currentUser.safetyAcknowledged = true;
         }
 
         isSending = true;
@@ -195,9 +241,24 @@ function initComposer() {
             }
 
             const data = await safeParseJson(res);
+            if (res.status === 403 && data.code === 'SAFETY_POLICY_ACK_REQUIRED' && window.ArtrevaSafety) {
+                const ackOk = await window.ArtrevaSafety.ensurePolicyAcknowledged(token);
+                if (ackOk) {
+                    currentUser.safetyAcknowledged = true;
+                    showBanner('Policy acknowledged. Click Send again to deliver your message.', false);
+                }
+                return;
+            }
+
             if (!res.ok || !data.success) {
                 showBanner(data.message || 'Could not send message.', true);
                 return;
+            }
+
+            if (data.safetyWarning) {
+                showChatOffPlatformAlert(data.safetyWarning);
+            } else {
+                showChatOffPlatformAlert('');
             }
 
             input.value = '';

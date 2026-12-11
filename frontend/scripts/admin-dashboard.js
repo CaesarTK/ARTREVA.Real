@@ -60,6 +60,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.location.href = 'admin-gallery.html';
             } else if (href === '#users') {
                 window.location.href = 'admin-users.html';
+            } else if (href === '#finances') {
+                window.location.href = 'admin-finances.html';
             } else if (href === '#messages') {
                 window.location.href = 'admin-messages.html';
             } else if (href === '#announcements') {
@@ -114,6 +116,14 @@ document.addEventListener('DOMContentLoaded', () => {
         viewAllLink.addEventListener('click', (e) => {
             e.preventDefault();
             window.location.href = 'admin-artists.html';
+        });
+    }
+
+    const reportsItem = document.querySelectorAll('.attention-item')[0];
+    if (reportsItem) {
+        reportsItem.addEventListener('click', (e) => {
+            e.preventDefault();
+            window.location.href = 'admin-finances.html?tab=safety';
         });
     }
 
@@ -173,6 +183,24 @@ async function loadDashboardOverview() {
         if (pendingBadge) {
             pendingBadge.textContent = String(pendingCount);
         }
+
+        // Update "artist/safety reports" count in Needs attention
+        try {
+            const safRes = await fetch(`${API_URL}/admin/safety/reports?_t=${Date.now()}`, {
+                headers: { 'Authorization': `Bearer ${adminToken}` },
+                cache: 'no-store'
+            });
+            if (safRes.ok) {
+                const safData = await safRes.json().catch(() => ({}));
+                const openReports = Array.isArray(safData.reports)
+                    ? safData.reports.filter(r => r.status === 'pending_review' || r.status === 'investigating').length
+                    : 0;
+                const reportsBadge = document.querySelectorAll('.attention-item .attention-content strong')[0];
+                if (reportsBadge) {
+                    reportsBadge.textContent = String(openReports);
+                }
+            }
+        } catch (_e) {}
 
         // Populate Recent activity
         const activityList = document.querySelector('.activity-list');

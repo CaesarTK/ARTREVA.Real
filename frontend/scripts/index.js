@@ -98,15 +98,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     clickableImages.forEach((card) => {
         card.addEventListener('click', function () {
+            const slot = card.getAttribute('data-slot') || '';
             const visibleCards = Array.from(clickableImages).filter(c => c.style.display !== 'none');
             const visibleIndex = visibleCards.indexOf(card);
-            const isSignedIn = Boolean(localStorage.getItem('token'));
-            if (visibleIndex === 0 || isSignedIn) {
-                const heroList = visibleCards.map(c => ({
-                    src: c.getAttribute('data-image') || c.querySelector('img')?.src || '',
-                    caption: c.querySelector('img')?.alt || 'Portfolio artwork'
-                }));
-                openLightboxList(heroList, Math.max(0, visibleIndex));
+            const isFirstHero = slot ? slot === 'hero-1' : visibleIndex === 0;
+
+            if (isFirstHero) {
+                const heroOneItem = {
+                    src: card.getAttribute('data-image') || card.querySelector('img')?.src || '',
+                    caption: card.querySelector('img')?.alt || 'Portfolio artwork'
+                };
+                openLightboxList([heroOneItem], 0);
             } else {
                 exploreModal.style.display = 'block';
                 document.body.style.overflow = 'hidden';

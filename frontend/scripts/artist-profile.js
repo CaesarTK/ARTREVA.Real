@@ -142,8 +142,26 @@ function renderArtist(artist) {
             publicActions.style.display = 'flex';
             const msgBtn = document.getElementById('message-artist-btn');
             const reqBtn = document.getElementById('request-commission-btn');
+            const reportBtn = document.getElementById('report-artist-btn');
             if (msgBtn) msgBtn.href = `messages.html?to=${encodeURIComponent(artist.user_id || artist.id)}`;
             if (reqBtn) reqBtn.href = `request-commission.html?artistId=${encodeURIComponent(artist.id)}`;
+            if (reportBtn) {
+                reportBtn.onclick = () => {
+                    if (!window.ArtrevaSafety) return;
+                    const token = localStorage.getItem('token');
+                    if (!token) {
+                        showBanner('Please sign in to report an account.', true);
+                        return;
+                    }
+                    window.ArtrevaSafety.openReportModal({
+                        reportedUserId: artist.user_id || '',
+                        reportedArtistId: artist.id || '',
+                        reportedName: name,
+                        token,
+                        onSubmitted: () => showBanner('Safety report submitted to Artreva Admin for review.', false)
+                    });
+                };
+            }
         }
     }
 

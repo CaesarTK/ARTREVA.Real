@@ -287,6 +287,29 @@ exports.approveArtistApplication = async (req, res) => {
       }
     }
 
+    // Automatically initialize individual Artreva earnings wallet for approved artist
+    const ledgerStore = require('../utils/ledgerStore');
+    await ledgerStore.ensureArtistWallet(
+      updatedArtist.id,
+      artist.user_id,
+      updatedArtist.artist_name || updatedArtist.account_name || '',
+      updatedArtist.bank_name && updatedArtist.account_number
+        ? {
+            bankName: updatedArtist.bank_name,
+            bankCode: '',
+            accountNumber: updatedArtist.account_number,
+            accountName: updatedArtist.account_name || ''
+          }
+        : null
+    );
+
+    await ledgerStore.appendAuditLog({
+      action: 'artist_wallet_provisioned',
+      actorId: req.admin?.id || req.user?.id || 'admin',
+      actorRole: 'admin',
+      artistId: updatedArtist.id
+    });
+
     res.status(200).json({
       success: true,
       message: 'Artist application approved. Approval notification sent to user.',

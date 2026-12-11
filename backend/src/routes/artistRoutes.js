@@ -46,6 +46,7 @@ router.post('/apply', optionalProtect, portfolioUpload, artistController.applyAs
 
 // Specific protected routes MUST come before '/:id'
 router.get('/me', protect, artistController.getMyArtistProfile);
+router.get('/studio/me', protect, restrictTo('artist'), artistController.getMyArtistStudio);
 router.get('/application', protect, artistController.getApplicationStatus);
 router.post('/accept-update', protect, artistController.acceptArtistUpgrade);
 router.post('/reject-update', protect, artistController.rejectArtistUpgrade);

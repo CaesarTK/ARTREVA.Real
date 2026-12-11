@@ -1774,3 +1774,139 @@ body {
     background-color: #B91C1C;
 }
 
+/* Finance & Trust Safety Dashboard */
+.finance-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.finance-stat-card {
+    background: var(--white);
+    border-radius: 14px;
+    padding: 1.25rem;
+    border: 1px solid #E5E7EB;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.finance-stat-card .stat-label {
+    font-size: 0.82rem;
+    color: var(--text-gray);
+    margin-bottom: 0.35rem;
+    font-weight: 500;
+}
+
+.finance-stat-card .stat-value {
+    font-size: 1.55rem;
+    font-weight: 700;
+    color: var(--navy);
+    margin-bottom: 0.2rem;
+}
+
+.finance-stat-sub {
+    font-size: 0.78rem;
+    color: var(--text-gray);
+}
+
+.finance-controls-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 1.25rem;
+    margin-bottom: 1.5rem;
+}
+
+.finance-panel-card {
+    background: var(--white);
+    border-radius: 14px;
+    padding: 1.35rem;
+    border: 1px solid #E5E7EB;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.finance-panel-card h3 {
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--navy);
+    margin-bottom: 0.5rem;
+}
+
+.finance-tabs-bar {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    margin-bottom: 1.25rem;
+}
+
+.finance-tab-btn {
+    padding: 0.6rem 1.05rem;
+    border-radius: 10px;
+    border: 1px solid #E5E7EB;
+    background: var(--white);
+    color: var(--text-dark);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.finance-tab-btn:hover {
+    border-color: var(--orange);
+}
+
+.finance-tab-btn.active {
+    background: var(--navy);
+    color: var(--white);
+    border-color: var(--navy);
+}
+
+.finance-table-wrap {
+    background: var(--white);
+    border-radius: 14px;
+    border: 1px solid #E5E7EB;
+    overflow-x: auto;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.finance-table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 720px;
+}
+
+.finance-table th {
+    background: #F3F4F6;
+    padding: 0.85rem 1rem;
+    text-align: left;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--text-gray);
+    font-weight: 600;
+}
+
+.finance-table td {
+    padding: 0.9rem 1rem;
+    border-top: 1px solid #F1F5F9;
+    font-size: 0.9rem;
+    color: var(--text-dark);
+    vertical-align: top;
+}
+
+.finance-provider-box {
+    margin-top: 0.6rem;
+    padding: 0.75rem 0.9rem;
+    border-radius: 10px;
+    background: #FFFBEB;
+    border: 1px solid #FDE68A;
+    font-size: 0.84rem;
+    color: #92400E;
+}
+
+.finance-provider-box.ready {
+    background: #ECFDF5;
+    border-color: #A7F3D0;
+    color: #065F46;
+}
+
+
