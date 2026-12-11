@@ -444,6 +444,28 @@ exports.sendQuotation = async (req, res) => {
       });
     }
 
+    if (commission.status === 'pending') {
+      const subscriptionStore = require('../utils/subscriptionStore');
+      const subCtx = await subscriptionStore.getArtistEffectiveContext(commission.artist_id, req.user.id);
+      const maxActive = subCtx?.permissions?.maxActiveCommissions;
+      if (Number.isFinite(maxActive) && maxActive > 0) {
+        const commStore = await readJson(COMMISSIONS_KEY, { items: [] });
+        const activeStatuses = new Set(['accepted', 'in-progress', 'review', 'revision']);
+        const activeCount = (Array.isArray(commStore?.items) ? commStore.items : []).filter(
+          c => String(c.id) !== String(orderId) &&
+               (c.artist_id === commission.artist_id || c.artist_user_id === req.user.id) &&
+               activeStatuses.has(c.status)
+        ).length;
+        if (activeCount >= maxActive) {
+          return res.status(403).json({
+            success: false,
+            code: 'SUBSCRIPTION_COMMISSION_LIMIT',
+            message: `You have reached the active commission limit (${maxActive}) for your ${subCtx?.activePlan?.name || 'Free'} plan. Upgrade to Reva Pro to accept more concurrent commissions.`
+          });
+        }
+      }
+    }
+
     const existingLedger = await ledgerStore.getOrderLedger(orderId);
     if (existingLedger?.paymentStatus === 'confirmed' || existingLedger?.paymentStatus === 'pending') {
       return res.status(400).json({
@@ -915,15 +937,45 @@ exports.handlePaystackWebhook = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Missing Paystack webhook event type' });
     }
 
-    // 1. CUSTOMER PAYMENT CONFIRMED VIA PAYSTACK
+    // 1. CUSTOMER OR ARTIST SUBSCRIPTION PAYMENT CONFIRMED VIA PAYSTACK
     if (eventType === 'charge.success') {
       if (!reference) {
         return res.status(400).json({ success: false, message: 'Missing transaction reference' });
       }
+
+      const isSubPayment =
+        eventData?.metadata?.paymentPurpose === 'artist_subscription' ||
+        reference.startsWith('ART-SUB-');
+
+      if (isSubPayment) {
+        const { confirmSubscriptionPaystackPayment } = require('./subscriptionController');
+        const subResult = await confirmSubscriptionPaystackPayment(reference, eventData, 'paystack_webhook');
+        if (!subResult.ok) {
+          if (subResult.code === 'PAYMENT_NOT_FOUND') {
+            return res.status(200).json({ success: true, ignored: true, message: 'Reference not found in subscription ledger' });
+          }
+          return res.status(400).json({ success: false, message: subResult.message });
+        }
+        return res.status(200).json({
+          success: true,
+          duplicate: Boolean(subResult.duplicate),
+          message: 'Paystack subscription charge.success processed'
+        });
+      }
+
       const result = await confirmPaystackPayment(reference, eventData, 'paystack_webhook');
       if (!result.ok) {
         if (result.code === 'PAYMENT_NOT_FOUND') {
-          return res.status(200).json({ success: true, ignored: true, message: 'Reference not owned by commission ledger' });
+          const { confirmSubscriptionPaystackPayment } = require('./subscriptionController');
+          const subFallback = await confirmSubscriptionPaystackPayment(reference, eventData, 'paystack_webhook');
+          if (subFallback.ok) {
+            return res.status(200).json({
+              success: true,
+              duplicate: Boolean(subFallback.duplicate),
+              message: 'Paystack subscription charge.success processed'
+            });
+          }
+          return res.status(200).json({ success: true, ignored: true, message: 'Reference not owned by commission or subscription ledger' });
         }
         return res.status(400).json({ success: false, message: result.message });
       }

@@ -72,6 +72,8 @@ document.addEventListener('DOMContentLoaded', () => {
             const href = item.getAttribute('href');
             if (href === '#artists') {
                 window.location.href = 'admin-artists.html';
+            } else if (href === '#subscriptions') {
+                window.location.href = 'admin-subscriptions.html';
             } else if (href === '#gallery') {
                 window.location.href = 'admin-gallery.html';
             } else if (href === '#users') {

@@ -21,6 +21,7 @@
             <nav class="atelier-topnav-links" id="studio-top-links" aria-label="Artist navigation" style="display: none;">
                 <a href="artist-profile.html" class="atelier-topnav-link active">Artist Page</a>
                 <a href="#artist-wallet-section" class="atelier-topnav-link" id="studio-wallet-nav-link">Earnings Wallet</a>
+                <a href="#artist-subscription-section" class="atelier-topnav-link" id="studio-plan-nav-link">My Plan</a>
                 <a href="messages.html" class="atelier-topnav-link">Messages</a>
                 <a href="account.html" class="atelier-topnav-link">Account</a>
             </nav>
@@ -234,6 +235,35 @@
             </div>
         </section>
 
+        <!-- Artist Subscription & Plan Management Section -->
+        <section class="portfolio-section" id="artist-subscription-section" style="display: none;">
+            <div class="section-row-header">
+                <div>
+                    <h2 class="section-heading">My Subscription Plan</h2>
+                    <p class="sub-section-subtitle">Manage your Artreva artist membership, upgrade to Reva Pro, and review your billing history.</p>
+                </div>
+                <span class="atelier-section-meta" id="sub-current-plan-pill">Free Plan</span>
+            </div>
+
+            <div id="sub-provider-notice" class="safety-banner-card" style="display: none; margin-bottom: 1rem;"></div>
+
+            <!-- Current Plan Overview -->
+            <div id="sub-current-summary" class="sub-summary-card">
+                <div style="color:var(--text-gray);font-size:0.9rem;">Loading your subscription details...</div>
+            </div>
+
+            <!-- Plan Comparison Grid (Free, Reva Pro, Reva Premium) -->
+            <div class="sub-plans-grid" id="sub-plans-grid"></div>
+
+            <!-- Subscription Payment History -->
+            <div class="wallet-panel-card" style="margin-top: 1.25rem;">
+                <h3>Subscription Payment History</h3>
+                <div id="sub-payments-history" class="wallet-table-wrap">
+                    <p style="font-size:0.84rem;color:var(--text-gray);">No subscription payments recorded yet.</p>
+                </div>
+            </div>
+        </section>
+
         <!-- Portfolio Grid -->
         <section class="portfolio-section">
             <div class="section-row-header">
@@ -270,6 +300,12 @@
                     <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="2"/>
                 </svg>
                 <span>Artist Page</span>
+            </a>
+            <a href="#artist-subscription-section" class="nav-item" id="bottom-nav-plan-link">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                </svg>
+                <span>My Plan</span>
             </a>
             <a href="messages.html" class="nav-item">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
@@ -490,7 +526,26 @@
         </div>
     </div>
 
+    <!-- Cancel Subscription Confirmation Modal -->
+    <div id="cancelSubscriptionModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Cancel subscription renewal">
+        <div class="artreva-modal-card" style="max-width:460px;">
+            <div class="artreva-modal-header">
+                <h3>Cancel Subscription Renewal</h3>
+                <button type="button" class="artreva-modal-close" id="close-cancel-sub-modal">&times;</button>
+            </div>
+            <div class="artreva-modal-body">
+                <p id="cancel-sub-modal-text" style="font-size:0.93rem;color:#2B2D42;line-height:1.55;margin-bottom:1.1rem;">
+                    Your paid plan benefits will remain active until the end of your current billing period, after which your studio will return to the Free Plan.
+                </p>
+                <div class="artreva-modal-footer">
+                    <button type="button" class="btn-card-secondary" id="keep-sub-modal-btn">Keep Active Plan</button>
+                    <button type="button" class="btn-card-primary" style="background:#DC2626;" id="confirm-cancel-sub-btn">Confirm Cancellation</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="../scripts/safety-helper.js?v=2"></script>
-    <script src="../scripts/artist-profile.js?v=7"></script>
+    <script src="../scripts/artist-profile.js?v=8"></script>
 </body>
 </html>

@@ -310,6 +310,12 @@ exports.approveArtistApplication = async (req, res) => {
       artistId: updatedArtist.id
     });
 
+    const subscriptionStore = require('../utils/subscriptionStore');
+    await subscriptionStore.getArtistSubscription(updatedArtist.id, {
+      autoAssignFree: true,
+      userId: artist.user_id
+    });
+
     res.status(200).json({
       success: true,
       message: 'Artist application approved. Approval notification sent to user.',

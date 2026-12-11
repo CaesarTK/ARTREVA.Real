@@ -2,6 +2,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+const subscriptionStore = require('../utils/subscriptionStore');
 
 const SUGGESTED_AVATARS = new Set([
   '/assets/avatars/avatar-1.jpg',
@@ -100,12 +101,21 @@ async function enrichArtists(artists) {
     } catch (_err) {}
   }
 
-  const metaEntries = await Promise.all(
-    artists.map(a => getWorkMetaMap(a.id).then(m => [a.id, m]))
-  );
+  const [metaEntries, subContexts] = await Promise.all([
+    Promise.all(artists.map(a => getWorkMetaMap(a.id).then(m => [a.id, m]))),
+    Promise.all(
+      artists.map(a =>
+        a.application_status === 'approved'
+          ? subscriptionStore.getArtistEffectiveContext(a.id, a.user_id).then(ctx => [a.id, ctx]).catch(() => [a.id, null])
+          : Promise.resolve([a.id, null])
+      )
+    )
+  ]);
   const workMetaByArtist = new Map(metaEntries);
+  const subContextByArtist = new Map(subContexts);
 
   return artists.map(artist => {
+    const subCtx = subContextByArtist.get(artist.id);
     const prof = profileMap.get(artist.user_id);
     const meta = metaMap.get(artist.user_id) || {};
     const workMeta = workMetaByArtist.get(artist.id) || {};
@@ -151,6 +161,9 @@ async function enrichArtists(artists) {
       avatar_url: avatarUrl,
       artist_activated: isActivated,
       approval_action_status: approvalActionStatus,
+      subscription_tier: subCtx?.effectiveTier || 'free',
+      subscription_plan_name: subCtx?.activePlan?.name || 'Free',
+      priority_visibility: Boolean(subCtx?.permissions?.priorityVisibility),
       portfolio_files: [...dbFiles, ...bucketWorks],
       user_profiles: {
         full_name: fullName,
@@ -877,7 +890,7 @@ exports.uploadArtistWork = async (req, res) => {
       });
     }
 
-    const { artist } = await findBestArtistByUserId(req.user.id, 'id, application_status, created_at');
+    const { artist } = await findBestArtistByUserId(req.user.id, 'id, user_id, application_status, created_at, portfolio_files(*)');
 
     if (!artist || artist.application_status !== 'approved') {
       return res.status(403).json({
@@ -887,6 +900,29 @@ exports.uploadArtistWork = async (req, res) => {
     }
 
     const isVideo = req.file.mimetype?.startsWith('video/');
+    const subCtx = await subscriptionStore.getArtistEffectiveContext(artist.id, req.user.id);
+    const perms = subCtx?.permissions || {};
+    const planLabel = subCtx?.activePlan?.name || 'Free';
+
+    if (isVideo && perms.allowVideoUploads === false) {
+      return res.status(403).json({
+        success: false,
+        code: 'SUBSCRIPTION_VIDEO_RESTRICTED',
+        message: `Video uploads are not included in your current ${planLabel} plan. Upgrade to Reva Pro to upload process videos.`
+      });
+    }
+
+    if (Number.isFinite(perms.maxPortfolioWorks) && perms.maxPortfolioWorks > 0) {
+      const currentWorksCount = Array.isArray(artist.portfolio_files) ? artist.portfolio_files.length : 0;
+      if (currentWorksCount >= perms.maxPortfolioWorks) {
+        return res.status(403).json({
+          success: false,
+          code: 'SUBSCRIPTION_PORTFOLIO_LIMIT',
+          message: `You have reached the portfolio limit (${perms.maxPortfolioWorks} artworks) for the ${planLabel} plan. Upgrade to Reva Pro to publish more works.`
+        });
+      }
+    }
+
     const ext = path.extname(req.file.originalname || '').toLowerCase() || (isVideo ? '.mp4' : '.jpg');
     const fileName = `${req.user.id}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}${ext}`;
     let fileUrl = '';

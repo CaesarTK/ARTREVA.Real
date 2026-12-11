@@ -358,6 +358,27 @@ exports.updateCommissionStatus = async (req, res) => {
       });
     }
 
+    if (status === 'accepted' && existing.status === 'pending') {
+      const subscriptionStore = require('../utils/subscriptionStore');
+      const subCtx = await subscriptionStore.getArtistEffectiveContext(existing.artist_id, req.user.id);
+      const maxActive = subCtx?.permissions?.maxActiveCommissions;
+      if (Number.isFinite(maxActive) && maxActive > 0) {
+        const activeStatuses = new Set(['accepted', 'in-progress', 'review', 'revision']);
+        const activeCount = list.filter(
+          c => c.id !== existing.id &&
+               (c.artist_id === existing.artist_id || c.artist_user_id === req.user.id) &&
+               activeStatuses.has(c.status)
+        ).length;
+        if (activeCount >= maxActive) {
+          return res.status(403).json({
+            success: false,
+            code: 'SUBSCRIPTION_COMMISSION_LIMIT',
+            message: `You have reached the active commission limit (${maxActive}) for your ${subCtx?.activePlan?.name || 'Free'} plan. Upgrade to Reva Pro to accept more concurrent commissions.`
+          });
+        }
+      }
+    }
+
     if (status === 'in-progress' && orderLedger?.paymentStatus !== 'confirmed') {
       return res.status(400).json({
         success: false,

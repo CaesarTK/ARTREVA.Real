@@ -276,3 +276,128 @@ CREATE TRIGGER on_auth_user_created
 -- INSERT INTO storage.buckets (id, name, public) VALUES ('profiles', 'profiles', true);
 
 -- Storage policies will need to be set in Supabase Dashboard
+
+-- =====================================================
+-- ARTIST SUBSCRIPTION PLANS TABLE
+-- =====================================================
+CREATE TABLE IF NOT EXISTS public.subscription_plans (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    slug TEXT NOT NULL UNIQUE CHECK (slug IN ('free', 'reva_pro', 'reva_premium')),
+    name TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    price_ngn NUMERIC(12,2),
+    duration_days INTEGER CHECK (duration_days IS NULL OR duration_days > 0),
+    benefits JSONB NOT NULL DEFAULT '[]'::jsonb,
+    limitations JSONB NOT NULL DEFAULT '[]'::jsonb,
+    permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
+    is_free BOOLEAN NOT NULL DEFAULT false,
+    is_active BOOLEAN NOT NULL DEFAULT true,
+    coming_soon BOOLEAN NOT NULL DEFAULT false,
+    is_launched BOOLEAN NOT NULL DEFAULT true,
+    coming_soon_message TEXT DEFAULT '',
+    sort_order INTEGER NOT NULL DEFAULT 1,
+    updated_by UUID,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.subscription_plans ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Anyone can view subscription plans"
+    ON public.subscription_plans FOR SELECT
+    USING (true);
+
+-- =====================================================
+-- ARTIST SUBSCRIPTIONS TABLE
+-- =====================================================
+CREATE TABLE IF NOT EXISTS public.artist_subscriptions (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    artist_id UUID NOT NULL REFERENCES public.artists(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    plan_id UUID REFERENCES public.subscription_plans(id),
+    plan_slug TEXT NOT NULL CHECK (plan_slug IN ('free', 'reva_pro', 'reva_premium')),
+    status TEXT NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active', 'cancelled', 'expired', 'pending')),
+    start_date TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+    expiry_date TIMESTAMP WITH TIME ZONE,
+    auto_renew BOOLEAN NOT NULL DEFAULT true,
+    cancel_at_period_end BOOLEAN NOT NULL DEFAULT false,
+    cancelled_at TIMESTAMP WITH TIME ZONE,
+    last_payment_reference TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(artist_id)
+);
+
+ALTER TABLE public.artist_subscriptions ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Artists can view own subscription"
+    ON public.artist_subscriptions FOR SELECT
+    USING (auth.uid() = user_id);
+
+-- =====================================================
+-- SUBSCRIPTION PAYMENTS TABLE (ISOLATED FROM COMMISSIONS)
+-- =====================================================
+CREATE TABLE IF NOT EXISTS public.subscription_payments (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    reference TEXT NOT NULL UNIQUE,
+    artist_id UUID NOT NULL REFERENCES public.artists(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+    plan_id UUID REFERENCES public.subscription_plans(id),
+    plan_slug TEXT NOT NULL CHECK (plan_slug IN ('free', 'reva_pro', 'reva_premium')),
+    amount_ngn NUMERIC(12,2) NOT NULL CHECK (amount_ngn > 0),
+    currency TEXT NOT NULL DEFAULT 'NGN',
+    status TEXT NOT NULL DEFAULT 'awaiting_paystack_confirmation'
+        CHECK (status IN ('awaiting_paystack_confirmation', 'confirmed', 'failed')),
+    provider_name TEXT NOT NULL DEFAULT 'Paystack',
+    paystack_transaction_id TEXT,
+    paystack_channel TEXT,
+    paystack_access_code TEXT,
+    authorization_url TEXT,
+    confirmed_via TEXT,
+    period_start TIMESTAMP WITH TIME ZONE,
+    period_end TIMESTAMP WITH TIME ZONE,
+    paid_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.subscription_payments ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Artists can view own subscription payments"
+    ON public.subscription_payments FOR SELECT
+    USING (auth.uid() = user_id);
+
+-- =====================================================
+-- SUBSCRIPTION SETTINGS TABLE
+-- =====================================================
+CREATE TABLE IF NOT EXISTS public.subscription_settings (
+    id TEXT PRIMARY KEY DEFAULT 'default',
+    auto_assign_free_on_approval BOOLEAN NOT NULL DEFAULT true,
+    allow_self_downgrade BOOLEAN NOT NULL DEFAULT true,
+    grace_period_days INTEGER NOT NULL DEFAULT 0 CHECK (grace_period_days >= 0),
+    renewal_reminder_days INTEGER NOT NULL DEFAULT 5 CHECK (renewal_reminder_days >= 0),
+    updated_by UUID,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+ALTER TABLE public.subscription_settings ENABLE ROW LEVEL SECURITY;
+
+CREATE INDEX IF NOT EXISTS idx_artist_subscriptions_artist ON public.artist_subscriptions(artist_id);
+CREATE INDEX IF NOT EXISTS idx_artist_subscriptions_plan ON public.artist_subscriptions(plan_slug);
+CREATE INDEX IF NOT EXISTS idx_subscription_payments_artist ON public.subscription_payments(artist_id);
+CREATE INDEX IF NOT EXISTS idx_subscription_payments_ref ON public.subscription_payments(reference);
+
+CREATE TRIGGER update_subscription_plans_updated_at BEFORE UPDATE ON public.subscription_plans
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_artist_subscriptions_updated_at BEFORE UPDATE ON public.artist_subscriptions
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_subscription_payments_updated_at BEFORE UPDATE ON public.subscription_payments
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_subscription_settings_updated_at BEFORE UPDATE ON public.subscription_settings
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+

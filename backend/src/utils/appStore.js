@@ -9,7 +9,9 @@ const memoryStore = new Map();
 let bucketReady = false;
 
 function getLocalStoreBaseDir() {
-  const localDir = path.resolve(__dirname, '../../data/app-store');
+  const localDir = process.env.ARTREVA_APP_STORE_DIR
+    ? path.resolve(process.env.ARTREVA_APP_STORE_DIR)
+    : path.resolve(__dirname, '../../data/app-store');
   try {
     if (!fs.existsSync(localDir)) {
       fs.mkdirSync(localDir, { recursive: true });

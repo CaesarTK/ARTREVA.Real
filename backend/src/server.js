@@ -23,6 +23,7 @@ const messageRoutes = require('./routes/messageRoutes');
 const commissionRoutes = require('./routes/commissionRoutes');
 const financeRoutes = require('./routes/financeRoutes');
 const safetyRoutes = require('./routes/safetyRoutes');
+const subscriptionRoutes = require('./routes/subscriptionRoutes');
 
 // Initialize Express app
 const app = express();
@@ -137,6 +138,7 @@ app.use('/api/messages', messageRoutes);
 app.use('/api/commissions', commissionRoutes);
 app.use('/api', financeRoutes);
 app.use('/api', safetyRoutes);
+app.use('/api', subscriptionRoutes);
 
 // Health check route
 app.get('/api/health', async (req, res) => {
