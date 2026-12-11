@@ -2709,6 +2709,14 @@ body {
     .revenue-hero-grid {
         grid-template-columns: 1fr;
     }
+
+    .messages-layout {
+        grid-template-columns: 290px 1fr;
+    }
+
+    .user-profile-sidebar {
+        display: none;
+    }
 }
 
 @media (max-width: 960px) {
@@ -2730,6 +2738,7 @@ body {
 
     .top-bar {
         padding: 0.95rem 1.15rem;
+        flex-wrap: wrap;
     }
 
     .dashboard-content {
@@ -2740,6 +2749,46 @@ body {
         flex-direction: column;
         align-items: flex-start;
         gap: 1rem;
+    }
+
+    .artists-filters {
+        flex-wrap: wrap;
+    }
+
+    .artists-table-container {
+        overflow-x: auto;
+    }
+
+    .messages-layout {
+        grid-template-columns: 1fr;
+        height: auto;
+        min-height: 540px;
+    }
+
+    .messages-sidebar {
+        border-right: none;
+        border-bottom: 1px solid #E5E7EB;
+        max-height: 300px;
+    }
+}
+
+@media (max-width: 640px) {
+    .top-bar-actions {
+        width: 100%;
+        justify-content: flex-end;
+        gap: 0.75rem;
+    }
+
+    .top-bar .search-box {
+        min-width: 0;
+        flex: 1;
+        padding: 0.5rem 0.75rem;
+    }
+
+    .finance-table-toolbar .search-filter,
+    .filter-select {
+        min-width: 0;
+        width: 100%;
     }
 }
 

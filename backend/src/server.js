@@ -19,6 +19,8 @@ const authRoutes = require('./routes/authRoutes');
 const artistRoutes = require('./routes/artistRoutes');
 const adminRoutes = require('./routes/adminRoutes');
 const galleryRoutes = require('./routes/galleryRoutes');
+const landingImageRoutes = require('./routes/landingImageRoutes');
+const userGalleryRoutes = require('./routes/userGalleryRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const commissionRoutes = require('./routes/commissionRoutes');
 const financeRoutes = require('./routes/financeRoutes');
@@ -134,6 +136,8 @@ app.use('/api/auth', authLimiter, authRoutes);
 app.use('/api/artists', artistRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/gallery', galleryRoutes);
+app.use('/api/landing-images', landingImageRoutes);
+app.use('/api/user-gallery', userGalleryRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/commissions', commissionRoutes);
 app.use('/api', financeRoutes);
@@ -177,6 +181,8 @@ app.get('/api', (req, res) => {
             artists: '/api/artists',
             admin: '/api/admin',
             gallery: '/api/gallery',
+            landingImages: '/api/landing-images',
+            userGallery: '/api/user-gallery',
             messages: '/api/messages'
         }
     });

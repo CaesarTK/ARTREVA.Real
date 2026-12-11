@@ -3,6 +3,9 @@ const API_URL = '/api';
 
 let allArtists = [];
 let activeCategory = 'all';
+let allGalleryItems = [];
+let galleryCategories = [];
+let activeGalleryCategory = 'all';
 let galleryLightboxItems = [];
 let lightboxIndex = 0;
 
@@ -328,33 +331,94 @@ async function loadClientGallery() {
     if (!section || !grid) return;
 
     try {
-        const res = await fetch(`${API_URL}/gallery?_t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`${API_URL}/user-gallery?_t=${Date.now()}`, { cache: 'no-store' });
         if (!res.ok) return;
         const data = await res.json().catch(() => ({}));
         if (!data.success || !Array.isArray(data.items) || data.items.length === 0) return;
 
-        galleryLightboxItems = data.items
-            .map(item => ({ ...item, imageUrl: sanitizeSafeUrl(item.imageUrl, false) }))
+        allGalleryItems = data.items
+            .map(item => ({ ...item, imageUrl: sanitizeSafeUrl(item.imageUrl, true) }))
             .filter(item => item.imageUrl);
-        if (galleryLightboxItems.length === 0) return;
+        if (allGalleryItems.length === 0) return;
 
+        galleryCategories = Array.isArray(data.categories) ? data.categories : [];
         section.style.display = 'block';
-        grid.innerHTML = galleryLightboxItems.map((item, idx) => `
-            <button type="button" class="gallery-showcase-tile" data-index="${idx}">
-                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy" referrerpolicy="no-referrer">
-                <span class="gallery-showcase-caption">${escapeHtml(item.title || 'Artwork')}</span>
-            </button>
-        `).join('');
-
-        grid.querySelectorAll('.gallery-showcase-tile').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const idx = parseInt(btn.getAttribute('data-index'), 10) || 0;
-                openGalleryLightbox(idx);
-            });
-        });
+        renderClientGalleryFilters();
+        renderClientGalleryGrid();
     } catch (error) {
-        console.error('Error loading gallery:', error);
+        console.error('Error loading user gallery:', error);
     }
+}
+
+function renderClientGalleryFilters() {
+    const filterBar = document.getElementById('client-gallery-filters');
+    if (!filterBar) return;
+
+    const categoryNames = [];
+    const seen = new Set();
+    galleryCategories.forEach(c => {
+        const name = String(c.name || '').trim();
+        if (name && !seen.has(name.toLowerCase())) {
+            seen.add(name.toLowerCase());
+            categoryNames.push(name);
+        }
+    });
+    allGalleryItems.forEach(item => {
+        const name = String(item.category || '').trim();
+        if (name && !seen.has(name.toLowerCase())) {
+            seen.add(name.toLowerCase());
+            categoryNames.push(name);
+        }
+    });
+
+    if (categoryNames.length <= 1) {
+        filterBar.style.display = 'none';
+        return;
+    }
+
+    filterBar.style.display = 'flex';
+    const buttons = [{ key: 'all', label: 'All works' }, ...categoryNames.map(n => ({ key: n.toLowerCase(), label: n }))];
+    filterBar.innerHTML = buttons.map(b => `
+        <button type="button" class="tab-btn ${activeGalleryCategory === b.key ? 'active' : ''}" data-gallery-cat="${escapeHtml(b.key)}">
+            ${escapeHtml(b.label)}
+        </button>
+    `).join('');
+
+    filterBar.querySelectorAll('[data-gallery-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            activeGalleryCategory = btn.getAttribute('data-gallery-cat') || 'all';
+            renderClientGalleryFilters();
+            renderClientGalleryGrid();
+        });
+    });
+}
+
+function renderClientGalleryGrid() {
+    const grid = document.getElementById('client-gallery-grid');
+    if (!grid) return;
+
+    galleryLightboxItems = activeGalleryCategory === 'all'
+        ? allGalleryItems.slice()
+        : allGalleryItems.filter(i => String(i.category || '').trim().toLowerCase() === activeGalleryCategory);
+
+    if (galleryLightboxItems.length === 0) {
+        grid.innerHTML = '<div class="portfolio-empty-card" style="grid-column: 1 / -1;">No gallery artworks in this category yet.</div>';
+        return;
+    }
+
+    grid.innerHTML = galleryLightboxItems.map((item, idx) => `
+        <button type="button" class="gallery-showcase-tile" data-index="${idx}">
+            <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+            <span class="gallery-showcase-caption">${escapeHtml(item.title || 'Artwork')}${item.category ? ` · ${escapeHtml(item.category)}` : ''}</span>
+        </button>
+    `).join('');
+
+    grid.querySelectorAll('.gallery-showcase-tile').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const idx = parseInt(btn.getAttribute('data-index'), 10) || 0;
+            openGalleryLightbox(idx);
+        });
+    });
 }
 
 let activeLightboxItems = [];

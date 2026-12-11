@@ -28,6 +28,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     const storedAdmin = safeParseJson(localStorage.getItem('admin'), {});
     const adminProfile = document.querySelector('.admin-profile');
+    const logoutModal = document.getElementById('adminLogoutModal');
+    const cancelLogoutBtn = document.getElementById('cancel-admin-logout');
+    const confirmLogoutBtn = document.getElementById('confirm-admin-logout');
     if (adminProfile) {
         const avatar = adminProfile.querySelector('.admin-avatar');
         const label = adminProfile.querySelector('span');
@@ -36,6 +39,28 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (label) label.textContent = name;
 
         adminProfile.addEventListener('click', () => {
+            if (logoutModal) {
+                logoutModal.style.display = 'flex';
+            }
+        });
+    }
+    if (cancelLogoutBtn && logoutModal) {
+        cancelLogoutBtn.addEventListener('click', () => {
+            logoutModal.style.display = 'none';
+        });
+    }
+    if (logoutModal) {
+        logoutModal.addEventListener('click', (e) => {
+            if (e.target === logoutModal) logoutModal.style.display = 'none';
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && logoutModal.style.display === 'flex') {
+                logoutModal.style.display = 'none';
+            }
+        });
+    }
+    if (confirmLogoutBtn) {
+        confirmLogoutBtn.addEventListener('click', () => {
             localStorage.removeItem('adminToken');
             localStorage.removeItem('admin');
             localStorage.removeItem('adminLoggedIn');

@@ -1077,7 +1077,7 @@ body.lightbox-open {
 .landing-gallery-section {
     background-color: var(--white);
     padding: 4rem 0;
-    width: 100vw;
+    width: 100%;
 }
 
 .landing-gallery-grid {

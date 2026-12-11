@@ -5,6 +5,7 @@
 
 .settings-tabs {
     display: flex;
+    flex-wrap: wrap;
     gap: 0.5rem;
     margin-bottom: 2rem;
     border-bottom: 2px solid #E5E7EB;
@@ -31,6 +32,10 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 2rem;
+}
+
+.settings-content-layout.single-col {
+    grid-template-columns: minmax(0, 760px);
 }
 
 .settings-form-section,
@@ -200,4 +205,20 @@
     background: #FEE2E2;
     color: #991B1B;
     border: 1px solid #FCA5A5;
+}
+
+@media (max-width: 900px) {
+    .settings-content-layout,
+    .settings-content-layout.single-col {
+        grid-template-columns: 1fr;
+    }
+
+    .settings-form-section,
+    .settings-security-section {
+        padding: 1.35rem;
+    }
+
+    .security-card {
+        flex-wrap: wrap;
+    }
 }

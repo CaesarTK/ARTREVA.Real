@@ -1,4 +1,4 @@
-// Unified Admin Portal Shell: Grouped Expandable Navigation, Breadcrumbs, Quick Nav Search & Mobile Drawer
+// Unified Admin Portal Shell: Deduplicated Grouped Navigation, Breadcrumbs, Quick Nav Search & Mobile Drawer
 (function initAdminPortalShell() {
     const NAV_GROUPS = [
         {
@@ -6,8 +6,7 @@
             label: 'Overview',
             icon: '<path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline>',
             items: [
-                { label: 'Admin Dashboard', href: 'admin-dashboard.html', match: { page: 'admin-dashboard.html' } },
-                { label: 'Platform Notifications', href: 'admin-notifications.html', match: { page: 'admin-notifications.html', noTab: true } }
+                { label: 'Admin Dashboard', href: 'admin-dashboard.html', match: { page: 'admin-dashboard.html' } }
             ]
         },
         {
@@ -19,33 +18,31 @@
                 { label: 'Customers', href: 'admin-users.html?role=client', match: { page: 'admin-users.html', param: ['role', 'client'] } },
                 { label: 'Approved Artists', href: 'admin-artists.html?status=active', match: { page: 'admin-artists.html', param: ['status', 'active'] } },
                 { label: 'Pending Artist Applications', href: 'admin-artists.html?status=pending', match: { page: 'admin-artists.html', param: ['status', 'pending'] } },
-                { label: 'All Artists Directory', href: 'admin-artists.html', match: { page: 'admin-artists.html', noFilter: true } },
-                { label: 'Suspended Accounts', href: 'admin-users.html?status=suspended', match: { page: 'admin-users.html', param: ['status', 'suspended'] } }
+                { label: 'All Artists Directory', href: 'admin-artists.html', match: { page: 'admin-artists.html', noFilter: true } }
             ]
         },
         {
-            id: 'marketplace',
-            label: 'Artwork & Marketplace',
+            id: 'content',
+            label: 'Content & Gallery',
             icon: '<rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><polyline points="21 15 16 10 5 21"></polyline>',
             items: [
-                { label: 'Artwork Gallery', href: 'admin-gallery.html', match: { page: 'admin-gallery.html' } },
-                { label: 'Order Settlements', href: 'admin-finances.html?tab=escrows', match: { page: 'admin-finances.html', param: ['tab', 'escrows'] } },
-                { label: 'Disputes', href: 'admin-finances.html?tab=disputes', match: { page: 'admin-finances.html', param: ['tab', 'disputes'] } }
+                { label: 'Landing Page Image Management', href: 'admin-landing-images.html', match: { page: 'admin-landing-images.html' } },
+                { label: 'User Gallery Management', href: 'admin-user-gallery.html', match: { page: 'admin-user-gallery.html' } }
             ]
         },
         {
             id: 'finance',
-            label: 'Finance Management',
+            label: 'Finance & Settlements',
             icon: '<rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line>',
             items: [
                 { label: 'Revenue & Finance Overview', href: 'admin-finances.html', match: { page: 'admin-finances.html', noFilter: true } },
+                { label: 'Order Settlements', href: 'admin-finances.html?tab=escrows', match: { page: 'admin-finances.html', param: ['tab', 'escrows'] } },
                 { label: 'Commission Transactions', href: 'admin-finances.html?tab=commission-tx', match: { page: 'admin-finances.html', param: ['tab', 'commission-tx'] } },
                 { label: 'Subscription Revenue', href: 'admin-finances.html?tab=subscription-tx', match: { page: 'admin-finances.html', param: ['tab', 'subscription-tx'] } },
                 { label: 'Customer Payments', href: 'admin-finances.html?tab=payments', match: { page: 'admin-finances.html', param: ['tab', 'payments'] } },
                 { label: 'Artist Wallets & Banks', href: 'admin-finances.html?tab=wallets', match: { page: 'admin-finances.html', param: ['tab', 'wallets'] } },
                 { label: 'Artist Payouts & Withdrawals', href: 'admin-finances.html?tab=withdrawals', match: { page: 'admin-finances.html', param: ['tab', 'withdrawals'] } },
-                { label: 'Refunds & Reversals', href: 'admin-finances.html?tab=refunds', match: { page: 'admin-finances.html', param: ['tab', 'refunds'] } },
-                { label: 'Financial Audit Log', href: 'admin-finances.html?tab=audit', match: { page: 'admin-finances.html', param: ['tab', 'audit'] } }
+                { label: 'Refunds & Reversals', href: 'admin-finances.html?tab=refunds', match: { page: 'admin-finances.html', param: ['tab', 'refunds'] } }
             ]
         },
         {
@@ -61,12 +58,12 @@
         },
         {
             id: 'communication',
-            label: 'Communication & Content',
+            label: 'Communication',
             icon: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>',
             items: [
                 { label: 'Announcements', href: 'admin-announcements.html', match: { page: 'admin-announcements.html' } },
                 { label: 'Direct Artist Messages', href: 'admin-messages.html', match: { page: 'admin-messages.html' } },
-                { label: 'Unread Notifications', href: 'admin-notifications.html?tab=unread', match: { page: 'admin-notifications.html', param: ['tab', 'unread'] } }
+                { label: 'Notifications', href: 'admin-notifications.html', match: { page: 'admin-notifications.html' } }
             ]
         },
         {
@@ -75,8 +72,9 @@
             icon: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>',
             items: [
                 { label: 'Safety Reports & Policy', href: 'admin-finances.html?tab=safety', match: { page: 'admin-finances.html', param: ['tab', 'safety'] } },
-                { label: 'Flagged & Suspended Users', href: 'admin-users.html?status=suspended', match: { page: 'admin-users.html', param: ['status', 'suspended'] } },
-                { label: 'Compliance Audit Log', href: 'admin-finances.html?tab=audit', match: { page: 'admin-finances.html', param: ['tab', 'audit'] } }
+                { label: 'Disputes', href: 'admin-finances.html?tab=disputes', match: { page: 'admin-finances.html', param: ['tab', 'disputes'] } },
+                { label: 'Suspended Accounts', href: 'admin-users.html?status=suspended', match: { page: 'admin-users.html', param: ['status', 'suspended'] } },
+                { label: 'Audit Log', href: 'admin-finances.html?tab=audit', match: { page: 'admin-finances.html', param: ['tab', 'audit'] } }
             ]
         },
         {
@@ -84,9 +82,7 @@
             label: 'System Settings',
             icon: '<circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>',
             items: [
-                { label: 'Admin Profile & Team', href: 'admin-settings.html', match: { page: 'admin-settings.html' } },
-                { label: 'Commission & Paystack Setup', href: 'admin-finances.html', match: { page: 'admin-finances.html', secondaryOnly: true } },
-                { label: 'Trial & Subscription Limits', href: 'admin-subscriptions.html?tab=settings', match: { page: 'admin-subscriptions.html', secondaryOnly: true } }
+                { label: 'Admin Profile & Security', href: 'admin-settings.html', match: { page: 'admin-settings.html' } }
             ]
         }
     ];
@@ -97,7 +93,7 @@
     }
 
     function matchesRoute(rule, pageFile, params) {
-        if (!rule || rule.secondaryOnly) return false;
+        if (!rule) return false;
         if (rule.page !== pageFile) return false;
         if (rule.param) {
             return params.get(rule.param[0]) === rule.param[1];
@@ -106,19 +102,28 @@
             const t = params.get('tab');
             return !t || t === rule.defaultOrTab;
         }
-        if (rule.noTab) {
-            return !params.get('tab');
-        }
         if (rule.noFilter) {
             return !params.get('tab') && !params.get('status') && !params.get('role');
         }
         return true;
     }
 
+    function resolveFallbackGroupId(pageFile) {
+        if (pageFile === 'admin-finances.html') return 'finance';
+        if (pageFile === 'admin-artists.html' || pageFile === 'admin-users.html') return 'users';
+        if (pageFile === 'admin-subscriptions.html') return 'plans';
+        if (pageFile === 'admin-gallery.html') return 'content';
+        return null;
+    }
+
     function renderGroupedSidebar() {
         const sidebar = document.querySelector('.sidebar');
-        if (!sidebar) return;
+        if (!sidebar || sidebar.dataset.shellMounted === '1') return;
 
+        const navEl = sidebar.querySelector('.sidebar-nav');
+        if (!navEl) return;
+
+        sidebar.dataset.shellMounted = '1';
         const pageFile = currentPageFile();
         const params = new URLSearchParams(window.location.search);
 
@@ -132,9 +137,6 @@
         }
 
         // Add Quick Nav Search box above nav
-        const navEl = sidebar.querySelector('.sidebar-nav');
-        if (!navEl) return;
-
         let searchWrap = sidebar.querySelector('.admin-nav-search');
         if (!searchWrap) {
             searchWrap = document.createElement('div');
@@ -151,25 +153,27 @@
             sidebar.insertBefore(searchWrap, navEl);
         }
 
-        let activeGroup = null;
-        let activeItem = null;
-
-        navEl.innerHTML = NAV_GROUPS.map(group => {
+        // Two-pass route resolution so exact query matches in Safety/Finance/Users take precedence over page-level fallbacks
+        const evaluations = NAV_GROUPS.map(group => {
             const itemHits = group.items.map(item => ({
                 item,
                 active: matchesRoute(item.match, pageFile, params)
             }));
-            let groupHasActive = itemHits.some(x => x.active);
-            // Fallback match when sub-tab on page is not explicitly listed
-            if (!groupHasActive && group.id === 'finance' && pageFile === 'admin-finances.html') {
-                groupHasActive = true;
-            }
-            if (!groupHasActive && group.id === 'users' && (pageFile === 'admin-artists.html' || pageFile === 'admin-users.html')) {
-                groupHasActive = true;
-            }
-            if (!groupHasActive && group.id === 'plans' && pageFile === 'admin-subscriptions.html') {
-                groupHasActive = true;
-            }
+            return {
+                group,
+                itemHits,
+                exactMatch: itemHits.some(x => x.active)
+            };
+        });
+
+        const hasExactGroup = evaluations.some(entry => entry.exactMatch);
+        const fallbackGroupId = hasExactGroup ? null : resolveFallbackGroupId(pageFile);
+
+        let activeGroup = null;
+        let activeItem = null;
+
+        navEl.innerHTML = evaluations.map(({ group, itemHits, exactMatch }) => {
+            const groupHasActive = exactMatch || (fallbackGroupId === group.id);
             if (groupHasActive && !activeGroup) {
                 activeGroup = group;
                 const matched = itemHits.find(x => x.active);
@@ -249,6 +253,11 @@
             backdrop.classList.remove('open');
         };
         backdrop.addEventListener('click', closeDrawer);
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && sidebar.classList.contains('mobile-open')) {
+                closeDrawer();
+            }
+        });
 
         // Wrap existing page title + breadcrumbs + mobile menu toggle inside .top-bar-left
         if (!topBar.querySelector('.top-bar-left')) {
@@ -306,9 +315,22 @@
         }
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', renderGroupedSidebar);
-    } else {
-        renderGroupedSidebar();
+    function mountShellIfReady() {
+        const sidebar = document.querySelector('.sidebar');
+        const topBar = document.querySelector('.top-bar');
+        if (sidebar && topBar && sidebar.dataset.shellMounted !== '1') {
+            renderGroupedSidebar();
+            return true;
+        }
+        return false;
+    }
+
+    // Mount immediately if DOM nodes are already parsed (script sits after sidebar + top-bar) to eliminate nav flash
+    if (!mountShellIfReady()) {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', renderGroupedSidebar);
+        } else {
+            renderGroupedSidebar();
+        }
     }
 })();

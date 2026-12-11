@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Landing Page Image Management - Artreva Admin</title>
+    <script src="../scripts/extension-guard.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles/admin-dashboard.css?v=3">
+    <link rel="stylesheet" href="../styles/admin-gallery.css?v=2">
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-header">
+            <h1 class="logo">Artreva</h1>
+        </div>
+        <nav class="sidebar-nav"></nav>
+        <div class="sidebar-footer">
+            <p class="tagline">Art builds brighter spaces.<br>© 2025 Artreva. All rights reserved.</p>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <header class="top-bar">
+            <h2 class="page-title">Landing Page Image Management</h2>
+
+            <div class="top-bar-actions">
+                <button type="button" class="notification-btn" aria-label="Notifications">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                        <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                    </svg>
+                    <span class="notification-badge" style="display: none;">0</span>
+                </button>
+
+                <div class="admin-profile" id="admin-logout-trigger">
+                    <div class="admin-avatar">A</div>
+                    <span>Admin</span>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="6 9 12 15 18 9"></polyline>
+                    </svg>
+                </div>
+            </div>
+        </header>
+
+        <div class="dashboard-content">
+            <div class="artists-header">
+                <div class="artists-header-text">
+                    <h1 class="page-main-title">Landing Page Image Management</h1>
+                    <p class="page-subtitle">Manage hero cards, category visuals, and featured showcase images displayed strictly on the public Artreva landing page.</p>
+                </div>
+                <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+                    <button type="button" class="btn-view" id="open-landing-live-preview-btn">Preview Landing Layout</button>
+                    <button type="button" class="btn-primary" id="open-add-landing-btn">+ Upload Landing Image</button>
+                </div>
+            </div>
+
+            <div class="collection-scope-callout">
+                <span><strong>Isolated Collection:</strong> Changes saved here affect <strong>only the public landing page</strong> and will never modify or delete User Gallery images.</span>
+                <a href="admin-user-gallery.html">Switch to User Gallery Management →</a>
+            </div>
+
+            <div id="landing-action-banner" class="gallery-banner" style="display: none;"></div>
+
+            <div class="gallery-toolbar-bar">
+                <div class="gallery-filter-pills" id="landing-section-filters" role="group" aria-label="Filter landing images by section">
+                    <button type="button" class="cat-filter-pill active" data-section-filter="all">All Sections</button>
+                    <button type="button" class="cat-filter-pill" data-section-filter="hero">Hero Showcase</button>
+                    <button type="button" class="cat-filter-pill" data-section-filter="category">Category Cards</button>
+                    <button type="button" class="cat-filter-pill" data-section-filter="showcase">Featured Landing Showcase</button>
+                </div>
+                <div class="gallery-toolbar-right">
+                    <select id="landing-status-filter" class="gallery-toolbar-select" aria-label="Filter by visibility status">
+                        <option value="all">All Statuses</option>
+                        <option value="enabled">Enabled Only</option>
+                        <option value="disabled">Disabled Only</option>
+                    </select>
+                </div>
+            </div>
+
+            <section class="gallery-admin-section" id="landing-hero-section">
+                <div class="gallery-section-head">
+                    <div>
+                        <h2>Hero Showcase Grid</h2>
+                        <p>Controls the 4+ hero artwork cards at the top of the public landing page in exact display order.</p>
+                    </div>
+                    <span class="section-count-tag" id="hero-count-tag">0 items</span>
+                </div>
+                <div class="admin-gallery-grid" id="landing-hero-grid">
+                    <div class="empty-state"><p>Loading hero images...</p></div>
+                </div>
+            </section>
+
+            <section class="gallery-admin-section" id="landing-category-section">
+                <div class="gallery-section-head">
+                    <div>
+                        <h2>Category Feature Cards</h2>
+                        <p>Controls the category preview cards ("Find the right piece") on the landing page.</p>
+                    </div>
+                    <span class="section-count-tag" id="category-count-tag">0 items</span>
+                </div>
+                <div class="admin-gallery-grid" id="landing-category-grid">
+                    <div class="empty-state"><p>Loading category images...</p></div>
+                </div>
+            </section>
+
+            <section class="gallery-admin-section" id="landing-showcase-section">
+                <div class="gallery-section-head">
+                    <div>
+                        <h2>Featured Landing Showcase</h2>
+                        <p>Additional curated artworks shown in the Featured gallery section of the public landing page.</p>
+                    </div>
+                    <span class="section-count-tag" id="showcase-count-tag">0 items</span>
+                </div>
+                <div class="admin-gallery-grid" id="landing-showcase-grid">
+                    <div class="empty-state"><p>No additional showcase images yet.</p></div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Hidden Replacement File Picker -->
+    <input type="file" id="replace-landing-file-input" accept="image/*" hidden>
+
+    <!-- Upload New Landing Image Modal (with Live Preview Before Publishing) -->
+    <div id="addLandingModal" class="admin-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Upload landing page image">
+        <div class="admin-modal-box">
+            <div class="admin-modal-head">
+                <h3>Upload Landing Page Image</h3>
+                <button type="button" class="admin-modal-x" id="close-add-landing-modal">&times;</button>
+            </div>
+            <form id="add-landing-form" class="admin-modal-body">
+                <div class="admin-field">
+                    <label for="new-landing-file">Image File (JPG, PNG, WEBP, GIF)</label>
+                    <input type="file" id="new-landing-file" accept="image/*" required>
+                </div>
+                <div class="admin-field">
+                    <label for="new-landing-section">Landing Page Section</label>
+                    <select id="new-landing-section">
+                        <option value="hero">Hero Showcase Grid</option>
+                        <option value="category">Category Feature Cards</option>
+                        <option value="showcase" selected>Featured Landing Showcase</option>
+                    </select>
+                </div>
+                <div class="admin-field">
+                    <label for="new-landing-title">Title</label>
+                    <input type="text" id="new-landing-title" placeholder="e.g. Custom Charcoal Portrait" required>
+                </div>
+                <div class="admin-field">
+                    <label for="new-landing-caption">Caption</label>
+                    <textarea id="new-landing-caption" rows="2" placeholder="Short description shown on landing page"></textarea>
+                </div>
+                <div class="admin-field">
+                    <label class="admin-checkbox-row">
+                        <input type="checkbox" id="new-landing-enabled" checked>
+                        <span>Enable and display on landing page immediately</span>
+                    </label>
+                </div>
+
+                <div class="preview-live-box" id="add-landing-preview-box" style="display: none;">
+                    <h4>Preview Before Publishing</h4>
+                    <div class="preview-live-card">
+                        <img id="add-landing-preview-img" src="" alt="Preview">
+                        <div class="preview-live-meta">
+                            <strong id="add-landing-preview-title">Landing Artwork</strong>
+                            <span id="add-landing-preview-section">Featured Landing Showcase · Enabled</span>
+                            <span id="add-landing-preview-caption"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="admin-modal-actions">
+                    <button type="button" class="btn-view" id="cancel-add-landing-modal">Cancel</button>
+                    <button type="submit" class="btn-primary" id="submit-add-landing-btn" style="padding: 0.65rem 1.35rem;">Publish to Landing Page</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Replace Image Preview Before Publishing Modal -->
+    <div id="landingPreviewPublishModal" class="admin-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Preview landing image replacement before publishing">
+        <div class="admin-modal-box wide">
+            <div class="admin-modal-head">
+                <h3>Preview Replacement Before Publishing</h3>
+                <button type="button" class="admin-modal-x" id="close-replace-preview-modal">&times;</button>
+            </div>
+            <div class="admin-modal-body">
+                <p style="margin-bottom:0.9rem;color:#4B5563;font-size:0.92rem;">Review the current landing page image alongside your replacement before publishing to the live public page.</p>
+                <div class="preview-publish-grid">
+                    <div class="preview-compare-box">
+                        <h4>Current Published Image</h4>
+                        <img id="replace-preview-current-img" src="" alt="Current image">
+                    </div>
+                    <div class="preview-compare-box">
+                        <h4>New Replacement Image</h4>
+                        <img id="replace-preview-new-img" src="" alt="Replacement preview">
+                    </div>
+                </div>
+                <div class="preview-live-box">
+                    <h4>Details to Publish</h4>
+                    <div style="font-size:0.9rem;color:#1F2937;" id="replace-preview-meta"></div>
+                </div>
+                <div class="admin-modal-actions">
+                    <button type="button" class="btn-view" id="cancel-replace-preview-modal">Cancel</button>
+                    <button type="button" class="btn-primary" id="confirm-replace-publish-btn" style="padding:0.65rem 1.35rem;">Confirm &amp; Publish Replacement</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live Layout Order Preview Modal -->
+    <div id="landingLayoutPreviewModal" class="admin-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Landing page order preview">
+        <div class="admin-modal-box wide">
+            <div class="admin-modal-head">
+                <h3>Public Landing Page Preview (Enabled &amp; Ordered)</h3>
+                <button type="button" class="admin-modal-x" id="close-layout-preview-modal">&times;</button>
+            </div>
+            <div class="admin-modal-body" id="landing-layout-preview-body"></div>
+        </div>
+    </div>
+
+    <!-- Delete Confirmation Modal -->
+    <div id="landingDeleteModal" class="admin-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Confirm landing image deletion">
+        <div class="admin-modal-box" style="max-width:430px;">
+            <div class="admin-modal-head">
+                <h3>Delete Landing Image</h3>
+                <button type="button" class="admin-modal-x" id="close-landing-delete-modal">&times;</button>
+            </div>
+            <div class="admin-modal-body">
+                <div style="display:flex;gap:0.85rem;align-items:center;margin-bottom:1rem;">
+                    <img id="delete-landing-thumb" src="" alt="Image to delete" style="width:74px;height:74px;object-fit:cover;border-radius:10px;background:#F3F4F6;">
+                    <div>
+                        <strong id="delete-landing-title" style="display:block;color:#191B28;"></strong>
+                        <span style="font-size:0.84rem;color:#6B7280;">This removes the image ONLY from the public landing page. User Gallery images are unaffected.</span>
+                    </div>
+                </div>
+                <div class="admin-modal-actions">
+                    <button type="button" class="btn-view" id="cancel-landing-delete-modal">Cancel</button>
+                    <button type="button" class="btn-danger-sm" id="confirm-landing-delete-btn" style="padding:0.6rem 1.15rem;font-size:0.9rem;">Delete Permanently</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lightbox Modal -->
+    <div id="admin-gallery-lightbox" class="admin-lightbox" style="display: none;" role="dialog" aria-modal="true" aria-label="Full image preview">
+        <button type="button" class="admin-lightbox-close" id="admin-lightbox-close">&times;</button>
+        <button type="button" class="admin-lightbox-nav prev" id="admin-lightbox-prev">&#8249;</button>
+        <div class="admin-lightbox-stage" id="admin-lightbox-stage"></div>
+        <button type="button" class="admin-lightbox-nav next" id="admin-lightbox-next">&#8250;</button>
+        <div class="admin-lightbox-meta">
+            <span id="admin-lightbox-caption"></span>
+            <span id="admin-lightbox-counter"></span>
+        </div>
+    </div>
+
+    <!-- Sign Out Confirmation Modal -->
+    <div id="adminLogoutModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.55); z-index:1100; align-items:center; justify-content:center; padding:1rem;">
+        <div style="background:#FFFFFF; border-radius:16px; max-width:400px; width:100%; padding:1.65rem; box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+            <h3 style="margin:0 0 0.5rem; font-size:1.2rem; font-weight:600; color:#2B2D42;">Sign out of Admin</h3>
+            <p style="margin:0 0 1.4rem; font-size:0.94rem; color:#6B6B7B;">Are you sure you want to sign out of the Artreva Admin portal?</p>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+                <button type="button" class="btn-view" id="cancel-admin-logout">Cancel</button>
+                <button type="button" class="btn-primary" id="confirm-admin-logout" style="padding:0.6rem 1.25rem;">Sign out</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../scripts/request-dedupe.js"></script>
+    <script src="../scripts/admin-shell.js?v=2"></script>
+    <script src="../scripts/admin-notifications-bell.js?v=2"></script>
+    <script src="../scripts/admin-landing-images.js"></script>
+</body>
+</html>

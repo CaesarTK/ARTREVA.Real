@@ -374,7 +374,7 @@ async function loadGalleryShowcase() {
     if (!grid || !section) return;
 
     try {
-        const res = await fetch(`${API_URL}/gallery?_t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`${API_URL}/user-gallery?_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
         const items = data.success && Array.isArray(data.items)
             ? data.items.map(i => ({ ...i, imageUrl: sanitizeSafeUrl(i.imageUrl, true) })).filter(i => i.imageUrl)
@@ -390,13 +390,13 @@ async function loadGalleryShowcase() {
             url: i.imageUrl,
             type: 'image',
             title: i.title || 'Artreva Gallery',
-            caption: i.caption || i.title || ''
+            caption: [i.category, i.caption || i.title].filter(Boolean).join(' · ')
         }));
 
         grid.innerHTML = items.map((item, idx) => `
             <button type="button" class="gallery-showcase-tile" data-gallery-idx="${idx}">
-                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy" referrerpolicy="no-referrer">
-                <span class="gallery-showcase-caption">${escapeHtml(item.title || 'Artwork')}</span>
+                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery image')}" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+                <span class="gallery-showcase-caption">${escapeHtml(item.title || 'Artwork')}${item.category ? ` · ${escapeHtml(item.category)}` : ''}</span>
             </button>
         `).join('');
 
@@ -407,7 +407,7 @@ async function loadGalleryShowcase() {
             });
         });
     } catch (error) {
-        console.error('Error loading gallery showcase:', error);
+        console.error('Error loading user gallery showcase:', error);
     }
 }
 

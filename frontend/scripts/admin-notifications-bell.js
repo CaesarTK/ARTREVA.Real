@@ -37,64 +37,96 @@
         return `${days}d ago`;
     }
 
-    async function fetchAdminNotifications() {
+    const CACHE_TTL_MS = 15000;
+    let cachedItemsSnapshot = null;
+    let lastFetchedAt = 0;
+    let inflightFetch = null;
+
+    async function fetchAdminNotifications(options = {}) {
+        const force = Boolean(options && options.force);
         const token = localStorage.getItem('adminToken');
         if (!token) return [];
 
         const readIds = getStoredSet(READ_IDS_KEY);
         const archivedIds = getStoredSet(ARCHIVED_IDS_KEY);
 
-        try {
-            const [appsRes, usersRes] = await Promise.all([
-                fetch(`${API_URL}/admin/artists/applications?status=all&limit=20`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                }).then(r => (r.ok ? r.json() : { applications: [] })).catch(() => ({ applications: [] })),
-                fetch(`${API_URL}/admin/users?limit=20`, {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                }).then(r => (r.ok ? r.json() : { users: [] })).catch(() => ({ users: [] }))
-            ]);
-
-            const items = [];
-
-            (appsRes.applications || []).forEach(app => {
-                const id = `artist-app-${app.id}`;
-                const name = app.user_profiles?.full_name || app.account_name || 'An artist';
-                const status = (app.application_status || 'pending').toLowerCase();
-                items.push({
-                    id,
-                    type: 'artist',
-                    title: status === 'pending'
-                        ? `New artist application from ${name}`
-                        : `Artist application (${status}): ${name}`,
-                    subtitle: `${app.state || 'Nigeria'} · ${app.years_of_experience ?? 0} yrs exp`,
-                    createdAt: app.created_at,
-                    href: 'admin-artists.html',
-                    unread: !readIds.has(id) && !archivedIds.has(id),
-                    archived: archivedIds.has(id)
-                });
-            });
-
-            (usersRes.users || []).forEach(user => {
-                const id = `user-signup-${user.id}`;
-                const name = user.full_name || user.email || 'New user';
-                items.push({
-                    id,
-                    type: 'user',
-                    title: `New user account: ${name}`,
-                    subtitle: `${user.email || ''} · ${user.role || 'client'}`,
-                    createdAt: user.created_at,
-                    href: 'admin-users.html',
-                    unread: !readIds.has(id) && !archivedIds.has(id),
-                    archived: archivedIds.has(id)
-                });
-            });
-
-            items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-            return items;
-        } catch (err) {
-            console.error('Notification fetch error:', err);
-            return [];
+        if (!force && cachedItemsSnapshot && (Date.now() - lastFetchedAt) < CACHE_TTL_MS) {
+            return cachedItemsSnapshot.map(item => ({
+                ...item,
+                unread: !readIds.has(item.id) && !archivedIds.has(item.id),
+                archived: archivedIds.has(item.id)
+            }));
         }
+
+        if (inflightFetch) {
+            const baseItems = await inflightFetch;
+            return baseItems.map(item => ({
+                ...item,
+                unread: !readIds.has(item.id) && !archivedIds.has(item.id),
+                archived: archivedIds.has(item.id)
+            }));
+        }
+
+        inflightFetch = (async () => {
+            try {
+                const [appsRes, usersRes] = await Promise.all([
+                    fetch(`${API_URL}/admin/artists/applications?status=all&limit=20`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    }).then(r => (r.ok ? r.json() : { applications: [] })).catch(() => ({ applications: [] })),
+                    fetch(`${API_URL}/admin/users?limit=20`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    }).then(r => (r.ok ? r.json() : { users: [] })).catch(() => ({ users: [] }))
+                ]);
+
+                const items = [];
+
+                (appsRes.applications || []).forEach(app => {
+                    const id = `artist-app-${app.id}`;
+                    const name = app.user_profiles?.full_name || app.account_name || 'An artist';
+                    const status = (app.application_status || 'pending').toLowerCase();
+                    items.push({
+                        id,
+                        type: 'artist',
+                        title: status === 'pending'
+                            ? `New artist application from ${name}`
+                            : `Artist application (${status}): ${name}`,
+                        subtitle: `${app.state || 'Nigeria'} · ${app.years_of_experience ?? 0} yrs exp`,
+                        createdAt: app.created_at,
+                        href: 'admin-artists.html'
+                    });
+                });
+
+                (usersRes.users || []).forEach(user => {
+                    const id = `user-signup-${user.id}`;
+                    const name = user.full_name || user.email || 'New user';
+                    items.push({
+                        id,
+                        type: 'user',
+                        title: `New user account: ${name}`,
+                        subtitle: `${user.email || ''} · ${user.role || 'client'}`,
+                        createdAt: user.created_at,
+                        href: 'admin-users.html'
+                    });
+                });
+
+                items.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+                cachedItemsSnapshot = items;
+                lastFetchedAt = Date.now();
+                return items;
+            } catch (err) {
+                console.error('Notification fetch error:', err);
+                return [];
+            } finally {
+                inflightFetch = null;
+            }
+        })();
+
+        const resolved = await inflightFetch;
+        return resolved.map(item => ({
+            ...item,
+            unread: !readIds.has(item.id) && !archivedIds.has(item.id),
+            archived: archivedIds.has(item.id)
+        }));
     }
 
     function updateBadgeCounts(items) {
@@ -245,8 +277,14 @@
             }
         });
 
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && dropdown.style.display === 'block') {
+                dropdown.style.display = 'none';
+            }
+        });
+
         window.addEventListener('adminNotificationsUpdated', async () => {
-            cachedItems = await fetchAdminNotifications();
+            cachedItems = await fetchAdminNotifications({ force: false });
             updateBadgeCounts(cachedItems);
         });
     });

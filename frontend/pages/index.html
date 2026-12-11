@@ -41,16 +41,16 @@
             <div class="hero-images">
                 <div class="portfolio-grid">
                     <div class="portfolio-card card-yellow-light clickable-image" data-slot="hero-1" data-image="/assets/landing-portfolio-1.jpeg">
-                        <img src="/assets/landing-portfolio-1.jpeg" alt="Portfolio work 1" class="portfolio-img">
+                        <img src="/assets/landing-portfolio-1.jpeg" alt="Portfolio work 1" class="portfolio-img" width="260" height="260" decoding="async">
                     </div>
                     <div class="portfolio-card card-orange clickable-image" data-slot="hero-2" data-image="/assets/landing-portfolio-2.png">
-                        <img src="/assets/landing-portfolio-2.png" alt="Portfolio work 2" class="portfolio-img">
+                        <img src="/assets/landing-portfolio-2.png" alt="Portfolio work 2" class="portfolio-img" width="260" height="260" decoding="async">
                     </div>
                     <div class="portfolio-card card-gray-light clickable-image" data-slot="hero-3" data-image="/assets/landing-portfolio-3.jpg">
-                        <img src="/assets/landing-portfolio-3.jpg" alt="Portfolio work 3" class="portfolio-img">
+                        <img src="/assets/landing-portfolio-3.jpg" alt="Portfolio work 3" class="portfolio-img" width="260" height="260" decoding="async">
                     </div>
                     <div class="portfolio-card card-yellow clickable-image" data-slot="hero-4" data-image="/assets/landing-portfolio-4.png">
-                        <img src="/assets/landing-portfolio-4.png" alt="Portfolio work 4" class="portfolio-img">
+                        <img src="/assets/landing-portfolio-4.png" alt="Portfolio work 4" class="portfolio-img" width="260" height="260" decoding="async">
                     </div>
                 </div>
             </div>
@@ -157,7 +157,7 @@
         </div>
     </section>
 
-    <!-- Curated Gallery Showcase (Populated dynamically from /api/gallery) -->
+    <!-- Curated Landing Showcase (Populated dynamically from /api/landing-images) -->
     <section class="landing-gallery-section" id="landing-gallery-section" style="display: none;">
         <div class="container">
             <h2 class="section-title">Featured gallery</h2>
@@ -253,6 +253,7 @@
         </div>
     </div>
 
-    <script src="../scripts/index.js?v=4"></script>
+    <script src="../scripts/request-dedupe.js"></script>
+    <script src="../scripts/index.js?v=5"></script>
 </body>
 </html>

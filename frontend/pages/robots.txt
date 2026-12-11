@@ -4,6 +4,10 @@ Disallow: /admin-dashboard.html
 Disallow: /admin-artists.html
 Disallow: /admin-users.html
 Disallow: /admin-gallery.html
+Disallow: /admin-landing-images.html
+Disallow: /admin-user-gallery.html
+Disallow: /admin-finances.html
+Disallow: /admin-subscriptions.html
 Disallow: /admin-messages.html
 Disallow: /admin-notifications.html
 Disallow: /admin-announcements.html

@@ -1,4 +1,4 @@
-// Landing Page JavaScript
+// Landing Page JavaScript (Consumes strictly /api/landing-images)
 document.addEventListener('DOMContentLoaded', () => {
     // Smooth scrolling for anchor links
     document.querySelectorAll('a[href^="#"]').forEach(anchor => {
@@ -16,26 +16,29 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    // Add active state to navigation on scroll
-    const sections = document.querySelectorAll('section[id]');
-    const navLinks = document.querySelectorAll('.nav-links a[href^="#"]');
+    // Throttled active state to navigation on scroll
+    const sections = Array.from(document.querySelectorAll('section[id]'));
+    const navLinks = Array.from(document.querySelectorAll('.nav-links a[href^="#"]'));
+    let scrollTicking = false;
 
     window.addEventListener('scroll', () => {
-        let current = '';
-        sections.forEach(section => {
-            const sectionTop = section.offsetTop;
-            if (pageYOffset >= sectionTop - 200) {
-                current = section.getAttribute('id');
-            }
+        if (scrollTicking || !sections.length) return;
+        scrollTicking = true;
+        window.requestAnimationFrame(() => {
+            let current = '';
+            const y = window.pageYOffset || window.scrollY || 0;
+            sections.forEach(section => {
+                if (y >= section.offsetTop - 200) {
+                    current = section.getAttribute('id') || '';
+                }
+            });
+            navLinks.forEach(link => {
+                const targetId = (link.getAttribute('href') || '').slice(1);
+                link.classList.toggle('active', Boolean(current && targetId === current));
+            });
+            scrollTicking = false;
         });
-
-        navLinks.forEach(link => {
-            link.classList.remove('active');
-            if (link.getAttribute('href').slice(1) === current) {
-                link.classList.add('active');
-            }
-        });
-    });
+    }, { passive: true });
 
     // Lightbox functionality
     const lightbox = document.getElementById('lightbox');
@@ -44,13 +47,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const closeBtn = document.querySelector('.lightbox-close');
     const prevBtn = document.getElementById('lightbox-prev');
     const nextBtn = document.getElementById('lightbox-next');
-    const clickableImages = document.querySelectorAll('.clickable-image');
 
     let currentLightboxList = [];
     let currentLightboxIdx = 0;
 
     function openLightboxList(list, idx) {
-        if (!Array.isArray(list) || list.length === 0) return;
+        if (!Array.isArray(list) || list.length === 0 || !lightbox || !lightboxImg) return;
         currentLightboxList = list;
         currentLightboxIdx = (idx + list.length) % list.length;
         const item = currentLightboxList[currentLightboxIdx];
@@ -68,6 +70,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function closeLightbox() {
+        if (!lightbox) return;
         lightbox.style.display = 'none';
         document.body.classList.remove('lightbox-open');
     }
@@ -90,104 +93,157 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Explore More Modal
+    // Explore More Modal & Hero Portfolio Grid Delegation
     const exploreModal = document.getElementById('exploreModal');
     const signUpBtn = document.getElementById('signUpBtn');
     const cancelExploreBtn = document.getElementById('cancelExploreBtn');
     const modalCloseExplore = document.querySelector('.modal-close-explore');
+    const portfolioGrid = document.querySelector('.portfolio-grid');
 
-    clickableImages.forEach((card) => {
-        card.addEventListener('click', function () {
-            const slot = card.getAttribute('data-slot') || '';
-            const visibleCards = Array.from(clickableImages).filter(c => c.style.display !== 'none');
+    function closeExploreModal() {
+        if (exploreModal) exploreModal.style.display = 'none';
+        document.body.style.overflow = 'auto';
+    }
+
+    if (portfolioGrid) {
+        portfolioGrid.addEventListener('click', (e) => {
+            const card = e.target.closest('.clickable-image');
+            if (!card) return;
+
+            const visibleCards = Array.from(portfolioGrid.querySelectorAll('.clickable-image'))
+                .filter(c => c.style.display !== 'none');
             const visibleIndex = visibleCards.indexOf(card);
-            const isFirstHero = slot ? slot === 'hero-1' : visibleIndex === 0;
 
-            if (isFirstHero) {
+            if (visibleIndex === 0) {
                 const heroOneItem = {
                     src: card.getAttribute('data-image') || card.querySelector('img')?.src || '',
                     caption: card.querySelector('img')?.alt || 'Portfolio artwork'
                 };
                 openLightboxList([heroOneItem], 0);
-            } else {
+            } else if (exploreModal) {
                 exploreModal.style.display = 'block';
                 document.body.style.overflow = 'hidden';
             }
         });
-    });
+    }
 
-    // Load live gallery overrides & featured gallery from /api/gallery
-    loadLandingGallery();
+    // Load landing images strictly from /api/landing-images (completely separated from User Gallery)
+    loadLandingImages();
 
-    async function loadLandingGallery() {
+    async function loadLandingImages() {
         try {
-            const res = await fetch(`/api/gallery?_t=${Date.now()}`, { cache: 'no-store' });
+            const res = await fetch(`/api/landing-images?_t=${Date.now()}`, { cache: 'no-store' });
             const data = await res.json();
             if (!data.success || !Array.isArray(data.items)) return;
 
-            const extraGalleryItems = [];
-            const activeSlots = new Set();
+            const heroItems = [];
+            const categoryItems = [];
+            const showcaseItems = [];
 
             data.items.forEach(item => {
-                if (item.slot && (item.slot.startsWith('hero-') || item.slot.startsWith('cat-'))) {
-                    activeSlots.add(item.slot);
-                    const slotEl = document.querySelector(`[data-slot="${item.slot}"]`);
-                    if (slotEl) {
-                        slotEl.style.display = '';
-                        const imgEl = slotEl.querySelector('img');
-                        const isCategorySlot = item.slot.startsWith('cat-');
-                        const hasCustomImage = Boolean(item.imageUrl && (!item.defaultImageUrl || item.imageUrl !== item.defaultImageUrl));
+                if (item.enabled === false) return;
+                const safeImgUrl = sanitizeSafeUrl(item.imageUrl, true);
+                if (!safeImgUrl) return;
+                const normalized = { ...item, imageUrl: safeImgUrl };
 
-                        const safeImgUrl = sanitizeSafeUrl(item.imageUrl, true);
-                        if (isCategorySlot) {
-                            if (hasCustomImage && safeImgUrl) {
-                                const imageBox = slotEl.querySelector('.category-image');
-                                if (imgEl) {
-                                    imgEl.src = safeImgUrl;
-                                    if (item.title) imgEl.alt = item.title;
-                                } else if (imageBox) {
-                                    imageBox.innerHTML = `<img src="${escapeHtml(safeImgUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img">`;
-                                }
-                            }
-                            const h3 = slotEl.querySelector('h3');
-                            const p = slotEl.querySelector('p');
-                            if (h3 && item.title) h3.textContent = item.title;
-                            if (p && item.caption) p.textContent = item.caption;
-                        } else {
-                            if (imgEl && safeImgUrl) {
-                                imgEl.src = safeImgUrl;
-                                if (item.title) imgEl.alt = item.title;
-                            }
-                            if (slotEl.hasAttribute('data-image') && safeImgUrl) {
-                                slotEl.setAttribute('data-image', safeImgUrl);
-                            }
+                if (item.section === 'hero' || (item.slot && item.slot.startsWith('hero-'))) {
+                    heroItems.push(normalized);
+                } else if (item.section === 'category' || (item.slot && item.slot.startsWith('cat-'))) {
+                    categoryItems.push(normalized);
+                } else {
+                    showcaseItems.push(normalized);
+                }
+            });
+
+            // 1. Update & reorder Hero Showcase Grid cleanly
+            if (portfolioGrid) {
+                const cardColorCycle = ['card-yellow-light', 'card-orange', 'card-gray-light', 'card-yellow'];
+                const existingHeroMap = new Map();
+                portfolioGrid.querySelectorAll('[data-slot^="hero-"]').forEach(el => {
+                    existingHeroMap.set(el.getAttribute('data-slot'), el);
+                    el.style.display = 'none';
+                });
+
+                heroItems.forEach((item, idx) => {
+                    const slotKey = item.slot || `hero-custom-${item.id}`;
+                    let card = existingHeroMap.get(slotKey);
+                    if (!card) {
+                        card = document.createElement('div');
+                        card.className = `portfolio-card ${cardColorCycle[idx % cardColorCycle.length]} clickable-image`;
+                        card.setAttribute('data-slot', slotKey);
+                        card.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Portfolio artwork')}" class="portfolio-img" width="260" height="260" decoding="async">`;
+                    }
+                    card.style.display = '';
+                    card.setAttribute('data-image', item.imageUrl);
+                    const imgEl = card.querySelector('img');
+                    if (imgEl) {
+                        imgEl.src = item.imageUrl;
+                        if (item.title) imgEl.alt = item.title;
+                    }
+                    portfolioGrid.appendChild(card);
+                });
+            }
+
+            // 2. Update & reorder Category Feature Cards cleanly
+            const categoriesGrid = document.querySelector('.categories-grid');
+            if (categoriesGrid) {
+                const catBgCycle = ['category-yellow-light', 'category-yellow', 'category-purple'];
+                const existingCatMap = new Map();
+                categoriesGrid.querySelectorAll('[data-slot^="cat-"]').forEach(el => {
+                    existingCatMap.set(el.getAttribute('data-slot'), el);
+                    el.style.display = 'none';
+                });
+
+                categoryItems.forEach((item, idx) => {
+                    const slotKey = item.slot || `cat-custom-${item.id}`;
+                    let card = existingCatMap.get(slotKey);
+                    if (!card) {
+                        card = document.createElement('div');
+                        card.className = 'category-card';
+                        card.setAttribute('data-slot', slotKey);
+                        card.innerHTML = `
+                            <div class="category-image ${catBgCycle[idx % catBgCycle.length]}">
+                                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" decoding="async">
+                            </div>
+                            <h3>${escapeHtml(item.title || 'Artwork')}</h3>
+                            <p>${escapeHtml(item.caption || '')}</p>
+                        `;
+                    }
+                    card.style.display = '';
+
+                    const hasCustomImage = Boolean(item.imageUrl && (!item.defaultImageUrl || item.imageUrl !== item.defaultImageUrl));
+                    const imgEl = card.querySelector('img');
+                    const imageBox = card.querySelector('.category-image');
+                    if (hasCustomImage) {
+                        if (imgEl) {
+                            imgEl.src = item.imageUrl;
+                            if (item.title) imgEl.alt = item.title;
+                        } else if (imageBox) {
+                            imageBox.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" decoding="async">`;
                         }
                     }
-                } else if (sanitizeSafeUrl(item.imageUrl, true)) {
-                    extraGalleryItems.push({ ...item, imageUrl: sanitizeSafeUrl(item.imageUrl, true) });
-                }
-            });
 
-            // Hide any hero slot that has been deleted by admin
-            document.querySelectorAll('[data-slot^="hero-"]').forEach(el => {
-                const slotName = el.getAttribute('data-slot');
-                if (slotName && !activeSlots.has(slotName)) {
-                    el.style.display = 'none';
-                }
-            });
+                    const h3 = card.querySelector('h3');
+                    const p = card.querySelector('p');
+                    if (h3 && item.title) h3.textContent = item.title;
+                    if (p && item.caption) p.textContent = item.caption;
+                    categoriesGrid.appendChild(card);
+                });
+            }
 
+            // 3. Render Featured Landing Showcase Section
             const gallerySection = document.getElementById('landing-gallery-section');
             const galleryGrid = document.getElementById('landing-gallery-grid');
             if (gallerySection && galleryGrid) {
-                if (extraGalleryItems.length > 0) {
+                if (showcaseItems.length > 0) {
                     gallerySection.style.display = 'block';
-                    const lightboxPayload = extraGalleryItems.map(g => ({
+                    const lightboxPayload = showcaseItems.map(g => ({
                         src: g.imageUrl,
-                        caption: g.caption || g.title || 'Artreva Gallery'
+                        caption: g.caption || g.title || 'Artreva Showcase'
                     }));
-                    galleryGrid.innerHTML = extraGalleryItems.map((item, idx) => `
+                    galleryGrid.innerHTML = showcaseItems.map((item, idx) => `
                         <div class="landing-gallery-card clickable-gallery-card" data-idx="${idx}">
-                            <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Gallery artwork')}" loading="lazy">
+                            <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Landing artwork')}" width="300" height="300" loading="lazy" decoding="async">
                             <div class="landing-gallery-overlay">
                                 <span>${escapeHtml(item.title || 'Artwork')}</span>
                             </div>
@@ -206,31 +262,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
         } catch (err) {
-            console.error('Error loading landing gallery:', err);
+            console.error('Error loading landing images:', err);
         }
     }
 
-    if (closeBtn) {
-        closeBtn.addEventListener('click', closeLightbox);
-    }
-
+    if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
     if (lightbox) {
         lightbox.addEventListener('click', (e) => {
             if (e.target === lightbox) closeLightbox();
         });
     }
-
-    document.addEventListener('keydown', (e) => {
-        if (lightbox && lightbox.style.display === 'block') {
-            if (e.key === 'Escape') closeLightbox();
-            if (e.key === 'ArrowLeft' && currentLightboxList.length > 1) {
-                openLightboxList(currentLightboxList, currentLightboxIdx - 1);
-            }
-            if (e.key === 'ArrowRight' && currentLightboxList.length > 1) {
-                openLightboxList(currentLightboxList, currentLightboxIdx + 1);
-            }
-        }
-    });
 
     if (modalCloseExplore) modalCloseExplore.addEventListener('click', closeExploreModal);
     if (cancelExploreBtn) cancelExploreBtn.addEventListener('click', closeExploreModal);
@@ -245,30 +286,25 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && exploreModal && exploreModal.style.display === 'block') {
-            closeExploreModal();
-        }
-    });
-
-    function closeExploreModal() {
-        exploreModal.style.display = 'none';
-        document.body.style.overflow = 'auto';
-    }
-
     // Handle "Request a commission" button with custom modal
     const registrationModal = document.getElementById('registrationModal');
     const registerBtn = document.getElementById('registerBtn');
     const cancelBtn = document.getElementById('cancelBtn');
     const modalClose = document.querySelector('.modal-close');
 
-    const requestCommissionBtns = document.querySelectorAll('.btn-primary');
-    requestCommissionBtns.forEach(btn => {
+    function closeRegistrationModal() {
+        if (registrationModal) registrationModal.style.display = 'none';
+        document.body.style.overflow = 'auto';
+    }
+
+    document.querySelectorAll('.btn-primary').forEach(btn => {
         if (btn.textContent.trim().toLowerCase().includes('request')) {
             btn.addEventListener('click', (e) => {
                 e.preventDefault();
-                registrationModal.style.display = 'block';
-                document.body.style.overflow = 'hidden';
+                if (registrationModal) {
+                    registrationModal.style.display = 'block';
+                    document.body.style.overflow = 'hidden';
+                }
             });
         }
     });
@@ -284,17 +320,6 @@ document.addEventListener('DOMContentLoaded', () => {
         registrationModal.addEventListener('click', (e) => {
             if (e.target === registrationModal) closeRegistrationModal();
         });
-    }
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && registrationModal && registrationModal.style.display === 'block') {
-            closeRegistrationModal();
-        }
-    });
-
-    function closeRegistrationModal() {
-        registrationModal.style.display = 'none';
-        document.body.style.overflow = 'auto';
     }
 
     // Handle "Apply as an artist" button — prompt user to sign up account first if not signed in
@@ -333,9 +358,22 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Consolidated keyboard navigation & modal Escape listener
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && artistApplyModal && artistApplyModal.style.display === 'block') {
-            closeArtistApplyModal();
+        if (lightbox && lightbox.style.display === 'block') {
+            if (e.key === 'Escape') closeLightbox();
+            if (e.key === 'ArrowLeft' && currentLightboxList.length > 1) {
+                openLightboxList(currentLightboxList, currentLightboxIdx - 1);
+            }
+            if (e.key === 'ArrowRight' && currentLightboxList.length > 1) {
+                openLightboxList(currentLightboxList, currentLightboxIdx + 1);
+            }
+            return;
+        }
+        if (e.key === 'Escape') {
+            if (exploreModal && exploreModal.style.display === 'block') closeExploreModal();
+            if (registrationModal && registrationModal.style.display === 'block') closeRegistrationModal();
+            if (artistApplyModal && artistApplyModal.style.display === 'block') closeArtistApplyModal();
         }
     });
 

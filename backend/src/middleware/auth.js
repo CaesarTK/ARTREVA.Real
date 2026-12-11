@@ -57,8 +57,10 @@ exports.protect = async (req, res, next) => {
       });
     }
 
-    // Attach user to request
+    // Attach user, profile & artist rows to request so downstream middleware/handlers avoid duplicate queries
     req.user = user;
+    req.userProfile = prof || null;
+    req.userArtists = Array.isArray(artRows) ? artRows : [];
     req.token = token;
     next();
   } catch (error) {
@@ -132,12 +134,16 @@ exports.protectAdmin = async (req, res, next) => {
 exports.restrictTo = (...roles) => {
   return async (req, res, next) => {
     try {
-      // Get user profile to check role
-      const { data: profile } = await supabaseAdmin
-        .from('user_profiles')
-        .select('role, full_name')
-        .eq('id', req.user.id)
-        .single();
+      // Reuse profile resolved during protect() when available
+      let profile = req.userProfile;
+      if (!profile) {
+        const { data: fetchedProfile } = await supabaseAdmin
+          .from('user_profiles')
+          .select('role, full_name')
+          .eq('id', req.user.id)
+          .single();
+        profile = fetchedProfile || null;
+      }
 
       if (profile && roles.includes(profile.role)) {
         return next();
@@ -147,13 +153,17 @@ exports.restrictTo = (...roles) => {
       if (roles.includes('artist')) {
         const meta = req.user.user_metadata || {};
         if (meta.artist_approval_status !== 'declined') {
-          const { data: artistRows } = await supabaseAdmin
-            .from('artists')
-            .select('id, application_status, is_available, account_name, created_at')
-            .eq('user_id', req.user.id)
-            .order('created_at', { ascending: false });
-
-          const rows = Array.isArray(artistRows) ? artistRows : [];
+          let rows = Array.isArray(req.userArtists) ? req.userArtists : null;
+          if (!rows) {
+            const { data: artistRows } = await supabaseAdmin
+              .from('artists')
+              .select('id, application_status, is_available, account_name, created_at')
+              .eq('user_id', req.user.id)
+              .order('created_at', { ascending: false });
+            rows = Array.isArray(artistRows) ? artistRows : [];
+          } else {
+            rows = rows.slice().sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+          }
           const approvedArtist = rows.find(a => a.application_status === 'approved');
           const hasApprovedAccess =
             meta.artist_activated === true ||

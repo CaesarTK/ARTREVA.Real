@@ -86,6 +86,11 @@ document.addEventListener('DOMContentLoaded', () => {
             if (e.target === confirmModal) closeSettingsConfirmModal();
         });
     }
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && confirmModal && confirmModal.style.display === 'flex') {
+            closeSettingsConfirmModal();
+        }
+    });
     if (proceedConfirmBtn) {
         proceedConfirmBtn.addEventListener('click', async () => {
             const cb = pendingSettingsConfirm;
@@ -112,30 +117,49 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabProfile = document.getElementById('tab-profile');
     const tabTeam = document.getElementById('tab-team');
     const tabPlatform = document.getElementById('tab-platform');
+    const profileSection = document.getElementById('settings-profile-section');
+    const securitySection = document.getElementById('settings-security-section');
+
+    function activateSettingsTab(target) {
+        const cleanTarget = ['profile', 'security', 'team', 'platform'].includes(target) ? target : 'profile';
+        tabs.forEach(t => {
+            t.classList.toggle('active', t.getAttribute('data-tab') === cleanTarget);
+        });
+
+        if (tabProfile) tabProfile.style.display = 'none';
+        if (tabTeam) tabTeam.style.display = 'none';
+        if (tabPlatform) tabPlatform.style.display = 'none';
+
+        if (cleanTarget === 'team') {
+            if (tabTeam) tabTeam.style.display = 'grid';
+            loadAdmins();
+        } else if (cleanTarget === 'platform') {
+            if (tabPlatform) tabPlatform.style.display = 'grid';
+        } else if (cleanTarget === 'security') {
+            if (tabProfile) {
+                tabProfile.style.display = 'grid';
+                tabProfile.classList.add('single-col');
+            }
+            if (profileSection) profileSection.style.display = 'none';
+            if (securitySection) securitySection.style.display = 'block';
+        } else {
+            if (tabProfile) {
+                tabProfile.style.display = 'grid';
+                tabProfile.classList.add('single-col');
+            }
+            if (profileSection) profileSection.style.display = 'block';
+            if (securitySection) securitySection.style.display = 'none';
+        }
+    }
 
     tabs.forEach(tab => {
         tab.addEventListener('click', () => {
-            tabs.forEach(t => t.classList.remove('active'));
-            tab.classList.add('active');
-
-            const target = tab.getAttribute('data-tab');
-            if (tabProfile) tabProfile.style.display = 'none';
-            if (tabTeam) tabTeam.style.display = 'none';
-            if (tabPlatform) tabPlatform.style.display = 'none';
-
-            if (target === 'team') {
-                if (tabTeam) tabTeam.style.display = 'grid';
-                loadAdmins();
-            } else if (target === 'platform') {
-                if (tabPlatform) tabPlatform.style.display = 'grid';
-            } else {
-                if (tabProfile) tabProfile.style.display = 'grid';
-                if (target === 'security') {
-                    document.querySelector('.settings-security-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }
-            }
+            activateSettingsTab(tab.getAttribute('data-tab') || 'profile');
         });
     });
+
+    const initialTab = new URLSearchParams(window.location.search).get('tab');
+    activateSettingsTab(initialTab || 'profile');
 
     // Settings profile form
     const settingsForm = document.querySelector('#tab-profile .settings-form');
@@ -176,18 +200,24 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Security buttons
-    const manageBtn = document.querySelector('.settings-security-section .btn-manage');
+    const manageBtn = document.querySelector('#settings-security-section .btn-manage');
     if (manageBtn) {
         manageBtn.addEventListener('click', () => {
-            showProfileStatus('Two-factor authentication is enforced on administrator accounts.', false);
+            const secBanner = document.getElementById('settings-security-status');
+            if (secBanner) {
+                secBanner.textContent = 'Two-factor authentication is enforced on administrator accounts.';
+                secBanner.className = 'admin-status-banner success';
+                secBanner.style.display = 'block';
+            } else {
+                showProfileStatus('Two-factor authentication is enforced on administrator accounts.', false);
+            }
         });
     }
 
     const updatePasswordBtn = document.querySelector('.btn-update-password');
     if (updatePasswordBtn) {
         updatePasswordBtn.addEventListener('click', () => {
-            const teamTab = document.querySelector('.settings-tab[data-tab="team"]');
-            if (teamTab) teamTab.click();
+            activateSettingsTab('team');
             showAdminStatus('To rotate credentials, create or replace an administrator account below.', false);
         });
     }

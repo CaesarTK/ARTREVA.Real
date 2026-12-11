@@ -105,10 +105,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const cancelLogout = document.getElementById('cancel-admin-logout');
     const confirmLogout = document.getElementById('confirm-admin-logout');
-    if (cancelLogout) {
+    const logoutModalEl = document.getElementById('adminLogoutModal');
+    if (cancelLogout && logoutModalEl) {
         cancelLogout.addEventListener('click', () => {
-            const logoutModal = document.getElementById('adminLogoutModal');
-            if (logoutModal) logoutModal.style.display = 'none';
+            logoutModalEl.style.display = 'none';
+        });
+    }
+    if (logoutModalEl) {
+        logoutModalEl.addEventListener('click', (e) => {
+            if (e.target === logoutModalEl) logoutModalEl.style.display = 'none';
+        });
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && logoutModalEl.style.display === 'flex') {
+                logoutModalEl.style.display = 'none';
+            }
         });
     }
     if (confirmLogout) {

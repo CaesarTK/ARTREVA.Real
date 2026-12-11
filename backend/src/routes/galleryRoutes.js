@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const galleryController = require('../controllers/galleryController');
+const userGalleryController = require('../controllers/userGalleryController');
 const { protectAdmin } = require('../middleware/auth');
 const { upload } = require('../config/multer');
 
@@ -17,13 +17,15 @@ const singleGalleryImage = (req, res, next) => {
   });
 };
 
-// Public read route
-router.get('/', galleryController.getGalleryImages);
+// Public read route (strictly User Gallery)
+router.get('/', userGalleryController.getPublicUserGallery);
 
-// Admin management routes
-router.post('/', protectAdmin, singleGalleryImage, galleryController.addGalleryImage);
-router.put('/reorder', protectAdmin, galleryController.reorderGalleryImages);
-router.put('/:id', protectAdmin, singleGalleryImage, galleryController.updateGalleryImage);
-router.delete('/:id', protectAdmin, galleryController.deleteGalleryImage);
+// Admin management routes (strictly User Gallery)
+router.get('/admin', protectAdmin, userGalleryController.getAdminUserGallery);
+router.post('/', protectAdmin, singleGalleryImage, userGalleryController.addUserGalleryItem);
+router.put('/reorder', protectAdmin, userGalleryController.reorderUserGalleryItems);
+router.patch('/:id/toggle', protectAdmin, userGalleryController.toggleUserGalleryItem);
+router.put('/:id', protectAdmin, singleGalleryImage, userGalleryController.updateUserGalleryItem);
+router.delete('/:id', protectAdmin, userGalleryController.deleteUserGalleryItem);
 
 module.exports = router;

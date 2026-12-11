@@ -22,7 +22,7 @@ async function deleteWorkMetaEntry(artistId, fileId) {
   }
 }
 
-async function attachProfiles(artists) {
+async function attachProfiles(artists, prefetchedAuthUsers = null) {
   if (!Array.isArray(artists) || artists.length === 0) return artists || [];
 
   const userIds = [...new Set(artists.map(a => a.user_id).filter(Boolean))];
@@ -40,7 +40,12 @@ async function attachProfiles(artists) {
       (profiles || []).forEach(p => profileMap.set(p.id, p));
     } catch (_e) {}
 
-    if (supabaseAdmin.auth?.admin?.listUsers) {
+    if (Array.isArray(prefetchedAuthUsers)) {
+      prefetchedAuthUsers.forEach(u => {
+        emailMap.set(u.id, u.email || '');
+        avatarMap.set(u.id, u.user_metadata?.avatar_url || '');
+      });
+    } else if (supabaseAdmin.auth?.admin?.listUsers) {
       try {
         const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
         (usersData?.users || []).forEach(u => {
@@ -429,12 +434,14 @@ exports.getDashboardStats = async (req, res) => {
     ]);
 
     const adminIds = new Set((admins || []).map(a => a.id));
+    let prefetchedAuthUsers = null;
     let totalUsers = (profiles || []).filter(p => !adminIds.has(p.id)).length;
     if (supabaseAdmin.auth?.admin?.listUsers) {
       try {
         const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+        prefetchedAuthUsers = usersData?.users || [];
         const authNonAdminIds = new Set(
-          (usersData?.users || []).filter(u => !adminIds.has(u.id)).map(u => u.id)
+          prefetchedAuthUsers.filter(u => !adminIds.has(u.id)).map(u => u.id)
         );
         (profiles || []).forEach(p => {
           if (!adminIds.has(p.id)) authNonAdminIds.add(p.id);
@@ -477,7 +484,7 @@ exports.getDashboardStats = async (req, res) => {
       return sum + Number((c.unreadBy && c.unreadBy[adminId]) || 0);
     }, 0);
 
-    const enrichedRecent = await attachProfiles(artistsList.slice(0, 10));
+    const enrichedRecent = await attachProfiles(artistsList.slice(0, 10), prefetchedAuthUsers);
 
     res.set('Cache-Control', 'no-store');
     res.status(200).json({
