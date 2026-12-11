@@ -66,6 +66,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const statusFilter = document.getElementById('statusFilter');
     const refreshBtn = document.getElementById('refresh-users-btn');
 
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlRole = urlParams.get('role');
+    const urlStatus = urlParams.get('status');
+    const urlSearch = urlParams.get('search');
+    if (roleFilter && urlRole) roleFilter.value = urlRole;
+    if (statusFilter && urlStatus) statusFilter.value = urlStatus;
+    if (urlSearch) {
+        if (searchInput) searchInput.value = urlSearch;
+        if (topSearchInput) topSearchInput.value = urlSearch;
+    }
+
     if (searchInput) {
         searchInput.addEventListener('input', () => {
             if (topSearchInput) topSearchInput.value = searchInput.value;

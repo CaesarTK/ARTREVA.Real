@@ -44,8 +44,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
 
+    const urlTab = new URLSearchParams(window.location.search).get('tab');
+    if (urlTab && ['all', 'unread', 'archived'].includes(urlTab)) {
+        currentTab = urlTab;
+    }
+
     const tabs = document.querySelectorAll('.notif-tab');
     tabs.forEach(tab => {
+        tab.classList.toggle('active', (tab.getAttribute('data-tab') || 'all') === currentTab);
         tab.addEventListener('click', () => {
             tabs.forEach(t => t.classList.remove('active'));
             tab.classList.add('active');

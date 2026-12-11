@@ -20,8 +20,9 @@ router.put('/wallet/bank-account', protect, restrictTo('artist'), financeControl
 router.post('/wallet/withdraw', protect, restrictTo('artist'), financeController.requestWithdrawal);
 router.post('/wallet/withdrawals/:reference/verify', protect, restrictTo('artist'), financeController.verifyArtistWithdrawal);
 
-// Admin financial dashboard, withdrawals verification & dispute controls
+// Admin financial dashboard, CSV export, withdrawals verification & dispute controls
 router.get('/admin/finances/overview', protectAdmin, financeController.getAdminFinancialOverview);
+router.get('/admin/finances/export', protectAdmin, financeController.exportAdminFinancialReport);
 router.put('/admin/finances/commission', protectAdmin, financeController.updateCommissionRate);
 router.post('/admin/finances/disputes/:id/resolve', protectAdmin, financeController.resolveDispute);
 router.post('/admin/finances/settlements/:orderId/release', protectAdmin, financeController.adminReleaseOrderEarnings);

@@ -61,8 +61,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadDashboardOverview();
 
-    // Navigation handling
-    const navItems = document.querySelectorAll('.nav-item');
+    // Navigation handling (only intercept legacy #hash anchor links)
+    const navItems = document.querySelectorAll('.nav-item[href^="#"]');
     navItems.forEach(item => {
         item.addEventListener('click', (e) => {
             e.preventDefault();
@@ -149,7 +149,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (pendingItem) {
         pendingItem.addEventListener('click', (e) => {
             e.preventDefault();
-            window.location.href = 'admin-artists.html';
+            window.location.href = 'admin-artists.html?status=pending';
         });
     }
 

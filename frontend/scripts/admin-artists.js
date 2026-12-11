@@ -68,13 +68,19 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    loadApplications();
-
-    // Filters
+    // Filters & URL query param prefill
     const searchInput = document.getElementById('artistSearch');
     const statusFilter = document.getElementById('statusFilter');
     const specialtyFilter = document.getElementById('specialtyFilter');
     const sortFilter = document.getElementById('sortFilter');
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlStatus = urlParams.get('status');
+    const urlSearch = urlParams.get('search');
+    if (statusFilter && urlStatus) statusFilter.value = urlStatus;
+    if (searchInput && urlSearch) searchInput.value = urlSearch;
+
+    loadApplications();
 
     [searchInput, statusFilter, specialtyFilter, sortFilter].forEach(el => {
         if (!el) return;

@@ -12,6 +12,7 @@ const {
 
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
 const { _helpers: msgHelpers } = require('./messageController');
+const { computeFinancialBreakdown, buildFinancialCsvReport } = require('../utils/revenueCalculator');
 
 const COMMISSIONS_KEY = 'commissions/all.json';
 
@@ -1007,7 +1008,7 @@ exports.handlePaystackWebhook = async (req, res) => {
       });
     }
 
-    // 3. REFUND PROCESSED EVENT FROM PAYSTACK
+    // 3. REFUND PROCESSED EVENT FROM PAYSTACK (Commission Orders + Subscriptions)
     if (eventType === 'refund.processed') {
       const txRef = String(eventData.transaction_reference || eventData.reference || '').trim();
       if (txRef) {
@@ -1064,8 +1065,74 @@ exports.handlePaystackWebhook = async (req, res) => {
             amountNgn: targetSettlement.grossAmountNgn
           });
         }
+
+        // Also reconcile subscription refund if txRef belongs to an artist subscription payment
+        const subscriptionStore = require('../utils/subscriptionStore');
+        let refundedSubPayment = null;
+        await subscriptionStore.mutateSubscriptionPayments(async (list) => {
+          const idx = list.findIndex(p => p.reference === txRef);
+          if (idx === -1) return;
+          if (list[idx].status === 'refunded') return;
+          const nowIso = new Date().toISOString();
+          list[idx] = {
+            ...list[idx],
+            status: 'refunded',
+            refundedAt: nowIso,
+            updatedAt: nowIso
+          };
+          refundedSubPayment = list[idx];
+        });
+
+        if (refundedSubPayment) {
+          await ledgerStore.appendAuditLog({
+            action: 'paystack_subscription_refund_confirmed',
+            actorId: 'paystack_webhook',
+            actorRole: 'provider',
+            artistId: refundedSubPayment.artistId,
+            reference: txRef,
+            amountNgn: refundedSubPayment.amountNgn,
+            details: { planSlug: refundedSubPayment.planSlug }
+          });
+        }
       }
       return res.status(200).json({ success: true, message: 'Refund event processed' });
+    }
+
+    // 4. CHARGEBACK / DISPUTE LOST EVENT FROM PAYSTACK
+    if (eventType === 'charge.dispute.resolve' || eventType === 'charge.dispute.create') {
+      const txRef = String(
+        eventData.transaction?.reference || eventData.transaction_reference || eventData.reference || ''
+      ).trim();
+      const resolution = String(eventData.resolution || eventData.status || '').toLowerCase();
+      const isLost = eventType === 'charge.dispute.resolve' && resolution.includes('merchant-lost');
+
+      if (txRef && isLost) {
+        const subscriptionStore = require('../utils/subscriptionStore');
+        let reversedSub = null;
+        await subscriptionStore.mutateSubscriptionPayments(async (list) => {
+          const idx = list.findIndex(p => p.reference === txRef);
+          if (idx === -1 || list[idx].status === 'chargeback') return;
+          const nowIso = new Date().toISOString();
+          list[idx] = {
+            ...list[idx],
+            status: 'chargeback',
+            chargebackAt: nowIso,
+            updatedAt: nowIso
+          };
+          reversedSub = list[idx];
+        });
+        if (reversedSub) {
+          await ledgerStore.appendAuditLog({
+            action: 'paystack_subscription_chargeback',
+            actorId: 'paystack_webhook',
+            actorRole: 'provider',
+            artistId: reversedSub.artistId,
+            reference: txRef,
+            amountNgn: reversedSub.amountNgn
+          });
+        }
+      }
+      return res.status(200).json({ success: true, message: 'Charge dispute webhook processed' });
     }
 
     return res.status(200).json({ success: true, ignored: true, message: `Unhandled Paystack event ${eventType}` });
@@ -2089,98 +2156,190 @@ exports.verifyArtistWithdrawal = async (req, res) => {
 
 // ==================== ADMIN FINANCIAL CONTROLS ====================
 
-// @desc    Admin financial overview across payments, settlements, wallets, withdrawals, disputes
+async function buildAdminFinancialPayload(query = {}) {
+  const subscriptionStore = require('../utils/subscriptionStore');
+  const [
+    settings,
+    payments,
+    settlements,
+    walletsMap,
+    withdrawals,
+    disputes,
+    auditLogs,
+    orderLedgersMap,
+    storeCommissions,
+    { data: dbCommissions },
+    subscriptionPayments,
+    { data: dbArtists }
+  ] = await Promise.all([
+    ledgerStore.getSettings(),
+    ledgerStore.getAllPayments(),
+    ledgerStore.getAllEscrows(),
+    ledgerStore.getAllWallets(),
+    ledgerStore.getAllWithdrawals(),
+    ledgerStore.getAllDisputes(),
+    ledgerStore.getAuditLogs(300),
+    ledgerStore.getAllOrderLedgers(),
+    readJson(COMMISSIONS_KEY, { items: [] }),
+    supabaseAdmin.from('commissions').select('*').order('created_at', { ascending: false }),
+    subscriptionStore.getAllSubscriptionPayments(),
+    supabaseAdmin.from('artists').select('id, user_id, account_name')
+  ]);
+
+  const rawWallets = Object.values(walletsMap || {});
+  const sanitizedWallets = rawWallets.map(w => ledgerStore.sanitizeWalletForResponse(w, { includeRecipient: true, includeFullAccount: true }));
+
+  const mergedOrderMap = new Map();
+  for (const c of (dbCommissions || [])) mergedOrderMap.set(String(c.id), c);
+  for (const c of (Array.isArray(storeCommissions?.items) ? storeCommissions.items : [])) {
+    mergedOrderMap.set(String(c.id), { ...(mergedOrderMap.get(String(c.id)) || {}), ...c });
+  }
+  const commissions = Array.from(mergedOrderMap.values()).sort(
+    (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
+  );
+
+  const artistNameById = new Map();
+  for (const w of rawWallets) {
+    if (w.artistId && w.artistName) artistNameById.set(String(w.artistId), w.artistName);
+  }
+  for (const a of (dbArtists || [])) {
+    if (a.id && a.account_name && !artistNameById.has(String(a.id))) {
+      artistNameById.set(String(a.id), a.account_name);
+    }
+  }
+
+  const clientNameById = new Map();
+  for (const p of (payments || [])) {
+    if (p.clientId && p.clientName && !clientNameById.has(String(p.clientId))) {
+      clientNameById.set(String(p.clientId), p.clientName);
+    }
+  }
+
+  const breakdown = computeFinancialBreakdown({
+    payments,
+    settlements,
+    subscriptionPayments,
+    withdrawals,
+    orderLedgersMap,
+    ordersMap: mergedOrderMap,
+    artistNameById,
+    clientNameById,
+    dateFilterParams: {
+      period: query.period || 'all',
+      startDate: query.startDate || null,
+      endDate: query.endDate || null
+    }
+  });
+
+  // All-time breakdown for overall summary integrity
+  const allTimeBreakdown = query.period && query.period !== 'all'
+    ? computeFinancialBreakdown({
+        payments,
+        settlements,
+        subscriptionPayments,
+        withdrawals,
+        orderLedgersMap,
+        ordersMap: mergedOrderMap,
+        artistNameById,
+        clientNameById,
+        dateFilterParams: { period: 'all' }
+      })
+    : breakdown;
+
+  const isPendingSettlement = (s) =>
+    s.status === 'pending_earnings' || s.status === 'held' || s.status === 'release_requested' || s.status === 'on_hold_dispute';
+  const isClearedSettlement = (s) =>
+    s.status === 'eligible_for_payout' || s.status === 'released';
+
+  const summary = {
+    totalGrossPaymentsNgn: payments
+      .filter(p => p.status === 'confirmed')
+      .reduce((sum, p) => sum + Number(p.amountNgn || 0), 0),
+    totalPendingSettlementsNgn: settlements
+      .filter(isPendingSettlement)
+      .reduce((sum, e) => sum + Number(e.grossAmountNgn || 0), 0),
+    totalHeldInEscrowNgn: settlements
+      .filter(isPendingSettlement)
+      .reduce((sum, e) => sum + Number(e.grossAmountNgn || 0), 0),
+    totalReleasedNetToArtistsNgn: settlements
+      .filter(isClearedSettlement)
+      .reduce((sum, e) => sum + Number(e.artistNetAmountNgn || 0), 0),
+    totalArtrevaCommissionsNgn: allTimeBreakdown.revenueSummary.commissionRevenueNgn,
+    totalSubscriptionRevenueNgn: allTimeBreakdown.revenueSummary.subscriptionRevenueNgn,
+    totalArtrevaRevenueNgn: allTimeBreakdown.revenueSummary.totalRevenueNgn,
+    totalPendingArtistEarningsNgn: rawWallets.reduce((sum, w) => sum + Number(w.pendingEarnings || 0), 0),
+    totalAvailableArtistBalancesNgn: rawWallets.reduce((sum, w) => sum + Number(w.availableBalance || 0), 0),
+    totalWithdrawnNgn: rawWallets.reduce((sum, w) => sum + Number(w.totalWithdrawn || 0), 0),
+    openDisputesCount: disputes.filter(d => d.status === 'open').length,
+    pendingWithdrawalsCount: withdrawals.filter(w => w.status === 'Pending' || w.status === 'Processing').length
+  };
+
+  const enrichedOrders = commissions.map(c => ({
+    ...c,
+    financial: orderLedgersMap[String(c.id)] || null
+  }));
+
+  return {
+    summary,
+    dateFilter: breakdown.dateFilter,
+    revenueSummary: breakdown.revenueSummary,
+    revenueSeries: breakdown.revenueSeries,
+    commissionTransactions: breakdown.commissionTransactions,
+    subscriptionTransactions: breakdown.subscriptionTransactions,
+    refundsAndReversals: breakdown.refundsAndReversals,
+    paymentsFiltered: breakdown.paymentsFiltered,
+    withdrawalsFiltered: breakdown.withdrawalsFiltered,
+    settings,
+    providerStatus: paystackService.getProviderStatus(),
+    payments,
+    settlements,
+    escrows: settlements,
+    wallets: sanitizedWallets,
+    withdrawals,
+    disputes,
+    auditLogs,
+    orders: enrichedOrders
+  };
+}
+
+// @desc    Admin financial overview across revenue, payments, settlements, wallets, withdrawals, disputes
 // @route   GET /api/admin/finances/overview
 // @access  Private (Admin)
-exports.getAdminFinancialOverview = async (_req, res) => {
+exports.getAdminFinancialOverview = async (req, res) => {
   try {
-    const [
-      settings,
-      payments,
-      settlements,
-      walletsMap,
-      withdrawals,
-      disputes,
-      auditLogs,
-      orderLedgersMap,
-      storeCommissions,
-      { data: dbCommissions }
-    ] = await Promise.all([
-      ledgerStore.getSettings(),
-      ledgerStore.getAllPayments(),
-      ledgerStore.getAllEscrows(),
-      ledgerStore.getAllWallets(),
-      ledgerStore.getAllWithdrawals(),
-      ledgerStore.getAllDisputes(),
-      ledgerStore.getAuditLogs(200),
-      ledgerStore.getAllOrderLedgers(),
-      readJson(COMMISSIONS_KEY, { items: [] }),
-      supabaseAdmin.from('commissions').select('*').order('created_at', { ascending: false })
-    ]);
-
-    const rawWallets = Object.values(walletsMap || {});
-    const sanitizedWallets = rawWallets.map(w => ledgerStore.sanitizeWalletForResponse(w, { includeRecipient: true, includeFullAccount: true }));
-
-    const mergedOrderMap = new Map();
-    for (const c of (dbCommissions || [])) mergedOrderMap.set(String(c.id), c);
-    for (const c of (Array.isArray(storeCommissions?.items) ? storeCommissions.items : [])) {
-      mergedOrderMap.set(String(c.id), { ...(mergedOrderMap.get(String(c.id)) || {}), ...c });
-    }
-    const commissions = Array.from(mergedOrderMap.values()).sort(
-      (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
-    );
-
-    const isPendingSettlement = (s) =>
-      s.status === 'pending_earnings' || s.status === 'held' || s.status === 'release_requested' || s.status === 'on_hold_dispute';
-    const isClearedSettlement = (s) =>
-      s.status === 'eligible_for_payout' || s.status === 'released';
-
-    const summary = {
-      totalGrossPaymentsNgn: payments
-        .filter(p => p.status === 'confirmed')
-        .reduce((sum, p) => sum + Number(p.amountNgn || 0), 0),
-      totalPendingSettlementsNgn: settlements
-        .filter(isPendingSettlement)
-        .reduce((sum, e) => sum + Number(e.grossAmountNgn || 0), 0),
-      totalHeldInEscrowNgn: settlements
-        .filter(isPendingSettlement)
-        .reduce((sum, e) => sum + Number(e.grossAmountNgn || 0), 0),
-      totalReleasedNetToArtistsNgn: settlements
-        .filter(isClearedSettlement)
-        .reduce((sum, e) => sum + Number(e.artistNetAmountNgn || 0), 0),
-      totalArtrevaCommissionsNgn: settlements
-        .filter(isClearedSettlement)
-        .reduce((sum, e) => sum + Number(e.commissionAmountNgn || 0), 0),
-      totalPendingArtistEarningsNgn: rawWallets.reduce((sum, w) => sum + Number(w.pendingEarnings || 0), 0),
-      totalAvailableArtistBalancesNgn: rawWallets.reduce((sum, w) => sum + Number(w.availableBalance || 0), 0),
-      totalWithdrawnNgn: rawWallets.reduce((sum, w) => sum + Number(w.totalWithdrawn || 0), 0),
-      openDisputesCount: disputes.filter(d => d.status === 'open').length,
-      pendingWithdrawalsCount: withdrawals.filter(w => w.status === 'Pending' || w.status === 'Processing').length
-    };
-
-    const enrichedOrders = commissions.map(c => ({
-      ...c,
-      financial: orderLedgersMap[String(c.id)] || null
-    }));
-
+    const payload = await buildAdminFinancialPayload(req.query || {});
     res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
-      summary,
-      settings,
-      providerStatus: paystackService.getProviderStatus(),
-      payments,
-      settlements,
-      escrows: settlements,
-      wallets: sanitizedWallets,
-      withdrawals,
-      disputes,
-      auditLogs,
-      orders: enrichedOrders
+      ...payload
     });
   } catch (error) {
     console.error('Admin financial overview error:', error);
     res.status(500).json({ success: false, message: 'Error loading financial overview' });
+  }
+};
+
+// @desc    Export verified financial revenue and transactions CSV report
+// @route   GET /api/admin/finances/export
+// @access  Private (Admin)
+exports.exportAdminFinancialReport = async (req, res) => {
+  try {
+    const query = req.query || {};
+    const section = String(query.section || 'overview').toLowerCase();
+    const payload = await buildAdminFinancialPayload(query);
+    const csv = buildFinancialCsvReport({
+      section,
+      breakdown: payload,
+      summary: payload.summary
+    });
+    const stamp = new Date().toISOString().slice(0, 10);
+    res.set('Content-Type', 'text/csv; charset=utf-8');
+    res.set('Content-Disposition', `attachment; filename="artreva-finance-${section}-${stamp}.csv"`);
+    res.set('Cache-Control', 'no-store');
+    res.status(200).send(csv);
+  } catch (error) {
+    console.error('Export admin financial report error:', error);
+    res.status(500).json({ success: false, message: 'Error exporting financial report' });
   }
 };
 

@@ -2161,3 +2161,13 @@ body.atelier-page .bank-cat-btn.active {
     letter-spacing: 0.04em;
 }
 
+@media (max-width: 768px) {
+    body.atelier-page .atelier-btn,
+    body.atelier-page .atelier-topbar-cta,
+    body.atelier-page .tab-btn,
+    body.atelier-page .sub-plan-footer button {
+        min-height: 44px;
+    }
+}
+
+

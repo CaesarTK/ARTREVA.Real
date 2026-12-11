@@ -4,7 +4,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Finances &amp; Safety - Artreva Admin</title>
-    <link rel="stylesheet" href="../styles/admin-dashboard.css?v=2">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../styles/admin-dashboard.css?v=3">
 </head>
 <body>
     <!-- Sidebar -->
@@ -103,7 +106,7 @@
 
     <main class="main-content">
         <header class="top-bar">
-            <h2 class="page-title">Paystack Finances &amp; Trust Safety</h2>
+            <h2 class="page-title">Finance Management &amp; Trust Safety</h2>
             <div class="top-bar-actions">
                 <button type="button" class="btn-view" id="refresh-finances-btn">Refresh Data</button>
                 <button type="button" class="notification-btn">
@@ -123,63 +126,159 @@
         <div class="dashboard-content">
             <div class="artists-header">
                 <div>
-                    <h1 class="page-main-title">Financial &amp; Safety Operations</h1>
-                    <p class="page-subtitle">Monitor Paystack customer payments, pending artist earnings, available balances, commissions, withdrawals, disputes, and safety reports</p>
+                    <h1 class="page-main-title">Artreva Revenue &amp; Financial Operations</h1>
+                    <p class="page-subtitle">Real-time breakdown of Artreva Commission Revenue, Reva Pro Subscription Revenue, customer settlements, artist withdrawals, refunds, and trust safety</p>
+                </div>
+                <div class="revenue-export-controls">
+                    <select id="export-section-select" class="filter-select" aria-label="Choose financial report section">
+                        <option value="all">Full Financial Report</option>
+                        <option value="overview">Revenue Summary + Breakdowns</option>
+                        <option value="commissions">Commission Transactions</option>
+                        <option value="subscriptions">Subscription Transactions</option>
+                        <option value="withdrawals">Artist Payouts &amp; Withdrawals</option>
+                        <option value="payments">Customer Payments</option>
+                        <option value="refunds">Refunds &amp; Reversals</option>
+                    </select>
+                    <button type="button" class="btn-primary" id="export-csv-btn">Export CSV Report</button>
                 </div>
             </div>
 
             <div id="admin-finance-banner" class="admin-feedback-banner"></div>
 
-            <!-- Summary Metrics -->
-            <div class="finance-stats-grid">
-                <div class="finance-stat-card">
-                    <div class="stat-label">Gross Customer Payments</div>
-                    <div class="stat-value" id="fin-gross-payments">₦0</div>
-                    <div class="finance-stat-sub">Confirmed via Paystack</div>
+            <!-- Date Range Filter Bar -->
+            <section class="revenue-filter-bar" aria-label="Revenue Date Range Filter">
+                <div class="revenue-filter-presets" id="revenue-period-presets">
+                    <button type="button" class="rev-period-btn active" data-period="all">All Time</button>
+                    <button type="button" class="rev-period-btn" data-period="today">Today</button>
+                    <button type="button" class="rev-period-btn" data-period="7d">Last 7 Days</button>
+                    <button type="button" class="rev-period-btn" data-period="30d">Last 30 Days</button>
+                    <button type="button" class="rev-period-btn" data-period="this_month">This Month</button>
+                    <button type="button" class="rev-period-btn" data-period="last_month">Last Month</button>
+                    <button type="button" class="rev-period-btn" data-period="this_year">This Year</button>
+                    <button type="button" class="rev-period-btn" data-period="custom">Custom Range</button>
                 </div>
-                <div class="finance-stat-card">
-                    <div class="stat-label">Pending Order Settlements</div>
-                    <div class="stat-value" id="fin-escrow-held">₦0</div>
-                    <div class="finance-stat-sub">Awaiting delivery &amp; customer confirmation</div>
+                <div class="revenue-filter-meta">
+                    <div id="revenue-custom-range-inputs" class="revenue-custom-inputs" style="display:none;">
+                        <input type="date" id="rev-start-date" aria-label="Start date">
+                        <span>to</span>
+                        <input type="date" id="rev-end-date" aria-label="End date">
+                        <button type="button" class="btn-view" id="apply-custom-range-btn">Apply</button>
+                    </div>
+                    <span class="revenue-period-badge" id="revenue-active-period-label">Period: All Time</span>
                 </div>
-                <div class="finance-stat-card">
-                    <div class="stat-label">Pending Artist Earnings</div>
-                    <div class="stat-value" id="fin-pending-earnings">₦0</div>
-                    <div class="finance-stat-sub">Awaiting completion &amp; confirmation</div>
+            </section>
+
+            <!-- Prominent 3 Revenue Summary Cards -->
+            <section class="revenue-hero-grid" aria-label="Artreva Revenue Breakdown">
+                <article class="revenue-hero-card commission">
+                    <div class="rev-card-top">
+                        <span class="rev-card-kicker">Source 1 · Completed Sales</span>
+                        <span class="rev-card-badge" id="rev-commission-tx-badge">0 transactions</span>
+                    </div>
+                    <h2 class="rev-card-title">Commission Revenue</h2>
+                    <div class="rev-card-amount" id="rev-commission-total">₦0</div>
+                    <p class="rev-card-note">Collected from completed, non-refunded artwork orders using each transaction's locked rate (5% Free · 3% Reva Pro).</p>
+                </article>
+
+                <article class="revenue-hero-card subscription">
+                    <div class="rev-card-top">
+                        <span class="rev-card-kicker">Source 2 · Reva Pro Plans</span>
+                        <span class="rev-card-badge" id="rev-subscription-tx-badge">0 payments</span>
+                    </div>
+                    <h2 class="rev-card-title">Subscription Revenue</h2>
+                    <div class="rev-card-amount" id="rev-subscription-total">₦0</div>
+                    <p class="rev-card-note">Verified Reva Pro payments only. Excludes free 1-month trials, pending/failed attempts, and refunded/reversed charges.</p>
+                </article>
+
+                <article class="revenue-hero-card total-featured">
+                    <div class="rev-card-top">
+                        <span class="rev-card-kicker">Combined Platform Earnings</span>
+                        <span class="rev-card-formula">Commission + Subscription</span>
+                    </div>
+                    <h2 class="rev-card-title">Total Artreva Revenue</h2>
+                    <div class="rev-card-amount" id="rev-total-revenue">₦0</div>
+                    <div class="rev-split-bar" aria-hidden="true">
+                        <div class="rev-split-comm" id="rev-split-comm-bar" style="width:50%;"></div>
+                        <div class="rev-split-sub" id="rev-split-sub-bar" style="width:50%;"></div>
+                    </div>
+                    <p class="rev-card-note" id="rev-total-share-note">Excludes gross customer artwork payouts, pending artist earnings, and withdrawable artist wallet balances.</p>
+                </article>
+            </section>
+
+            <!-- Revenue Analytics Chart -->
+            <section class="revenue-chart-card" aria-label="Revenue Analytics Over Time">
+                <div class="revenue-chart-header">
+                    <div>
+                        <h3>Revenue Analytics</h3>
+                        <p class="revenue-chart-sub">Commission Revenue, Subscription Revenue, and Combined Total Revenue over the selected period</p>
+                    </div>
+                    <div class="revenue-chart-legend">
+                        <span class="legend-item"><i class="legend-swatch comm"></i>Commission</span>
+                        <span class="legend-item"><i class="legend-swatch sub"></i>Subscription</span>
+                        <span class="legend-item"><i class="legend-swatch total"></i>Total Revenue</span>
+                    </div>
                 </div>
-                <div class="finance-stat-card">
-                    <div class="stat-label">Available Artist Balances</div>
-                    <div class="stat-value" id="fin-available-balances">₦0</div>
-                    <div class="finance-stat-sub">Eligible for artist Paystack withdrawal</div>
+                <div class="revenue-chart-stage" id="revenue-analytics-chart">
+                    <div class="empty-chart-state"><p>Loading revenue analytics...</p></div>
                 </div>
-                <div class="finance-stat-card">
-                    <div class="stat-label">Artreva Commissions</div>
-                    <div class="stat-value" id="fin-commissions">₦0</div>
-                    <div class="finance-stat-sub">Deducted on confirmed completion</div>
+            </section>
+
+            <!-- Customer Custody, Artist Wallets & Operational Risk Metrics -->
+            <section class="finance-custody-section" aria-label="Customer Escrow and Artist Balances">
+                <div class="finance-section-heading">
+                    <h3>Customer Payments, Artist Custody &amp; Platform Operations</h3>
+                    <p>Tracks customer order volume, held settlements, artist earnings owed, withdrawals, disputes, and safety reports (tracked separately from Artreva Revenue).</p>
                 </div>
-                <div class="finance-stat-card">
-                    <div class="stat-label">Cleared Net to Artists</div>
-                    <div class="stat-value" id="fin-released-net">₦0</div>
-                    <div class="finance-stat-sub" id="fin-withdrawn-sub">Withdrawn: ₦0</div>
+                <div class="finance-stats-grid">
+                    <div class="finance-stat-card">
+                        <div class="stat-label">Gross Customer Payments</div>
+                        <div class="stat-value" id="fin-gross-payments">₦0</div>
+                        <div class="finance-stat-sub">Total paid by customers (all time)</div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="stat-label">Pending Order Settlements</div>
+                        <div class="stat-value" id="fin-escrow-held">₦0</div>
+                        <div class="finance-stat-sub">Awaiting delivery &amp; customer confirmation</div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="stat-label">Pending Artist Earnings</div>
+                        <div class="stat-value" id="fin-pending-earnings">₦0</div>
+                        <div class="finance-stat-sub">Awaiting completion &amp; confirmation</div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="stat-label">Available Artist Balances</div>
+                        <div class="stat-value" id="fin-available-balances">₦0</div>
+                        <div class="finance-stat-sub">Eligible for artist Paystack withdrawal</div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="stat-label">All-Time Commissions</div>
+                        <div class="stat-value" id="fin-commissions">₦0</div>
+                        <div class="finance-stat-sub">Deducted on confirmed completion</div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="stat-label">Cleared Net to Artists</div>
+                        <div class="stat-value" id="fin-released-net">₦0</div>
+                        <div class="finance-stat-sub" id="fin-withdrawn-sub">Withdrawn: ₦0</div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="stat-label">Open Disputes</div>
+                        <div class="stat-value" id="fin-open-disputes">0</div>
+                        <div class="finance-stat-sub">Payout eligibility paused</div>
+                    </div>
+                    <div class="finance-stat-card">
+                        <div class="stat-label">Safety Reports</div>
+                        <div class="stat-value" id="fin-open-reports">0</div>
+                        <div class="finance-stat-sub" id="fin-acks-sub">0 policy acknowledgements</div>
+                    </div>
                 </div>
-                <div class="finance-stat-card">
-                    <div class="stat-label">Open Disputes</div>
-                    <div class="stat-value" id="fin-open-disputes">0</div>
-                    <div class="finance-stat-sub">Payout eligibility paused</div>
-                </div>
-                <div class="finance-stat-card">
-                    <div class="stat-label">Safety Reports</div>
-                    <div class="stat-value" id="fin-open-reports">0</div>
-                    <div class="finance-stat-sub" id="fin-acks-sub">0 policy acknowledgements</div>
-                </div>
-            </div>
+            </section>
 
             <!-- Commission & Paystack Integration Panels -->
             <div class="finance-controls-grid">
                 <div class="finance-panel-card">
-                    <h3>Artreva Commission Rate</h3>
+                    <h3>Artreva Default Commission Rate</h3>
                     <p style="font-size:0.86rem;color:var(--text-gray);margin-bottom:0.85rem;">
-                        Deducted when the customer confirms artwork delivery and satisfaction. Example: at 10%, a ₦100,000 order yields ₦10,000 to Artreva and ₦90,000 to the artist.
+                        Plan rates apply per tier (5% Reva Free, 3% Reva Pro). This default setting acts as fallback for legacy or uncategorised orders.
                     </p>
                     <form id="commission-rate-form" style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
                         <input type="number" id="commission-rate-input" min="0" max="50" step="0.5" value="10" style="width:120px;padding:0.6rem 0.85rem;border:1px solid #D1D5DB;border-radius:10px;font-size:0.95rem;" required>
@@ -191,7 +290,7 @@
                 <div class="finance-panel-card">
                     <h3>Paystack Payment &amp; Payout Integration</h3>
                     <p style="font-size:0.86rem;color:var(--text-gray);margin-bottom:0.5rem;">
-                        Customer payments, Nigerian bank verification, transfer recipients, and artist withdrawals run via Paystack. Webhook endpoint: <code>/api/payments/webhook</code>
+                        Customer payments, Reva Pro subscriptions, Nigerian bank verification, transfer recipients, and artist withdrawals run via Paystack. Webhook endpoint: <code>/api/payments/webhook</code>
                     </p>
                     <div id="admin-provider-status-box" class="finance-provider-box">
                         Checking Paystack configuration...
@@ -199,15 +298,36 @@
                 </div>
             </div>
 
-            <!-- Tabs -->
-            <div class="finance-tabs-bar">
-                <button type="button" class="finance-tab-btn active" data-fin-tab="payments">Customer Payments</button>
+            <!-- Organized Transaction Breakdown Tabs -->
+            <div class="finance-tabs-bar" role="tablist" aria-label="Financial breakdown sections">
+                <button type="button" class="finance-tab-btn active" data-fin-tab="commission-tx">Commission Transactions</button>
+                <button type="button" class="finance-tab-btn" data-fin-tab="subscription-tx">Subscription Transactions</button>
+                <button type="button" class="finance-tab-btn" data-fin-tab="withdrawals">Artist Payouts &amp; Withdrawals</button>
+                <button type="button" class="finance-tab-btn" data-fin-tab="payments">Customer Payments</button>
+                <button type="button" class="finance-tab-btn" data-fin-tab="refunds">Refunds &amp; Reversals</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="escrows">Order Settlements</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="wallets">Artist Wallets &amp; Banks</button>
-                <button type="button" class="finance-tab-btn" data-fin-tab="withdrawals">Withdrawals</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="disputes">Disputes</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="safety">Off-Platform Safety</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="audit">Audit Log</button>
+            </div>
+
+            <!-- Breakdown Table Search / Filter Toolbar -->
+            <div class="finance-table-toolbar" id="finance-table-toolbar">
+                <div class="search-filter">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                    </svg>
+                    <input type="search" id="finance-table-search" placeholder="Search by reference, artist, customer, order ID, or plan...">
+                </div>
+                <select id="finance-table-status" class="filter-select" aria-label="Filter transactions by status">
+                    <option value="">All Statuses</option>
+                    <option value="confirmed">Confirmed / Settled</option>
+                    <option value="pending">Pending / Waiting</option>
+                    <option value="failed">Failed / Rejected / Refunded</option>
+                </select>
+                <span class="finance-row-count" id="finance-table-count">0 records</span>
             </div>
 
             <!-- Active Tab Table Container -->
@@ -306,7 +426,8 @@
         </div>
     </div>
 
+    <script src="../scripts/admin-shell.js"></script>
     <script src="../scripts/admin-notifications-bell.js"></script>
-    <script src="../scripts/admin-finances.js?v=2"></script>
+    <script src="../scripts/admin-finances.js?v=3"></script>
 </body>
 </html>

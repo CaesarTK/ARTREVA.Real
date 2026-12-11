@@ -1,15 +1,18 @@
 /* Color Variables */
 :root {
-    --navy: #2B2D42;
-    --cream: #F5E6D3;
+    --navy: #191B28;
+    --cream: #FAF7F2;
     --orange: #D94F30;
     --yellow: #F4C430;
     --yellow-light: #F9DDA4;
-    --purple-light: #E6E6FA;
+    --purple-light: #F3EFE7;
     --white: #FFFFFF;
-    --text-dark: #2B2D42;
-    --text-gray: #6B6B7B;
-    --border-color: #4A5568;
+    --text-dark: #191B28;
+    --text-gray: #5A5E6E;
+    --border-color: #CEC6B8;
+    --border-hairline: #E5DFD5;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 /* Reset and Base Styles */
@@ -20,43 +23,55 @@
 }
 
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--cream);
     color: var(--text-dark);
     min-height: 100vh;
     padding-bottom: 80px;
+    -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+    outline: 2px solid var(--orange);
+    outline-offset: 2px;
 }
 
 /* Dashboard Container */
 .dashboard-container {
-    max-width: 100%;
+    max-width: 1240px;
+    margin: 0 auto;
     min-height: 100vh;
 }
 
 /* Header Section */
 .dashboard-header {
     background-color: var(--cream);
-    padding: 2rem 1.5rem;
+    padding: 1.5rem clamp(1rem, 3vw, 1.5rem);
 }
 
 .header-card {
-    background-color: var(--navy);
-    border-radius: 20px;
-    padding: 2.5rem 2rem;
+    background: linear-gradient(155deg, #191B28 0%, #24273A 100%);
+    border-radius: 18px;
+    padding: 2rem clamp(1.25rem, 3vw, 2rem);
     color: var(--white);
+    box-shadow: 0 10px 28px rgba(25, 27, 40, 0.12);
 }
 
 .logo {
-    font-size: 1.5rem;
+    font-family: var(--font-display);
+    font-size: 1.45rem;
     font-weight: 700;
     color: var(--yellow);
-    margin-bottom: 1.5rem;
+    margin-bottom: 1rem;
+    letter-spacing: -0.02em;
 }
 
 .header-title {
-    font-size: 2rem;
-    line-height: 1.2;
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-size: clamp(1.65rem, 3vw, 2.1rem);
+    line-height: 1.18;
+    font-weight: 600;
+    letter-spacing: -0.02em;
 }
 
 /* Search Section */
@@ -2589,3 +2604,26 @@ body {
     border-color: #FDE68A;
     color: #92400E;
 }
+
+/* Atelier Visual Unification & Ergonomics */
+.section-heading,
+.studio-card h2,
+.studio-card h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.015em;
+}
+
+.artist-card-price,
+.wallet-stat-value,
+.studio-stat-value {
+    font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 768px) {
+    .tab-btn,
+    .top-pop-btn-apply,
+    .top-pop-btn-cancel {
+        min-height: 44px;
+    }
+}
+
