@@ -12,6 +12,7 @@ router.post('/subscriptions/webhook', financeController.handlePaystackWebhook);
 
 // Authenticated approved artist subscription endpoints
 router.get('/subscriptions/me', protect, restrictTo('artist'), subscriptionController.getMySubscription);
+router.post('/subscriptions/acknowledge-trial-welcome', protect, restrictTo('artist'), subscriptionController.acknowledgeTrialWelcome);
 router.post('/subscriptions/select-free', protect, restrictTo('artist'), subscriptionController.selectFreePlan);
 router.post('/subscriptions/checkout', protect, restrictTo('artist'), subscriptionController.initializeSubscriptionCheckout);
 router.get('/subscriptions/payments/verify/:reference', protect, restrictTo('artist'), subscriptionController.verifyMySubscriptionPayment);

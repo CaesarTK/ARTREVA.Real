@@ -60,16 +60,18 @@ async function ensureAppDataBucket() {
 async function readJson(key, fallbackValue = null) {
   const safeKey = sanitizeKey(key);
   if (!isSupabaseConfigured) {
-    if (memoryStore.has(safeKey)) {
-      return JSON.parse(JSON.stringify(memoryStore.get(safeKey)));
+    const localDir = getLocalStoreBaseDir();
+    const memKey = `${localDir}::${safeKey}`;
+    if (memoryStore.has(memKey)) {
+      return JSON.parse(JSON.stringify(memoryStore.get(memKey)));
     }
     try {
-      const filePath = path.join(getLocalStoreBaseDir(), safeKey);
+      const filePath = path.join(localDir, safeKey);
       if (fs.existsSync(filePath)) {
         const raw = fs.readFileSync(filePath, 'utf8');
         if (raw) {
           const parsed = JSON.parse(raw);
-          memoryStore.set(safeKey, parsed);
+          memoryStore.set(memKey, parsed);
           return JSON.parse(JSON.stringify(parsed));
         }
       }
@@ -128,10 +130,12 @@ async function readJson(key, fallbackValue = null) {
 async function writeJson(key, value) {
   const safeKey = sanitizeKey(key);
   if (!isSupabaseConfigured) {
+    const localDir = getLocalStoreBaseDir();
+    const memKey = `${localDir}::${safeKey}`;
     const cloned = JSON.parse(JSON.stringify(value));
-    memoryStore.set(safeKey, cloned);
+    memoryStore.set(memKey, cloned);
     try {
-      const filePath = path.join(getLocalStoreBaseDir(), safeKey);
+      const filePath = path.join(localDir, safeKey);
       const parent = path.dirname(filePath);
       if (!fs.existsSync(parent)) {
         fs.mkdirSync(parent, { recursive: true });

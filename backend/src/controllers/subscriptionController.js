@@ -237,13 +237,21 @@ exports.getMySubscription = async (req, res) => {
       subscription: context.subscription,
       activePlan: context.activePlan,
       effectiveTier: context.effectiveTier,
+      isTrial: context.isTrial,
+      trialDaysRemaining: context.trialDaysRemaining,
+      trialStartDate: context.trialStartDate,
+      trialExpiryDate: context.trialExpiryDate,
+      shouldShowTrialWelcomePopup: context.shouldShowTrialWelcomePopup,
+      commissionRatePercent: context.commissionRatePercent,
       permissions: context.permissions,
       usage,
       plans,
       settings: {
         allowSelfDowngrade: settings.allowSelfDowngrade,
         renewalReminderDays: settings.renewalReminderDays,
-        gracePeriodDays: settings.gracePeriodDays
+        gracePeriodDays: settings.gracePeriodDays,
+        trialEnabled: settings.trialEnabled,
+        trialDurationDays: settings.trialDurationDays
       },
       paymentHistory,
       providerStatus: paystackService.getProviderStatus()
@@ -253,6 +261,40 @@ exports.getMySubscription = async (req, res) => {
     res.status(500).json({
       success: false,
       message: 'Unable to load your subscription details'
+    });
+  }
+};
+
+// @desc    Acknowledge one-time free Reva Pro trial welcome popup
+// @route   POST /api/subscriptions/acknowledge-trial-welcome
+// @access  Private (Artist)
+exports.acknowledgeTrialWelcome = async (req, res) => {
+  try {
+    const artist = await resolveArtistForUser(req.user.id);
+    if (!artist || artist.application_status !== 'approved') {
+      return res.status(403).json({
+        success: false,
+        message: 'Only approved artists can acknowledge the welcome trial notice.'
+      });
+    }
+
+    const result = await subscriptionStore.acknowledgeTrialWelcome(artist.id, req.user.id);
+    if (!result.ok) {
+      return res.status(404).json({
+        success: false,
+        message: result.message || 'Subscription record not found.'
+      });
+    }
+
+    res.status(200).json({
+      success: true,
+      subscription: result.subscription
+    });
+  } catch (error) {
+    console.error('Acknowledge trial welcome error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Unable to save welcome acknowledgement'
     });
   }
 };
@@ -713,6 +755,10 @@ exports.getAdminSubscriptionOverview = async (_req, res) => {
         planSlug,
         planName: matchedPlan?.name || (planSlug === 'unassigned' ? 'Not Selected' : planSlug),
         status: sub?.status || (settings.autoAssignFreeOnApproval ? 'active' : 'unassigned'),
+        isTrial: Boolean(sub?.isTrial && sub?.status === 'trialing'),
+        trialUsed: Boolean(sub?.trialUsed),
+        trialStartDate: sub?.trialStartDate || null,
+        trialExpiryDate: sub?.trialExpiryDate || null,
         startDate: sub?.startDate || null,
         expiryDate: sub?.expiryDate || null,
         autoRenew: Boolean(sub?.autoRenew),
@@ -730,7 +776,8 @@ exports.getAdminSubscriptionOverview = async (_req, res) => {
     const summary = {
       totalApprovedArtists: approvedArtists.length,
       freeArtistsCount: artistSubscriptions.filter(a => a.planSlug === 'free' && a.status === 'active').length,
-      revaProActiveCount: artistSubscriptions.filter(a => a.planSlug === 'reva_pro' && a.status === 'active').length,
+      revaProActiveCount: artistSubscriptions.filter(a => a.planSlug === 'reva_pro' && (a.status === 'active' || a.status === 'trialing')).length,
+      revaProTrialCount: artistSubscriptions.filter(a => a.planSlug === 'reva_pro' && a.isTrial && a.status === 'trialing').length,
       revaPremiumActiveCount: artistSubscriptions.filter(a => a.planSlug === 'reva_premium' && a.status === 'active').length,
       totalSubscriptionRevenueNgn,
       confirmedPaymentsCount: confirmedPayments.length,

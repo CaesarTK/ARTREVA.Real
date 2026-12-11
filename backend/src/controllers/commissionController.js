@@ -296,11 +296,23 @@ exports.getMyCommissions = async (req, res) => {
 // @access  Private (Artist)
 exports.getArtistCommissions = async (req, res) => {
   try {
-    const [allItems, orderLedgers, settings] = await Promise.all([
+    const subscriptionStore = require('../utils/subscriptionStore');
+    const [allItems, orderLedgers, settings, artistRes] = await Promise.all([
       readCommissionsList(),
       ledgerStore.getAllOrderLedgers(),
-      ledgerStore.getSettings()
+      ledgerStore.getSettings(),
+      supabaseAdmin
+        .from('artists')
+        .select('id, application_status')
+        .eq('user_id', req.user.id)
+        .order('created_at', { ascending: false })
     ]);
+
+    const artistList = Array.isArray(artistRes?.data) ? artistRes.data : [];
+    const artist = artistList.find(a => a.application_status === 'approved') || artistList[0] || null;
+    const commissionRatePercent = artist
+      ? await subscriptionStore.getArtistEffectiveCommissionRate(artist.id, req.user.id)
+      : settings.commissionRatePercent;
 
     const items = allItems
       .filter(c => c.artist_user_id === req.user.id)
@@ -313,7 +325,7 @@ exports.getArtistCommissions = async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
-      commissionRatePercent: settings.commissionRatePercent,
+      commissionRatePercent,
       commissions: items
     });
   } catch (error) {

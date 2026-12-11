@@ -287,6 +287,7 @@ CREATE TABLE IF NOT EXISTS public.subscription_plans (
     description TEXT DEFAULT '',
     price_ngn NUMERIC(12,2),
     duration_days INTEGER CHECK (duration_days IS NULL OR duration_days > 0),
+    commission_rate_percent NUMERIC(5,2),
     benefits JSONB NOT NULL DEFAULT '[]'::jsonb,
     limitations JSONB NOT NULL DEFAULT '[]'::jsonb,
     permissions JSONB NOT NULL DEFAULT '{}'::jsonb,
@@ -317,7 +318,13 @@ CREATE TABLE IF NOT EXISTS public.artist_subscriptions (
     plan_id UUID REFERENCES public.subscription_plans(id),
     plan_slug TEXT NOT NULL CHECK (plan_slug IN ('free', 'reva_pro', 'reva_premium')),
     status TEXT NOT NULL DEFAULT 'active'
-        CHECK (status IN ('active', 'cancelled', 'expired', 'pending')),
+        CHECK (status IN ('active', 'trialing', 'cancelled', 'expired', 'pending')),
+    is_trial BOOLEAN NOT NULL DEFAULT false,
+    trial_used BOOLEAN NOT NULL DEFAULT false,
+    trial_start_date TIMESTAMP WITH TIME ZONE,
+    trial_expiry_date TIMESTAMP WITH TIME ZONE,
+    trial_welcome_acknowledged_at TIMESTAMP WITH TIME ZONE,
+    downgraded_from_trial_at TIMESTAMP WITH TIME ZONE,
     start_date TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
     expiry_date TIMESTAMP WITH TIME ZONE,
     auto_renew BOOLEAN NOT NULL DEFAULT true,
@@ -377,12 +384,27 @@ CREATE TABLE IF NOT EXISTS public.subscription_settings (
     allow_self_downgrade BOOLEAN NOT NULL DEFAULT true,
     grace_period_days INTEGER NOT NULL DEFAULT 0 CHECK (grace_period_days >= 0),
     renewal_reminder_days INTEGER NOT NULL DEFAULT 5 CHECK (renewal_reminder_days >= 0),
+    trial_enabled BOOLEAN NOT NULL DEFAULT true,
+    trial_duration_days INTEGER NOT NULL DEFAULT 30 CHECK (trial_duration_days > 0),
     updated_by UUID,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 ALTER TABLE public.subscription_settings ENABLE ROW LEVEL SECURITY;
+
+-- Non-destructive incremental column upgrades for existing deployments
+ALTER TABLE public.subscription_plans ADD COLUMN IF NOT EXISTS commission_rate_percent NUMERIC(5,2);
+ALTER TABLE public.artist_subscriptions ADD COLUMN IF NOT EXISTS is_trial BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.artist_subscriptions ADD COLUMN IF NOT EXISTS trial_used BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.artist_subscriptions ADD COLUMN IF NOT EXISTS trial_start_date TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.artist_subscriptions ADD COLUMN IF NOT EXISTS trial_expiry_date TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.artist_subscriptions ADD COLUMN IF NOT EXISTS trial_welcome_acknowledged_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.artist_subscriptions ADD COLUMN IF NOT EXISTS downgraded_from_trial_at TIMESTAMP WITH TIME ZONE;
+ALTER TABLE public.artist_subscriptions DROP CONSTRAINT IF EXISTS artist_subscriptions_status_check;
+ALTER TABLE public.artist_subscriptions ADD CONSTRAINT artist_subscriptions_status_check CHECK (status IN ('active', 'trialing', 'cancelled', 'expired', 'pending'));
+ALTER TABLE public.subscription_settings ADD COLUMN IF NOT EXISTS trial_enabled BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE public.subscription_settings ADD COLUMN IF NOT EXISTS trial_duration_days INTEGER NOT NULL DEFAULT 30;
 
 CREATE INDEX IF NOT EXISTS idx_artist_subscriptions_artist ON public.artist_subscriptions(artist_id);
 CREATE INDEX IF NOT EXISTS idx_artist_subscriptions_plan ON public.artist_subscriptions(plan_slug);

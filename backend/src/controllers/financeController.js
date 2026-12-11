@@ -705,7 +705,11 @@ exports.initializePaystackCheckout = async (req, res) => {
       });
     }
 
-    const settings = await ledgerStore.getSettings();
+    const subscriptionStore = require('../utils/subscriptionStore');
+    const artistCommissionRatePercent = await subscriptionStore.getArtistEffectiveCommissionRate(
+      commission.artist_id,
+      commission.artist_user_id
+    );
     const paymentRef = ledgerStore.generateReference('PAY');
     const settlementRef = ledgerStore.generateReference('STL');
     const origin = getRequestOrigin(req);
@@ -751,7 +755,7 @@ exports.initializePaystackCheckout = async (req, res) => {
           orderId: String(orderId),
           agreedAmountNgn: agreedAmount,
           partialPaymentAllowed: false,
-          commissionPercentOnCompletion: settings.commissionRatePercent
+          commissionPercentOnCompletion: artistCommissionRatePercent
         }
       });
     }
@@ -792,6 +796,7 @@ exports.initializePaystackCheckout = async (req, res) => {
         artistId: commission.artist_id,
         artistUserId: commission.artist_user_id,
         grossAmountNgn: agreedAmount,
+        lockedCommissionRatePercent: artistCommissionRatePercent,
         commissionRatePercent: null,
         commissionAmountNgn: 0,
         artistNetAmountNgn: 0,
@@ -1206,9 +1211,11 @@ async function releaseOrderEarningsToAvailable(orderId, actorId, actorRole) {
       return { ok: false, status: 404, message: 'Order settlement record not found' };
     }
 
-    const settings = await ledgerStore.getSettings();
+    const subscriptionStore = require('../utils/subscriptionStore');
     const grossAmountNgn = Number(settlement.grossAmountNgn);
-    const commissionRatePercent = Number(settlement.lockedCommissionRatePercent ?? settings.commissionRatePercent);
+    const commissionRatePercent = settlement.lockedCommissionRatePercent !== null && settlement.lockedCommissionRatePercent !== undefined
+      ? Number(settlement.lockedCommissionRatePercent)
+      : await subscriptionStore.getArtistEffectiveCommissionRate(settlement.artistId, settlement.artistUserId);
     const commissionAmountNgn = Math.round((grossAmountNgn * commissionRatePercent) / 100);
     const artistNetAmountNgn = Math.max(0, grossAmountNgn - commissionAmountNgn);
     const releasedAt = new Date().toISOString();
@@ -1494,7 +1501,8 @@ exports.getMyWallet = async (req, res) => {
         }
       : null;
 
-    const [wallet, allWithdrawals, settings] = await Promise.all([
+    const subscriptionStore = require('../utils/subscriptionStore');
+    const [wallet, allWithdrawals, commissionRatePercent] = await Promise.all([
       ledgerStore.ensureArtistWallet(
         artist.id,
         req.user.id,
@@ -1502,7 +1510,7 @@ exports.getMyWallet = async (req, res) => {
         fallbackBank
       ),
       ledgerStore.getAllWithdrawals(),
-      ledgerStore.getSettings()
+      subscriptionStore.getArtistEffectiveCommissionRate(artist.id, req.user.id)
     ]);
 
     const withdrawals = allWithdrawals
@@ -1514,7 +1522,7 @@ exports.getMyWallet = async (req, res) => {
       success: true,
       wallet: ledgerStore.sanitizeWalletForResponse(wallet, { includeRecipient: true }),
       withdrawals,
-      commissionRatePercent: settings.commissionRatePercent,
+      commissionRatePercent,
       providerStatus: paystackService.getProviderStatus()
     });
   } catch (error) {

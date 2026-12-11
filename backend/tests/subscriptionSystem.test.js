@@ -52,7 +52,11 @@ function cleanupIsolatedStoreDir({ prevDir, tempDir }) {
   fs.rmSync(tempDir, { recursive: true, force: true });
 }
 
-test('default plans do not invent Reva Pro price/duration/benefits and lock Reva Premium as Coming Soon', async () => {
+const adminController = require('../src/controllers/adminController');
+const commissionController = require('../src/controllers/commissionController');
+const { readJson, writeJson, sanitizeKey } = require('../src/utils/appStore');
+
+test('default plans configure Free (10/1/5%), Reva Pro (25/3/3% monthly, editable price), and Reva Premium Coming Soon', async () => {
   const storeEnv = createIsolatedStoreDir();
   try {
     const plansRes = createMockRes();
@@ -68,12 +72,19 @@ test('default plans do not invent Reva Pro price/duration/benefits and lock Reva
     const premium = plans.find(p => p.slug === 'reva_premium');
 
     assert.equal(free.priceNgn, 0);
+    assert.equal(free.durationDays, null);
     assert.equal(free.isFree, true);
     assert.equal(free.isActive, true);
+    assert.equal(free.permissions.maxPortfolioWorks, 10);
+    assert.equal(free.permissions.maxActiveCommissions, 1);
+    assert.equal(free.permissions.commissionRatePercent, 5);
 
     assert.equal(pro.priceNgn, null);
-    assert.equal(pro.durationDays, null);
-    assert.deepEqual(pro.benefits, []);
+    assert.equal(pro.durationDays, 30);
+    assert.equal(pro.billingInterval, 'monthly');
+    assert.equal(pro.permissions.maxPortfolioWorks, 25);
+    assert.equal(pro.permissions.maxActiveCommissions, 3);
+    assert.equal(pro.permissions.commissionRatePercent, 3);
     assert.equal(pro.isConfigured, false);
 
     assert.equal(premium.comingSoon, true);
@@ -410,6 +421,262 @@ test('artist subscription lifecycle, Paystack verification, webhooks, permission
     paystackService.verifyWebhookSignature = origVerifySig;
     paystackService.isConfigured = origIsConfigured;
     paystackService.getProviderStatus = origGetStatus;
+    cleanupIsolatedStoreDir(storeEnv);
+  }
+});
+
+test('approval activates one-month Reva Pro trial, shows welcome popup once, enforces 25/3/3%, and auto-downgrades safely on expiry', async () => {
+  const storeEnv = createIsolatedStoreDir();
+  const origFrom = supabaseAdmin.from;
+  const origAuthAdmin = supabaseAdmin.auth.admin;
+
+  const artistId = 'trial-artist-001';
+  const userId = 'trial-user-001';
+  const portfolioWorks = Array.from({ length: 12 }, (_, idx) => ({
+    id: `pf-trial-${idx + 1}`,
+    artist_id: artistId,
+    file_path: `/uploads/w${idx + 1}.jpg`,
+    file_type: 'image'
+  }));
+  const mockArtist = {
+    id: artistId,
+    user_id: userId,
+    artist_name: 'Adaobi Art',
+    account_name: 'Adaobi Eze',
+    application_status: 'pending',
+    is_available: true,
+    portfolio_files: portfolioWorks
+  };
+
+  try {
+    supabaseAdmin.from = (table) => {
+      if (table === 'artists') {
+        return {
+          select() { return this; },
+          update(patch) {
+            Object.assign(mockArtist, patch);
+            return this;
+          },
+          eq() { return this; },
+          order() { return this; },
+          single() { return Promise.resolve({ data: { ...mockArtist, portfolio_files: [...portfolioWorks] }, error: null }); },
+          then(resolve) {
+            return Promise.resolve({ data: [{ ...mockArtist, portfolio_files: [...portfolioWorks] }], error: null }).then(resolve);
+          }
+        };
+      }
+      if (table === 'user_profiles') {
+        return {
+          update() { return { eq: async () => ({ error: null }) }; },
+          select() { return this; },
+          in() { return Promise.resolve({ data: [], error: null }); }
+        };
+      }
+      if (table === 'messages') {
+        return { insert: async () => ({ error: null }) };
+      }
+      return origFrom.call(supabaseAdmin, table);
+    };
+    supabaseAdmin.auth.admin = {
+      getUserById: async () => ({ data: { user: { id: userId, user_metadata: {} } }, error: null }),
+      updateUserById: async () => ({ error: null })
+    };
+
+    // 1. Admin approves artist -> activates 1-month Reva Pro trial once
+    const approveRes = createMockRes();
+    await adminController.approveArtistApplication(
+      { admin: { id: 'admin-1' }, params: { id: artistId } },
+      approveRes
+    );
+    assert.equal(approveRes.statusCode, 200);
+    assert.equal(approveRes.body.trialActivated, true);
+    assert.equal(approveRes.body.subscription.planSlug, 'reva_pro');
+    assert.equal(approveRes.body.subscription.status, 'trialing');
+    assert.equal(approveRes.body.subscription.isTrial, true);
+    assert.equal(approveRes.body.subscription.trialUsed, true);
+
+    const reqArtist = {
+      user: { id: userId, email: 'adaobi@example.com', role: 'artist', user_metadata: { full_name: 'Adaobi Eze' } }
+    };
+
+    // 2. First dashboard access sees welcome popup flag + 30 days remaining + 25/3/3% limits
+    const firstMeRes = createMockRes();
+    await subscriptionController.getMySubscription(reqArtist, firstMeRes);
+    assert.equal(firstMeRes.statusCode, 200);
+    assert.equal(firstMeRes.body.isTrial, true);
+    assert.equal(firstMeRes.body.shouldShowTrialWelcomePopup, true);
+    assert.ok(firstMeRes.body.trialDaysRemaining >= 29 && firstMeRes.body.trialDaysRemaining <= 30);
+    assert.equal(firstMeRes.body.commissionRatePercent, 3);
+    assert.equal(firstMeRes.body.permissions.maxPortfolioWorks, 25);
+    assert.equal(firstMeRes.body.permissions.maxActiveCommissions, 3);
+
+    // 3. Acknowledge welcome popup -> never shown again
+    const ackRes = createMockRes();
+    await subscriptionController.acknowledgeTrialWelcome(reqArtist, ackRes);
+    assert.equal(ackRes.statusCode, 200);
+    assert.ok(ackRes.body.subscription.trialWelcomeAcknowledgedAt);
+
+    const secondMeRes = createMockRes();
+    await subscriptionController.getMySubscription(reqArtist, secondMeRes);
+    assert.equal(secondMeRes.body.shouldShowTrialWelcomePopup, false);
+
+    // 4. Repeat approval never grants a second trial
+    const secondApprove = await subscriptionStore.activateApprovalTrialOrDefault(artistId, userId, 'admin-1');
+    assert.equal(secondApprove.activatedTrial, false);
+    assert.equal(secondApprove.preserved, true);
+
+    // 5. Seed 2 active commissions & 1 pending commission (allowed under trial max 3; 2 active + accepting 3rd works? Let's test after expiry too)
+    await writeJson('commissions/all.json', {
+      items: [
+        { id: 'c1', artist_id: artistId, artist_user_id: userId, client_id: 'u1', status: 'in-progress', created_at: '2026-12-01T00:00:00Z' },
+        { id: 'c2', artist_id: artistId, artist_user_id: userId, client_id: 'u2', status: 'accepted', created_at: '2026-12-02T00:00:00Z' },
+        { id: 'c3', artist_id: artistId, artist_user_id: userId, client_id: 'u3', status: 'pending', created_at: '2026-12-03T00:00:00Z' }
+      ]
+    });
+
+    const commRateDuringTrialRes = createMockRes();
+    await commissionController.getArtistCommissions(reqArtist, commRateDuringTrialRes);
+    assert.equal(commRateDuringTrialRes.statusCode, 200);
+    assert.equal(commRateDuringTrialRes.body.commissionRatePercent, 3);
+
+    // 6. Expire the trial -> auto-downgrades to Free (10 uploads, 1 active order, 5% commission)
+    //    without deleting existing 12 artworks or interrupting the 2 existing active orders
+    const subsData = await readJson('subscriptions/artists.json', { subscriptions: {} });
+    const pastIso = new Date(Date.now() - 3600 * 1000).toISOString();
+    subsData.subscriptions[artistId].expiryDate = pastIso;
+    subsData.subscriptions[artistId].trialExpiryDate = pastIso;
+    await writeJson('subscriptions/artists.json', subsData);
+
+    const afterExpiryMe = createMockRes();
+    await subscriptionController.getMySubscription(reqArtist, afterExpiryMe);
+    assert.equal(afterExpiryMe.statusCode, 200);
+    assert.equal(afterExpiryMe.body.effectiveTier, 'free');
+    assert.equal(afterExpiryMe.body.isTrial, false);
+    assert.equal(afterExpiryMe.body.subscription.planSlug, 'free');
+    assert.equal(afterExpiryMe.body.subscription.trialUsed, true);
+    assert.ok(afterExpiryMe.body.subscription.downgradedFromTrialAt);
+    assert.equal(afterExpiryMe.body.commissionRatePercent, 5);
+    assert.equal(afterExpiryMe.body.permissions.maxPortfolioWorks, 10);
+    assert.equal(afterExpiryMe.body.permissions.maxActiveCommissions, 1);
+
+    // Existing 12 artworks untouched; existing 2 active commissions untouched
+    assert.equal(portfolioWorks.length, 12);
+    const commAfterExpiry = await readJson('commissions/all.json', { items: [] });
+    assert.equal(commAfterExpiry.items.filter(c => c.status === 'in-progress' || c.status === 'accepted').length, 2);
+
+    // New upload blocked by Free limit (12 >= 10)
+    const uploadBlockedRes = createMockRes();
+    await artistController.uploadArtistWork(
+      {
+        user: reqArtist.user,
+        file: { originalname: 'extra.jpg', mimetype: 'image/jpeg', size: 512, buffer: Buffer.from('img') },
+        body: { category: 'Portraits', size: 'A4', description: 'Blocked upload' }
+      },
+      uploadBlockedRes
+    );
+    assert.equal(uploadBlockedRes.statusCode, 403);
+    assert.equal(uploadBlockedRes.body.code, 'SUBSCRIPTION_PORTFOLIO_LIMIT');
+
+    // Accepting a NEW pending commission blocked by Free limit (2 active >= 1)
+    const acceptBlockedRes = createMockRes();
+    await commissionController.updateCommissionStatus(
+      { user: reqArtist.user, params: { id: 'c3' }, body: { status: 'accepted' } },
+      acceptBlockedRes
+    );
+    assert.equal(acceptBlockedRes.statusCode, 403);
+    assert.equal(acceptBlockedRes.body.code, 'SUBSCRIPTION_COMMISSION_LIMIT');
+
+    // Notification inviting artist to subscribe to Reva Pro was saved, and NO payments were auto-created
+    const notifs = await readJson(`notifications/${sanitizeKey(userId)}.json`, { items: [] });
+    assert.ok(notifs.items.some(n => n.type === 'subscription_trial_ended'));
+    const payments = await subscriptionStore.getAllSubscriptionPayments();
+    assert.equal(payments.length, 0);
+  } finally {
+    supabaseAdmin.from = origFrom;
+    supabaseAdmin.auth.admin = origAuthAdmin;
+    cleanupIsolatedStoreDir(storeEnv);
+  }
+});
+
+test('subscribing during active trial transitions smoothly to paid Reva Pro and preserves remaining trial days, and admin trial settings apply to new approvals', async () => {
+  const storeEnv = createIsolatedStoreDir();
+  const origIsConfigured = paystackService.isConfigured;
+  const origVerifyTx = paystackService.verifyTransaction;
+
+  try {
+    // 1. Admin configures monthly Reva Pro price (₦12,000) and custom trial duration (21 days)
+    const updProRes = createMockRes();
+    await subscriptionController.adminUpdatePlan(
+      {
+        admin: { id: 'admin-1' },
+        params: { slug: 'reva_pro' },
+        body: { priceNgn: 12000, durationDays: 30, commissionRatePercent: 3 }
+      },
+      updProRes
+    );
+    assert.equal(updProRes.statusCode, 200);
+
+    const setRes = createMockRes();
+    await subscriptionController.adminUpdateSettings(
+      {
+        admin: { id: 'admin-1' },
+        body: { trialEnabled: true, trialDurationDays: 21 }
+      },
+      setRes
+    );
+    assert.equal(setRes.statusCode, 200);
+    assert.equal(setRes.body.settings.trialDurationDays, 21);
+
+    const artistId = 'smooth-artist-1';
+    const userId = 'smooth-user-1';
+    const trialStart = await subscriptionStore.activateApprovalTrialOrDefault(artistId, userId, 'admin-1');
+    assert.equal(trialStart.activatedTrial, true);
+    const trialExpiryMs = new Date(trialStart.subscription.expiryDate).getTime();
+
+    // 2. Artist subscribes to Reva Pro while trial is still active
+    const proPlan = await subscriptionStore.getPlanBySlug('reva_pro');
+    const payRef = 'ART-SUB-TRIAL-UPGRADE-1';
+    await subscriptionStore.mutateSubscriptionPayments(async (list) => {
+      list.unshift({
+        id: 'pay-1',
+        reference: payRef,
+        artistId,
+        userId,
+        artistName: 'Test Artist',
+        artistEmail: 'test@example.com',
+        planId: proPlan.id,
+        planSlug: 'reva_pro',
+        planName: 'Reva Pro',
+        durationDays: 30,
+        amountNgn: 12000,
+        currency: 'NGN',
+        status: 'awaiting_paystack_confirmation',
+        createdAt: new Date().toISOString()
+      });
+    });
+
+    const confirmed = await subscriptionController.confirmSubscriptionPaystackPayment(
+      payRef,
+      { id: 555, status: 'success', currency: 'NGN', amount: 12000 * 100, channel: 'card' },
+      'artist_verify'
+    );
+    assert.equal(confirmed.ok, true);
+    assert.equal(confirmed.subscription.status, 'active');
+    assert.equal(confirmed.subscription.isTrial, false);
+    assert.equal(confirmed.subscription.trialUsed, true);
+    // Paid expiry extends beyond the remaining trial expiry date (+30d on top of remaining 21d)
+    const paidExpiryMs = new Date(confirmed.subscription.expiryDate).getTime();
+    assert.ok(paidExpiryMs >= trialExpiryMs + 29 * 86400000);
+
+    // 3. Disabling trial in Admin assigns Free on new artist approval
+    await subscriptionStore.updateSettings({ trialEnabled: false }, 'admin-1');
+    const freeOnlyRes = await subscriptionStore.activateApprovalTrialOrDefault('no-trial-artist', 'no-trial-user', 'admin-1');
+    assert.equal(freeOnlyRes.activatedTrial, false);
+    assert.equal(freeOnlyRes.subscription.planSlug, 'free');
+    assert.equal(freeOnlyRes.subscription.isTrial, false);
+  } finally {
+    paystackService.isConfigured = origIsConfigured;
+    paystackService.verifyTransaction = origVerifyTx;
     cleanupIsolatedStoreDir(storeEnv);
   }
 });

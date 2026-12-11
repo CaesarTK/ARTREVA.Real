@@ -116,7 +116,7 @@ function renderSummaryStats() {
     setText('sub-stat-approved', String(s.totalApprovedArtists || 0));
     setText('sub-stat-free', String(s.freeArtistsCount || 0));
     setText('sub-stat-pro', String(s.revaProActiveCount || 0));
-    setText('sub-stat-premium-sub', `Reva Premium active: ${Number(s.revaPremiumActiveCount || 0)}`);
+    setText('sub-stat-premium-sub', `${Number(s.revaProTrialCount || 0)} on free trial · Reva Premium: ${Number(s.revaPremiumActiveCount || 0)}`);
     setText('sub-stat-revenue', formatNaira(s.totalSubscriptionRevenueNgn || 0));
     setText('sub-stat-payments-sub', `${Number(s.confirmedPaymentsCount || 0)} verified · ${Number(s.pendingPaymentsCount || 0)} pending`);
 }
@@ -143,10 +143,11 @@ function renderPlansTab(container) {
     container.innerHTML = `
         <div class="sub-admin-plans-grid">
             ${plans.map(plan => {
-                const subCount = artists.filter(a => a.planSlug === plan.slug && a.status === 'active').length;
+                const subCount = artists.filter(a => a.planSlug === plan.slug && (a.status === 'active' || a.status === 'trialing')).length;
                 const isPremium = plan.slug === 'reva_premium';
                 const isComingSoon = isPremium && (plan.comingSoon || !plan.isLaunched);
                 const perm = plan.permissions || {};
+                const settings = subOverview.settings || {};
 
                 let statusBadge = '';
                 if (isComingSoon) {
@@ -177,7 +178,7 @@ function renderPlansTab(container) {
 
                         ${plan.slug === 'reva_pro' && !plan.isConfigured ? `
                             <div class="sub-admin-notice warn">
-                                Reva Pro has no price or duration set yet. Define the price, duration, and benefits below before artists can upgrade.
+                                Monthly Reva Pro price is not set yet (${settings.trialEnabled !== false ? `${Number(settings.trialDurationDays || 30)}-day free trial is active for newly approved artists` : 'free trial disabled'}). Set the monthly price below to enable paid upgrades.
                             </div>
                         ` : ''}
 
@@ -193,18 +194,18 @@ function renderPlansTab(container) {
 
                         <div class="sub-admin-row-2">
                             <div class="sub-admin-field">
-                                <label>Price (₦ NGN)</label>
+                                <label>${plan.isFree ? 'Price (₦0 Free Forever)' : 'Monthly Price (₦ NGN)'}</label>
                                 <input type="number" name="priceNgn" min="100" step="100"
                                     value="${plan.isFree ? '0' : (plan.priceNgn !== null && plan.priceNgn !== undefined ? escapeHtml(String(plan.priceNgn)) : '')}"
                                     ${plan.isFree ? 'disabled' : ''}
-                                    placeholder="${plan.isFree ? '0' : 'Set price in ₦'}">
+                                    placeholder="${plan.isFree ? '0' : 'Set monthly price in ₦'}">
                             </div>
                             <div class="sub-admin-field">
-                                <label>Duration (Days)</label>
+                                <label>${plan.isFree ? 'Renewal' : 'Duration (Days · Monthly = 30)'}</label>
                                 <input type="number" name="durationDays" min="1" max="3650" step="1"
                                     value="${plan.isFree ? '' : (plan.durationDays !== null && plan.durationDays !== undefined ? escapeHtml(String(plan.durationDays)) : '')}"
                                     ${plan.isFree ? 'disabled' : ''}
-                                    placeholder="${plan.isFree ? 'No expiry' : 'e.g. 30'}">
+                                    placeholder="${plan.isFree ? 'None (Free forever)' : '30'}">
                             </div>
                         </div>
 
@@ -219,16 +220,20 @@ function renderPlansTab(container) {
                         </div>
 
                         <div class="sub-admin-perms-box">
-                            <div class="sub-admin-perms-title">Server-Enforced Permissions &amp; Limits</div>
+                            <div class="sub-admin-perms-title">Server-Enforced Permissions, Limits &amp; Commission Fee</div>
                             <div class="sub-admin-row-2">
                                 <div class="sub-admin-field" style="margin-bottom:0.5rem;">
-                                    <label>Max Portfolio Works (blank = unlimited)</label>
+                                    <label>Max Artwork Uploads (blank = unlimited)</label>
                                     <input type="number" name="maxPortfolioWorks" min="1" step="1" value="${perm.maxPortfolioWorks ? escapeHtml(String(perm.maxPortfolioWorks)) : ''}" placeholder="Unlimited">
                                 </div>
                                 <div class="sub-admin-field" style="margin-bottom:0.5rem;">
-                                    <label>Max Active Commissions (blank = unlimited)</label>
+                                    <label>Max Simultaneous Active Orders (blank = unlimited)</label>
                                     <input type="number" name="maxActiveCommissions" min="1" step="1" value="${perm.maxActiveCommissions ? escapeHtml(String(perm.maxActiveCommissions)) : ''}" placeholder="Unlimited">
                                 </div>
+                            </div>
+                            <div class="sub-admin-field" style="margin-bottom:0.65rem;">
+                                <label>Platform Commission Fee on Sales (%)</label>
+                                <input type="number" name="commissionRatePercent" min="0" max="50" step="0.5" value="${perm.commissionRatePercent !== null && perm.commissionRatePercent !== undefined ? escapeHtml(String(perm.commissionRatePercent)) : ''}" placeholder="${plan.slug === 'free' ? '5' : (plan.slug === 'reva_pro' ? '3' : 'e.g. 2')}">
                             </div>
                             <div class="sub-admin-checks">
                                 <label><input type="checkbox" name="allowVideoUploads" ${perm.allowVideoUploads !== false ? 'checked' : ''}> Allow video portfolio uploads</label>
@@ -288,14 +293,19 @@ function collectPlanPayloadFromForm(slug, form) {
         .map(s => s.trim())
         .filter(Boolean);
 
+    const commRateRaw = val('commissionRatePercent')?.value;
+    const commissionRatePercent = (commRateRaw !== '' && commRateRaw !== undefined) ? Number(commRateRaw) : null;
+
     const payload = {
         name: val('name')?.value.trim(),
         description: val('description')?.value.trim() || '',
         benefits: splitLines(val('benefits')?.value),
         limitations: splitLines(val('limitations')?.value),
+        commissionRatePercent,
         permissions: {
             maxPortfolioWorks: val('maxPortfolioWorks')?.value ? Number(val('maxPortfolioWorks').value) : null,
             maxActiveCommissions: val('maxActiveCommissions')?.value ? Number(val('maxActiveCommissions').value) : null,
+            commissionRatePercent,
             allowVideoUploads: Boolean(val('allowVideoUploads')?.checked),
             priorityVisibility: Boolean(val('priorityVisibility')?.checked)
         }
@@ -458,22 +468,31 @@ function renderSubscribedArtistsTab(container) {
                 <tbody>
                     ${filtered.length === 0 ? `
                         <tr><td colspan="7" style="text-align:center;color:var(--text-gray);padding:2rem;">No approved artists match this filter.</td></tr>
-                    ` : filtered.map(a => `
+                    ` : filtered.map(a => {
+                        const isActiveOrTrial = a.status === 'active' || a.status === 'trialing';
+                        const statusText = a.isTrial ? 'free trial' : a.status;
+                        const renewalText = a.planSlug === 'free'
+                            ? 'None (Free forever)'
+                            : (a.isTrial
+                                ? `Free trial (ends ${formatDate(a.trialExpiryDate || a.expiryDate)})`
+                                : (a.cancelAtPeriodEnd ? 'Cancels at expiry' : (a.autoRenew ? 'Auto-renew' : 'Manual')));
+                        return `
                         <tr>
                             <td>
                                 <strong>${escapeHtml(a.artistName)}</strong>
                                 <div style="font-size:0.8rem;color:var(--text-gray);">${escapeHtml(a.artistEmail || a.state || '')}</div>
                             </td>
-                            <td><strong>${escapeHtml(a.planName)}</strong></td>
-                            <td><span class="sub-admin-pill ${escapeHtml(a.status === 'active' ? 'active' : 'inactive')}">${escapeHtml(a.status)}</span></td>
+                            <td><strong>${escapeHtml(a.planName)}${a.isTrial ? ' (Trial)' : ''}</strong></td>
+                            <td><span class="sub-admin-pill ${escapeHtml(isActiveOrTrial ? 'active' : 'inactive')}">${escapeHtml(statusText)}</span></td>
                             <td>${formatDate(a.startDate)}</td>
-                            <td>${a.planSlug === 'free' ? 'No expiry' : formatDate(a.expiryDate)}</td>
-                            <td>${a.planSlug === 'free' ? '—' : (a.cancelAtPeriodEnd ? 'Cancels at expiry' : (a.autoRenew ? 'Auto-renew' : 'Manual'))}</td>
+                            <td>${a.planSlug === 'free' ? 'No expiry' : formatDate(a.trialExpiryDate || a.expiryDate)}</td>
+                            <td>${escapeHtml(renewalText)}</td>
                             <td>
                                 <button type="button" class="btn-view sub-assign-artist-btn" data-artist-id="${escapeHtml(a.artistId)}" data-artist-name="${escapeHtml(a.artistName)}">Assign Plan</button>
                             </td>
                         </tr>
-                    `).join('')}
+                    `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -677,8 +696,12 @@ function renderSettingsTab(container) {
                 <form id="sub-settings-form">
                     <div class="sub-admin-checks" style="margin-bottom:1rem;">
                         <label>
+                            <input type="checkbox" id="set-trial-enabled" ${s.trialEnabled !== false ? 'checked' : ''}>
+                            Automatically activate free Reva Pro trial for newly approved artists
+                        </label>
+                        <label>
                             <input type="checkbox" id="set-auto-free" ${s.autoAssignFreeOnApproval !== false ? 'checked' : ''}>
-                            Automatically assign Free Plan when an artist application is approved
+                            Fallback to Free Plan on approval when trial is disabled
                         </label>
                         <label>
                             <input type="checkbox" id="set-self-downgrade" ${s.allowSelfDowngrade !== false ? 'checked' : ''}>
@@ -687,13 +710,17 @@ function renderSettingsTab(container) {
                     </div>
                     <div class="sub-admin-row-2">
                         <div class="sub-admin-field">
-                            <label for="set-grace-days">Expiry Grace Period (Days)</label>
-                            <input type="number" id="set-grace-days" min="0" max="60" value="${escapeHtml(String(s.gracePeriodDays ?? 0))}" required>
+                            <label for="set-trial-duration-days">Free Trial Duration (Days · 1 month = 30)</label>
+                            <input type="number" id="set-trial-duration-days" min="1" max="365" value="${escapeHtml(String(s.trialDurationDays ?? 30))}" required>
                         </div>
                         <div class="sub-admin-field">
-                            <label for="set-reminder-days">Renewal Reminder Window (Days)</label>
-                            <input type="number" id="set-reminder-days" min="0" max="30" value="${escapeHtml(String(s.renewalReminderDays ?? 5))}" required>
+                            <label for="set-grace-days">Paid Plan Expiry Grace Period (Days)</label>
+                            <input type="number" id="set-grace-days" min="0" max="60" value="${escapeHtml(String(s.gracePeriodDays ?? 0))}" required>
                         </div>
+                    </div>
+                    <div class="sub-admin-field">
+                        <label for="set-reminder-days">Renewal Reminder Window (Days)</label>
+                        <input type="number" id="set-reminder-days" min="0" max="30" value="${escapeHtml(String(s.renewalReminderDays ?? 5))}" required>
                     </div>
                     <button type="submit" class="btn-primary" id="save-sub-settings-btn" style="padding:0.65rem 1.2rem;">Save Settings</button>
                 </form>
@@ -727,6 +754,8 @@ function renderSettingsTab(container) {
                     'Authorization': `Bearer ${token}`
                 },
                 body: JSON.stringify({
+                    trialEnabled: Boolean(document.getElementById('set-trial-enabled')?.checked),
+                    trialDurationDays: Number(document.getElementById('set-trial-duration-days')?.value || 30),
                     autoAssignFreeOnApproval: Boolean(document.getElementById('set-auto-free')?.checked),
                     allowSelfDowngrade: Boolean(document.getElementById('set-self-downgrade')?.checked),
                     gracePeriodDays: Number(document.getElementById('set-grace-days')?.value || 0),

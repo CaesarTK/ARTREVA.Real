@@ -311,15 +311,18 @@ exports.approveArtistApplication = async (req, res) => {
     });
 
     const subscriptionStore = require('../utils/subscriptionStore');
-    await subscriptionStore.getArtistSubscription(updatedArtist.id, {
-      autoAssignFree: true,
-      userId: artist.user_id
-    });
+    const trialResult = await subscriptionStore.activateApprovalTrialOrDefault(
+      updatedArtist.id,
+      artist.user_id,
+      req.admin?.id || req.user?.id || 'admin'
+    );
 
     res.status(200).json({
       success: true,
       message: 'Artist application approved. Approval notification sent to user.',
-      artist: updatedArtist
+      artist: updatedArtist,
+      subscription: trialResult?.subscription || null,
+      trialActivated: Boolean(trialResult?.activatedTrial)
     });
   } catch (error) {
     console.error('Approve application error:', error);

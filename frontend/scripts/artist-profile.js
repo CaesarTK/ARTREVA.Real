@@ -2131,49 +2131,90 @@ function initSubscriptionModal() {
     const closeBtn = document.getElementById('close-cancel-sub-modal');
     const keepBtn = document.getElementById('keep-sub-modal-btn');
     const confirmBtn = document.getElementById('confirm-cancel-sub-btn');
-    if (!modal) return;
+    if (modal) {
+        const closeModal = () => {
+            modal.style.display = 'none';
+        };
 
-    const closeModal = () => {
-        modal.style.display = 'none';
-    };
+        if (closeBtn) closeBtn.addEventListener('click', closeModal);
+        if (keepBtn) keepBtn.addEventListener('click', closeModal);
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) closeModal();
+        });
 
-    if (closeBtn) closeBtn.addEventListener('click', closeModal);
-    if (keepBtn) keepBtn.addEventListener('click', closeModal);
-    modal.addEventListener('click', (e) => {
-        if (e.target === modal) closeModal();
-    });
-
-    if (confirmBtn) {
-        confirmBtn.addEventListener('click', async () => {
-            const token = getCleanToken();
-            if (!token) {
-                redirectToSignin('Please sign in again.');
-                return;
-            }
-            const origText = confirmBtn.textContent;
-            confirmBtn.disabled = true;
-            confirmBtn.textContent = 'Cancelling...';
-            try {
-                const res = await fetch(`${API_URL}/subscriptions/cancel`, {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                const data = await res.json().catch(() => ({}));
-                if (handleAuthFailure(res, data)) return;
-                if (!res.ok || !data.success) {
-                    showBanner(data.message || 'Unable to cancel subscription.', true);
+        if (confirmBtn) {
+            confirmBtn.addEventListener('click', async () => {
+                const token = getCleanToken();
+                if (!token) {
+                    redirectToSignin('Please sign in again.');
                     return;
                 }
-                closeModal();
-                showBanner(data.message || 'Subscription renewal cancelled.', false);
-                await loadArtistSubscription();
-            } catch (_err) {
-                showBanner('Unable to connect to server.', true);
-            } finally {
-                confirmBtn.disabled = false;
-                confirmBtn.textContent = origText;
-            }
-        });
+                const origText = confirmBtn.textContent;
+                confirmBtn.disabled = true;
+                confirmBtn.textContent = 'Cancelling...';
+                try {
+                    const res = await fetch(`${API_URL}/subscriptions/cancel`, {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    const data = await res.json().catch(() => ({}));
+                    if (handleAuthFailure(res, data)) return;
+                    if (!res.ok || !data.success) {
+                        showBanner(data.message || 'Unable to cancel subscription.', true);
+                        return;
+                    }
+                    closeModal();
+                    showBanner(data.message || 'Subscription renewal cancelled.', false);
+                    await loadArtistSubscription();
+                } catch (_err) {
+                    showBanner('Unable to connect to server.', true);
+                } finally {
+                    confirmBtn.disabled = false;
+                    confirmBtn.textContent = origText;
+                }
+            });
+        }
+    }
+
+    const trialModal = document.getElementById('trialWelcomeModal');
+    const startExploringBtn = document.getElementById('confirm-trial-welcome-btn');
+    if (trialModal && startExploringBtn) {
+        startExploringBtn.addEventListener('click', () => acknowledgeAndCloseTrialWelcome(startExploringBtn));
+    }
+}
+
+function openTrialWelcomeModal() {
+    const modal = document.getElementById('trialWelcomeModal');
+    if (!modal || modal.style.display === 'flex') return;
+    modal.style.display = 'flex';
+    document.body.style.overflow = 'hidden';
+}
+
+async function acknowledgeAndCloseTrialWelcome(btn) {
+    const modal = document.getElementById('trialWelcomeModal');
+    const token = getCleanToken();
+    const origText = btn ? btn.textContent : 'START EXPLORING';
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Opening Studio...';
+    }
+    try {
+        if (token) {
+            await fetch(`${API_URL}/subscriptions/acknowledge-trial-welcome`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            }).catch(() => {});
+        }
+        if (artistSubscriptionState) {
+            artistSubscriptionState.shouldShowTrialWelcomePopup = false;
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = origText;
+        }
+        if (modal) modal.style.display = 'none';
+        document.body.style.overflow = '';
     }
 }
 
@@ -2228,7 +2269,13 @@ async function loadArtistSubscription() {
             return;
         }
         artistSubscriptionState = data;
+        if (typeof data.commissionRatePercent === 'number') {
+            artistCommissionRatePercent = data.commissionRatePercent;
+        }
         renderArtistSubscription(data);
+        if (data.shouldShowTrialWelcomePopup) {
+            openTrialWelcomeModal();
+        }
     } catch (_err) {
         if (summaryEl) {
             summaryEl.innerHTML = '<div style="color:#991B1B;font-size:0.9rem;">Unable to connect to subscription service right now.</div>';
@@ -2253,12 +2300,22 @@ function renderArtistSubscription(data) {
 
     const currentSlug = sub?.planSlug || activePlan?.slug || 'unassigned';
     const currentName = activePlan?.name || sub?.planName || (currentSlug === 'free' ? 'Free' : 'Not Selected');
-    const isPaidActive = currentSlug !== 'free' && currentSlug !== 'unassigned' && sub?.status === 'active';
+    const isTrialActive = Boolean(data.isTrial || (sub?.isTrial && sub?.status === 'trialing'));
+    const trialDaysRemaining = Number(data.trialDaysRemaining || 0);
+    const trialExpiryIso = data.trialExpiryDate || sub?.trialExpiryDate || sub?.expiryDate || null;
+    const isPaidActive = currentSlug !== 'free' && currentSlug !== 'unassigned' && sub?.status === 'active' && !isTrialActive;
+    const commissionFeePercent = Number.isFinite(Number(data.commissionRatePercent))
+        ? Number(data.commissionRatePercent)
+        : (Number.isFinite(Number(permissions.commissionRatePercent)) ? Number(permissions.commissionRatePercent) : 5);
 
     if (pillEl) {
-        pillEl.textContent = currentSlug === 'free'
-            ? 'Using Free Plan'
-            : `${currentName} · ${sub?.status === 'active' ? 'Active' : (sub?.status || 'Inactive')}`;
+        if (isTrialActive) {
+            pillEl.textContent = `${currentName} Free Trial · ${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'} left`;
+        } else if (currentSlug === 'free') {
+            pillEl.textContent = 'Using Free Plan';
+        } else {
+            pillEl.textContent = `${currentName} · ${sub?.status === 'active' ? 'Active' : (sub?.status || 'Inactive')}`;
+        }
     }
 
     if (noticeEl) {
@@ -2285,6 +2342,9 @@ function renderArtistSubscription(data) {
         if (!sub || currentSlug === 'unassigned') {
             statusLabel = 'Not Selected';
             statusClass = '';
+        } else if (isTrialActive) {
+            statusLabel = `Free Trial · ${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'} left`;
+            statusClass = 'trialing';
         } else if (sub.status === 'expired') {
             statusLabel = 'Expired';
             statusClass = 'expired';
@@ -2298,13 +2358,17 @@ function renderArtistSubscription(data) {
 
         const startText = sub?.startDate ? formatSubDate(sub.startDate) : '—';
         const expiryText = currentSlug === 'free'
-            ? 'No expiry (Free Plan)'
-            : (sub?.expiryDate ? formatSubDate(sub.expiryDate) : '—');
+            ? 'No expiry (Free forever)'
+            : (isTrialActive && trialExpiryIso
+                ? formatSubDate(trialExpiryIso)
+                : (sub?.expiryDate ? formatSubDate(sub.expiryDate) : '—'));
         const renewalText = currentSlug === 'free'
-            ? 'No renewal fee'
-            : (sub?.cancelAtPeriodEnd
-                ? `Ends on ${expiryText}`
-                : (sub?.autoRenew ? `Renews ${expiryText}` : `Manual renewal by ${expiryText}`));
+            ? 'None · Free forever'
+            : (isTrialActive
+                ? `${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'} left · Ends ${expiryText}`
+                : (sub?.cancelAtPeriodEnd
+                    ? `Ends on ${expiryText}`
+                    : (sub?.autoRenew ? `Renews ${expiryText}` : `Manual renewal by ${expiryText}`)));
 
         const worksLimitText = permissions.maxPortfolioWorks
             ? `${usage.portfolioWorksCount} / ${permissions.maxPortfolioWorks} uploaded`
@@ -2325,17 +2389,32 @@ function renderArtistSubscription(data) {
         }
 
         const revaProPlan = plans.find(p => p.slug === 'reva_pro');
-        if (currentSlug === 'free' && revaProPlan && revaProPlan.isActive && revaProPlan.isConfigured) {
-            manageBtns += `<button type="button" class="btn-card-primary" id="sub-summary-upgrade-pro-btn">Upgrade to Reva Pro (${formatNaira(revaProPlan.priceNgn)})</button>`;
-        } else if (currentSlug === 'reva_pro' && revaProPlan && revaProPlan.isActive && revaProPlan.isConfigured) {
+        if ((currentSlug === 'free' || isTrialActive) && revaProPlan && revaProPlan.isActive && revaProPlan.isConfigured) {
+            manageBtns += `<button type="button" class="btn-card-primary" id="sub-summary-upgrade-pro-btn">${isTrialActive ? 'Subscribe to Reva Pro' : 'Upgrade to Reva Pro'} (${formatNaira(revaProPlan.priceNgn)}/mo)</button>`;
+        } else if (currentSlug === 'reva_pro' && !isTrialActive && revaProPlan && revaProPlan.isActive && revaProPlan.isConfigured) {
             manageBtns += `<button type="button" class="btn-card-secondary" id="sub-summary-renew-pro-btn">Extend / Renew Reva Pro</button>`;
+        }
+
+        let trialNoticeBanner = '';
+        if (isTrialActive) {
+            trialNoticeBanner = `
+                <div class="sub-trial-banner active-trial">
+                    <strong>One-Month Free Reva Pro Trial Active:</strong> You have <strong>${trialDaysRemaining} day${trialDaysRemaining === 1 ? '' : 's'} remaining</strong> (expires <strong>${escapeHtml(expiryText)}</strong>). Enjoy up to ${Number(permissions.maxPortfolioWorks || 25)} artwork uploads, ${Number(permissions.maxActiveCommissions || 3)} simultaneous active orders, and a ${commissionFeePercent}% sales commission. You will not be auto-charged when the trial ends.
+                </div>
+            `;
+        } else if (currentSlug === 'free' && sub?.downgradedFromTrialAt) {
+            trialNoticeBanner = `
+                <div class="sub-trial-banner trial-ended">
+                    <strong>Your Free Reva Pro Trial Has Ended:</strong> Your account automatically moved to <strong>Reva Free</strong> (10 uploads, 1 active order, 5% commission) with all existing artworks and orders kept safe. Subscribe to <strong>Reva Pro</strong> whenever you are ready to restore 25 uploads, 3 active orders, and 3% commission.
+                </div>
+            `;
         }
 
         summaryEl.innerHTML = `
             <div class="sub-summary-top">
                 <div>
                     <div class="sub-plan-headline">
-                        <h3>${escapeHtml(currentSlug === 'free' ? 'Free Plan' : currentName)}</h3>
+                        <h3>${escapeHtml(currentSlug === 'free' ? 'Free Plan' : (isTrialActive ? `${currentName} (Free Trial)` : currentName))}</h3>
                         <span class="sub-status-pill ${escapeHtml(statusClass)}">${escapeHtml(statusLabel)}</span>
                     </div>
                     <p style="margin:0;font-size:0.87rem;color:var(--atelier-ink-secondary);">
@@ -2350,29 +2429,35 @@ function renderArtistSubscription(data) {
             <div class="sub-meta-grid">
                 <div class="sub-meta-item">
                     <label>Current Plan</label>
-                    <strong>${escapeHtml(currentName)}</strong>
+                    <strong>${escapeHtml(isTrialActive ? `${currentName} Trial` : currentName)}</strong>
                 </div>
                 <div class="sub-meta-item">
                     <label>Start Date</label>
                     <strong>${escapeHtml(startText)}</strong>
                 </div>
                 <div class="sub-meta-item">
-                    <label>Expiry / Billing</label>
+                    <label>${isTrialActive ? 'Trial Days Remaining / Expiry' : 'Expiry / Renewal'}</label>
                     <strong>${escapeHtml(renewalText)}</strong>
                 </div>
                 <div class="sub-meta-item">
-                    <label>Portfolio Works</label>
+                    <label>Artwork Uploads</label>
                     <strong>${escapeHtml(worksLimitText)}</strong>
                 </div>
                 <div class="sub-meta-item">
-                    <label>Active Commissions</label>
+                    <label>Simultaneous Active Orders</label>
                     <strong>${escapeHtml(commLimitText)}</strong>
+                </div>
+                <div class="sub-meta-item">
+                    <label>Sales Commission Fee</label>
+                    <strong>${escapeHtml(`${commissionFeePercent}% per sale`)}</strong>
                 </div>
             </div>
 
+            ${trialNoticeBanner}
+
             ${activeBenefits.length > 0 ? `
                 <div>
-                    <div class="sub-list-label" style="margin-top:0;">Included Plan Benefits</div>
+                    <div class="sub-list-label" style="margin-top:0.9rem;">Included Plan Benefits</div>
                     <div class="sub-benefits-inline">
                         ${activeBenefits.map(b => `<span class="sub-benefit-chip">✓ ${escapeHtml(b)}</span>`).join('')}
                     </div>
@@ -2389,7 +2474,8 @@ function renderArtistSubscription(data) {
 
     if (gridEl) {
         gridEl.innerHTML = plans.map(plan => {
-            const isCurrent = currentSlug === plan.slug && (!sub || sub.status === 'active');
+            const isCurrentTrial = isTrialActive && currentSlug === plan.slug;
+            const isCurrent = currentSlug === plan.slug && (!sub || sub.status === 'active' || sub.status === 'trialing');
             const isComingSoon = plan.slug === 'reva_premium' && (plan.comingSoon || !plan.isLaunched);
             const benefits = Array.isArray(plan.benefits) ? plan.benefits : [];
             const limitations = Array.isArray(plan.limitations) ? plan.limitations : [];
@@ -2402,6 +2488,8 @@ function renderArtistSubscription(data) {
             let badgeHtml = '';
             if (isComingSoon) {
                 badgeHtml = '<span class="sub-plan-badge coming-soon">COMING SOON</span>';
+            } else if (isCurrentTrial) {
+                badgeHtml = `<span class="sub-plan-badge trialing">Free Trial · ${trialDaysRemaining}d left</span>`;
             } else if (isCurrent) {
                 badgeHtml = '<span class="sub-plan-badge current">Current Plan</span>';
             } else if (!plan.isActive) {
@@ -2412,11 +2500,12 @@ function renderArtistSubscription(data) {
             if (isComingSoon) {
                 priceRowHtml = `<div class="sub-plan-price-row"><span class="sub-plan-price" style="font-size:1.15rem;color:#92400E;">Coming Soon</span></div>`;
             } else if (plan.isFree) {
-                priceRowHtml = `<div class="sub-plan-price-row"><span class="sub-plan-price">₦0</span><span class="sub-plan-duration">· Free forever</span></div>`;
+                priceRowHtml = `<div class="sub-plan-price-row"><span class="sub-plan-price">₦0</span><span class="sub-plan-duration">· Free forever · No renewal fee</span></div>`;
             } else if (plan.isConfigured) {
-                priceRowHtml = `<div class="sub-plan-price-row"><span class="sub-plan-price">${formatNaira(plan.priceNgn)}</span><span class="sub-plan-duration">/ ${Number(plan.durationDays)} day${Number(plan.durationDays) === 1 ? '' : 's'}</span></div>`;
+                const durLabel = Number(plan.durationDays) === 30 ? 'Monthly (30 days)' : `${Number(plan.durationDays)} day${Number(plan.durationDays) === 1 ? '' : 's'}`;
+                priceRowHtml = `<div class="sub-plan-price-row"><span class="sub-plan-price">${formatNaira(plan.priceNgn)}</span><span class="sub-plan-duration">/ ${escapeHtml(durLabel)}</span></div>`;
             } else {
-                priceRowHtml = `<div class="sub-plan-price-row"><span class="sub-plan-price" style="font-size:1.05rem;color:var(--atelier-ink-secondary);">Pending Admin Configuration</span></div>`;
+                priceRowHtml = `<div class="sub-plan-price-row"><span class="sub-plan-price" style="font-size:1.05rem;color:var(--atelier-ink-secondary);">Monthly · Price set by Admin</span></div>`;
             }
 
             const comingSoonMessageHtml = isComingSoon
@@ -2447,9 +2536,11 @@ function renderArtistSubscription(data) {
             } else {
                 const disabledReason = !plan.isActive
                     ? 'Plan Currently Unavailable'
-                    : (!plan.isConfigured ? 'Awaiting Admin Pricing Setup' : '');
+                    : (!plan.isConfigured ? 'Monthly Pricing Pending Admin Setup' : '');
                 if (disabledReason) {
                     footerActionHtml = `<button type="button" class="btn-card-secondary" style="width:100%;" disabled>${escapeHtml(disabledReason)}</button>`;
+                } else if (isCurrentTrial) {
+                    footerActionHtml = `<button type="button" class="btn-card-primary sub-checkout-btn" data-plan-slug="${escapeHtml(plan.slug)}" style="width:100%;">Subscribe to ${escapeHtml(plan.name)} (${formatNaira(plan.priceNgn)}/mo)</button>`;
                 } else if (isCurrent) {
                     footerActionHtml = `<button type="button" class="btn-card-secondary sub-checkout-btn" data-plan-slug="${escapeHtml(plan.slug)}" style="width:100%;">Renew ${escapeHtml(plan.name)} (${formatNaira(plan.priceNgn)})</button>`;
                 } else {
