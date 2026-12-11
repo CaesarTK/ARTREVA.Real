@@ -4,6 +4,11 @@ const { supabaseAdmin } = require('../config/supabase');
 const paystackService = require('../services/paystackService');
 const ledgerStore = require('../utils/ledgerStore');
 const { saveUploadFile } = require('../utils/uploadHelper');
+const {
+  isThirdPartyPayoutRestriction,
+  shouldQueueManualPayoutFallback,
+  validateAnyPayoutAccountInput
+} = require('../utils/payoutHelpers');
 
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
 const { _helpers: msgHelpers } = require('./messageController');
@@ -294,9 +299,19 @@ async function confirmPaystackPayment(paymentRef, paystackTxData, source = 'pays
   });
 }
 
+function sanitizeWithdrawalForArtist(w) {
+  if (!w) return w;
+  if (!w.bankAccount) return w;
+  const { accountNumber: _omit, ...safeBank } = w.bankAccount;
+  return {
+    ...w,
+    bankAccount: safeBank
+  };
+}
+
 /**
- * Shared idempotent transfer settlement helper called by Paystack transfer webhooks
- * and explicit Paystack /transfer/verify/:reference syncs.
+ * Shared idempotent transfer settlement helper called by Paystack transfer webhooks,
+ * Paystack /transfer/verify/:reference syncs, and Admin manual payout settlements.
  */
 async function settlePaystackTransfer(reference, nextStatus, eventData = {}, actorId = 'paystack_webhook') {
   return ledgerStore.withKeyLock(`transfer_settle_${reference}`, async () => {
@@ -319,6 +334,8 @@ async function settlePaystackTransfer(reference, nextStatus, eventData = {}, act
         status: nextStatus,
         transferCode: eventData.transfer_code || w.transferCode || null,
         paystackTransferId: eventData.id || w.paystackTransferId || null,
+        payoutReference: eventData.payoutReference || w.payoutReference || null,
+        settledBy: actorId,
         failureReason: nextStatus === 'Failed'
           ? String(eventData.reason || eventData.complete_message || eventData.failure_reason || w.failureReason || 'Transfer failed on Paystack')
           : '',
@@ -333,6 +350,7 @@ async function settlePaystackTransfer(reference, nextStatus, eventData = {}, act
     }
 
     if (transitionNeeded && (nextStatus === 'Successful' || nextStatus === 'Failed')) {
+      const isAdminSettlement = actorId.startsWith('admin:');
       await ledgerStore.mutateArtistWallet(updatedWithdrawal.artistId, (wallet) => {
         const alreadySettled = wallet.transactions.some(
           t => t.reference === updatedWithdrawal.reference &&
@@ -360,7 +378,9 @@ async function settlePaystackTransfer(reference, nextStatus, eventData = {}, act
             id: crypto.randomUUID(),
             reference: updatedWithdrawal.reference,
             type: 'withdrawal_failed_refund',
-            label: 'Withdrawal Failed — Funds Returned to Available Balance',
+            label: isAdminSettlement
+              ? 'Withdrawal Returned — Funds Restored to Available Balance'
+              : 'Withdrawal Failed — Funds Returned to Available Balance',
             grossAmountNgn: updatedWithdrawal.amountNgn,
             commissionAmountNgn: 0,
             netAmountNgn: updatedWithdrawal.amountNgn,
@@ -374,12 +394,14 @@ async function settlePaystackTransfer(reference, nextStatus, eventData = {}, act
       await ledgerStore.appendAuditLog({
         action: nextStatus === 'Successful' ? 'withdrawal_completed' : 'withdrawal_failed',
         actorId,
-        actorRole: actorId.startsWith('admin:') ? 'admin' : 'provider',
+        actorRole: isAdminSettlement ? 'admin' : 'provider',
         artistId: updatedWithdrawal.artistId,
         reference: updatedWithdrawal.reference,
         amountNgn: updatedWithdrawal.amountNgn,
         details: {
           transferCode: updatedWithdrawal.transferCode || null,
+          payoutReference: updatedWithdrawal.payoutReference || null,
+          payoutChannel: updatedWithdrawal.payoutChannel || 'paystack_transfer',
           failureReason: updatedWithdrawal.failureReason || ''
         }
       });
@@ -1431,7 +1453,9 @@ exports.getMyWallet = async (req, res) => {
       ledgerStore.getSettings()
     ]);
 
-    const withdrawals = allWithdrawals.filter(w => w.artistId === String(artist.id));
+    const withdrawals = allWithdrawals
+      .filter(w => w.artistId === String(artist.id))
+      .map(sanitizeWithdrawalForArtist);
 
     res.set('Cache-Control', 'no-store');
     res.status(200).json({
@@ -1554,7 +1578,7 @@ exports.resolveArtistBankAccount = async (req, res) => {
   }
 };
 
-// @desc    Confirm and save Paystack-verified bank details + create/reuse Paystack Transfer Recipient
+// @desc    Save artist payout bank/account details (supports Paystack-verified Nigerian banks AND any manual/custom account)
 // @route   PUT /api/wallet/bank-account
 // @access  Private (Artist)
 exports.saveArtistBankAccount = async (req, res) => {
@@ -1564,142 +1588,189 @@ exports.saveArtistBankAccount = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Approved artist account required' });
     }
 
+    const manualEntry = Boolean(req.body?.manualEntry);
     const bankCode = String(req.body?.bankCode || '').trim();
     const bankNameInput = String(req.body?.bankName || '').trim();
-    const accountNumber = String(req.body?.accountNumber || '').trim();
+    const accountNumberRaw = String(req.body?.accountNumber || '').trim().replace(/\s+/g, '');
     const clientAccountName = String(req.body?.accountName || '').trim();
     const verificationToken = String(req.body?.verificationToken || '').trim();
-
-    if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Select a valid bank from the Nigerian bank list and enter a 10-digit account number.'
-      });
-    }
-
-    // Look up canonical bank name from Paystack list (so manual bank names cannot be spoofed)
-    let canonicalBankName = bankNameInput;
-    const banksResult = await paystackService.listNigerianBanks();
-    if (banksResult.ok) {
-      const matched = banksResult.banks.find(b => b.code === bankCode);
-      if (!matched) {
-        return res.status(400).json({
-          success: false,
-          message: 'Selected bank code is not in Paystack\'s supported Nigerian bank list.'
-        });
-      }
-      canonicalBankName = matched.name;
-    } else if (!banksResult.configured) {
-      return res.status(503).json({
-        success: false,
-        configured: false,
-        message: banksResult.message
-      });
-    }
-
-    // Never trust an unverified client-supplied accountName: verify HMAC proof OR re-resolve directly via Paystack
-    let verifiedAccountName = '';
-    const proofValid = clientAccountName && paystackService.verifyBankVerificationProof({
-      artistId: artist.id,
-      bankCode,
-      accountNumber,
-      accountName: clientAccountName,
-      token: verificationToken
-    });
-
-    if (proofValid) {
-      verifiedAccountName = clientAccountName;
-    } else {
-      const resolveRes = await paystackService.resolveBankAccount({ accountNumber, bankCode });
-      if (!resolveRes.ok) {
-        const status = !resolveRes.configured ? 503 : (resolveRes.code === 'PAYSTACK_NETWORK_ERROR' ? 502 : 400);
-        return res.status(status).json({
-          success: false,
-          configured: Boolean(resolveRes.configured),
-          code: resolveRes.code,
-          message: resolveRes.message || 'Bank account could not be verified with Paystack. Saving blocked.'
-        });
-      }
-      verifiedAccountName = resolveRes.data.accountName;
-    }
+    const accountTypeInput = String(req.body?.accountType || '').trim();
+    const routingDetailsInput = String(req.body?.routingDetails || '').trim().slice(0, 120);
 
     const existingWallet = await ledgerStore.ensureArtistWallet(artist.id, req.user.id);
-    const sameBankDetails = Boolean(
-      existingWallet?.bankAccount &&
-      existingWallet.bankAccount.bankCode === bankCode &&
-      existingWallet.bankAccount.accountNumber === accountNumber &&
-      existingWallet.bankAccount.recipientCode
+
+    let canonicalBankName = bankNameInput;
+    let resolvedAccountName = clientAccountName;
+    let verificationStatus = 'Saved';
+    let recipientCode = '';
+    let verifiedAt = null;
+    let payoutMethod = 'direct_payout_queue';
+    let finalAccountNumber = accountNumberRaw;
+    let finalBankCode = bankCode;
+    let finalAccountType = accountTypeInput || 'manual';
+
+    const hasValidProof = Boolean(
+      !manualEntry &&
+      bankCode &&
+      /^\d{10}$/.test(accountNumberRaw) &&
+      clientAccountName &&
+      paystackService.verifyBankVerificationProof({
+        artistId: artist.id,
+        bankCode,
+        accountNumber: accountNumberRaw,
+        accountName: clientAccountName,
+        token: verificationToken
+      })
     );
 
-    let recipientCode = sameBankDetails ? existingWallet.bankAccount.recipientCode : '';
-    if (!recipientCode) {
-      const recipientRes = await paystackService.createTransferRecipient({
-        name: verifiedAccountName,
-        accountNumber,
-        bankCode
-      });
-      if (!recipientRes.ok) {
-        const status = !recipientRes.configured ? 503 : (recipientRes.code === 'PAYSTACK_NETWORK_ERROR' ? 502 : 400);
-        return res.status(status).json({
-          success: false,
-          configured: Boolean(recipientRes.configured),
-          code: recipientRes.code,
-          message: recipientRes.message || 'Unable to register Paystack transfer recipient for this bank account.'
-        });
+    let paystackVerified = hasValidProof;
+
+    if (!manualEntry && bankCode && /^\d{10}$/.test(accountNumberRaw)) {
+      // Look up canonical bank name from Paystack if available
+      const banksResult = await paystackService.listNigerianBanks().catch(() => ({ ok: false }));
+      if (banksResult.ok) {
+        const matched = banksResult.banks.find(b => b.code === bankCode);
+        if (matched) {
+          canonicalBankName = matched.name;
+          finalAccountType = accountTypeInput || matched.category || 'nigerian_bank';
+        }
       }
-      recipientCode = recipientRes.data.recipientCode;
+
+      if (!paystackVerified && paystackService.isConfigured()) {
+        const resolveRes = await paystackService.resolveBankAccount({
+          accountNumber: accountNumberRaw,
+          bankCode
+        });
+        if (resolveRes.ok && resolveRes.data?.accountName) {
+          resolvedAccountName = resolveRes.data.accountName;
+          paystackVerified = true;
+        } else if (!clientAccountName || !canonicalBankName) {
+          const status = resolveRes.code === 'PAYSTACK_NETWORK_ERROR' ? 502 : 400;
+          return res.status(status).json({
+            success: false,
+            configured: Boolean(resolveRes.configured),
+            code: resolveRes.code,
+            message: resolveRes.message || 'Could not resolve this account via Paystack. Use manual entry to save any account.'
+          });
+        }
+      }
     }
 
-    const verifiedAt = new Date().toISOString();
-    const maskedNumber = ledgerStore.maskAccountNumber(accountNumber);
+    if (paystackVerified) {
+      verificationStatus = 'Verified';
+      verifiedAt = new Date().toISOString();
+      const sameBankDetails = Boolean(
+        existingWallet?.bankAccount &&
+        existingWallet.bankAccount.bankCode === finalBankCode &&
+        existingWallet.bankAccount.accountNumber === finalAccountNumber &&
+        existingWallet.bankAccount.recipientCode
+      );
+      recipientCode = sameBankDetails ? existingWallet.bankAccount.recipientCode : '';
+
+      if (!recipientCode && paystackService.isConfigured() && finalBankCode) {
+        const recipientRes = await paystackService.createTransferRecipient({
+          name: resolvedAccountName,
+          accountNumber: finalAccountNumber,
+          bankCode: finalBankCode
+        });
+        if (recipientRes.ok && recipientRes.data?.recipientCode) {
+          recipientCode = recipientRes.data.recipientCode;
+          payoutMethod = 'paystack_transfer';
+        } else if (!isThirdPartyPayoutRestriction(recipientRes) && recipientRes.configured && !manualEntry) {
+          // Even if recipient creation fails for another reason, keep direct payout available rather than blocking the artist
+          recipientCode = '';
+          payoutMethod = 'direct_payout_queue';
+        }
+      } else if (recipientCode) {
+        payoutMethod = 'paystack_transfer';
+      }
+    } else {
+      // Any-account / direct manual validation
+      const validation = validateAnyPayoutAccountInput({
+        bankName: canonicalBankName,
+        bankCode: finalBankCode,
+        accountNumber: accountNumberRaw,
+        accountName: resolvedAccountName,
+        accountType: finalAccountType,
+        routingDetails: routingDetailsInput
+      });
+      if (!validation.ok) {
+        return res.status(400).json({
+          success: false,
+          message: validation.message
+        });
+      }
+      canonicalBankName = validation.data.bankName;
+      finalBankCode = validation.data.bankCode;
+      finalAccountNumber = validation.data.accountNumber;
+      resolvedAccountName = validation.data.accountName;
+      finalAccountType = validation.data.accountType;
+      verificationStatus = 'Saved';
+      payoutMethod = 'direct_payout_queue';
+    }
+
+    const savedAt = new Date().toISOString();
+    const maskedNumber = ledgerStore.maskAccountNumber(finalAccountNumber);
+    const note = recipientCode
+      ? `Verified via Paystack on ${new Date(verifiedAt).toLocaleDateString()} · Instant Paystack recipient active.`
+      : verificationStatus === 'Verified'
+        ? `Account verified on ${new Date(verifiedAt).toLocaleDateString()} · Withdrawals queued for direct payout.`
+        : `Payout account saved on ${new Date(savedAt).toLocaleDateString()} · Ready for withdrawal requests.`;
 
     const updatedWallet = await ledgerStore.mutateArtistWallet(
       artist.id,
       (w) => {
         w.bankAccount = {
           bankName: canonicalBankName,
-          bankCode,
-          accountNumber,
+          bankCode: finalBankCode,
+          accountNumber: finalAccountNumber,
           accountNumberMasked: maskedNumber,
-          accountName: verifiedAccountName,
+          accountName: resolvedAccountName,
+          accountType: finalAccountType,
+          routingDetails: routingDetailsInput,
           recipientCode,
-          verificationStatus: 'Verified',
-          verifiedAt
+          payoutMethod,
+          verificationStatus,
+          verifiedAt,
+          savedAt
         };
-        w.bankVerificationStatus = 'Verified';
+        w.bankVerificationStatus = verificationStatus;
         w.verifiedAt = verifiedAt;
-        w.bankVerificationNote = `Verified via Paystack on ${new Date(verifiedAt).toLocaleDateString()} · Transfer recipient active.`;
+        w.bankVerificationNote = note;
         return w;
       },
       { artistUserId: req.user.id, artistName: artist.artist_name || artist.account_name }
     );
 
     await ledgerStore.appendAuditLog({
-      action: 'artist_bank_verified_and_saved',
+      action: verificationStatus === 'Verified' ? 'artist_bank_verified_and_saved' : 'artist_bank_account_saved',
       actorId: req.user.id,
       actorRole: 'artist',
       artistId: artist.id,
       details: {
         bankName: canonicalBankName,
-        bankCode,
-        accountLast4: accountNumber.slice(-4),
-        recipientCode,
-        reusedRecipient: sameBankDetails
+        bankCode: finalBankCode,
+        accountLast4: finalAccountNumber.slice(-4),
+        verificationStatus,
+        payoutMethod,
+        hasRecipientCode: Boolean(recipientCode)
       }
     });
 
     res.status(200).json({
       success: true,
-      message: 'Verified bank details saved and Paystack transfer recipient linked.',
+      message: recipientCode
+        ? 'Verified bank details saved and Paystack transfer recipient linked.'
+        : 'Payout account saved! You can now initiate withdrawals using this account.',
       wallet: ledgerStore.sanitizeWalletForResponse(updatedWallet, { includeRecipient: true })
     });
   } catch (error) {
-    console.error('Save verified bank account error:', error);
-    res.status(500).json({ success: false, message: 'Error saving verified bank account' });
+    console.error('Save payout bank account error:', error);
+    res.status(500).json({ success: false, message: 'Error saving payout account details' });
   }
 };
 
-// @desc    Artist requests withdrawal strictly from Available Balance via Paystack Transfers
+// @desc    Artist requests withdrawal strictly from Available Balance (via Paystack Transfers or direct payout queue)
 // @route   POST /api/wallet/withdraw
 // @access  Private (Artist)
 exports.requestWithdrawal = async (req, res) => {
@@ -1721,18 +1792,26 @@ exports.requestWithdrawal = async (req, res) => {
       });
     }
 
-    const wallet = await ledgerStore.ensureArtistWallet(artist.id, req.user.id);
-    if (!wallet.bankAccount?.accountNumber || !wallet.bankAccount?.bankCode) {
-      return res.status(400).json({
-        success: false,
-        message: 'Register and verify your Nigerian bank account before requesting a withdrawal'
-      });
-    }
+    const fallbackBank = artist.bank_name && artist.account_number
+      ? {
+          bankName: artist.bank_name,
+          bankCode: '',
+          accountNumber: artist.account_number,
+          accountName: artist.account_name || ''
+        }
+      : null;
 
-    if (wallet.bankVerificationStatus !== 'Verified' || !wallet.bankAccount.recipientCode) {
+    const wallet = await ledgerStore.ensureArtistWallet(
+      artist.id,
+      req.user.id,
+      artist.artist_name || artist.account_name || '',
+      fallbackBank
+    );
+
+    if (!wallet.bankAccount?.accountNumber || !wallet.bankAccount?.bankName) {
       return res.status(400).json({
         success: false,
-        message: 'Complete Paystack bank verification and save your details before requesting a withdrawal'
+        message: 'Add a bank or payout account in your Earnings Wallet before requesting a withdrawal'
       });
     }
 
@@ -1747,7 +1826,7 @@ exports.requestWithdrawal = async (req, res) => {
     artistIdForRollback = artist.id;
     amountForRollback = amountNgn;
 
-    // Atomically reserve funds BEFORE calling Paystack so concurrent requests cannot overspend
+    // Atomically reserve funds BEFORE initiating transfer so concurrent requests cannot overspend
     await ledgerStore.mutateArtistWallet(artist.id, (w) => {
       if (amountNgn > w.availableBalance) {
         throw new Error('INSUFFICIENT_AVAILABLE_BALANCE');
@@ -1758,45 +1837,27 @@ exports.requestWithdrawal = async (req, res) => {
     });
     reserved = true;
 
-    const transferRes = await paystackService.initiateTransfer({
-      amountNgn,
-      recipientCode: wallet.bankAccount.recipientCode,
-      reference: withdrawalRef,
-      reason: `Artreva artist payout (${artist.artist_name || artist.account_name || artist.id})`
-    });
-
-    if (!transferRes.ok) {
-      // Revert reservation cleanly
-      await ledgerStore.mutateArtistWallet(artist.id, (w) => {
-        w.pendingWithdrawalBalance = Math.max(0, (w.pendingWithdrawalBalance || 0) - amountNgn);
-        w.availableBalance += amountNgn;
-        return w;
-      });
-      reserved = false;
-
-      await ledgerStore.appendAuditLog({
-        action: 'withdrawal_transfer_rejected',
-        actorId: req.user.id,
-        actorRole: 'artist',
-        artistId: artist.id,
-        reference: withdrawalRef,
+    let transferRes = null;
+    if (paystackService.isConfigured() && wallet.bankAccount.recipientCode) {
+      transferRes = await paystackService.initiateTransfer({
         amountNgn,
-        details: { code: transferRes.code, message: transferRes.message }
-      });
-
-      return res.status(transferRes.configured ? 502 : 503).json({
-        success: false,
-        configured: Boolean(transferRes.configured),
-        code: transferRes.code,
-        message: transferRes.message
+        recipientCode: wallet.bankAccount.recipientCode,
+        reference: withdrawalRef,
+        reason: `Artreva artist payout (${artist.artist_name || artist.account_name || artist.id})`
       });
     }
 
-    const paystackStatus = String(transferRes.data?.status || 'pending').toLowerCase();
-    // Never mark Successful on initiation — wait for Paystack transfer.success webhook or verifyTransfer confirmation
-    const initialStatus = paystackStatus === 'otp' || paystackStatus === 'pending'
-      ? 'Pending'
-      : 'Processing';
+    const fallbackDecision = shouldQueueManualPayoutFallback(transferRes, wallet.bankAccount);
+    const viaPaystackTransfer = Boolean(transferRes && transferRes.ok);
+    const paystackStatus = viaPaystackTransfer
+      ? String(transferRes.data?.status || 'pending').toLowerCase()
+      : 'queued';
+
+    const initialStatus = viaPaystackTransfer
+      ? (paystackStatus === 'otp' || paystackStatus === 'pending' ? 'Pending' : 'Processing')
+      : 'Pending';
+
+    const payoutChannel = viaPaystackTransfer ? 'paystack_transfer' : 'direct_payout_queue';
 
     const withdrawalRecord = {
       id: crypto.randomUUID(),
@@ -1806,15 +1867,21 @@ exports.requestWithdrawal = async (req, res) => {
       artistName: artist.artist_name || artist.account_name || 'Artist',
       amountNgn,
       currency: 'NGN',
-      recipientCode: wallet.bankAccount.recipientCode,
-      transferCode: transferRes.data?.transferCode || '',
-      paystackTransferId: transferRes.data?.id || null,
+      payoutChannel,
+      recipientCode: wallet.bankAccount.recipientCode || '',
+      transferCode: viaPaystackTransfer ? (transferRes.data?.transferCode || '') : '',
+      paystackTransferId: viaPaystackTransfer ? (transferRes.data?.id || null) : null,
       paystackRawStatus: paystackStatus,
+      fallbackReason: viaPaystackTransfer ? '' : fallbackDecision.reason,
+      providerNote: viaPaystackTransfer ? '' : fallbackDecision.note,
       bankAccount: {
         bankName: wallet.bankAccount.bankName,
-        bankCode: wallet.bankAccount.bankCode,
+        bankCode: wallet.bankAccount.bankCode || '',
+        accountNumber: wallet.bankAccount.accountNumber,
         accountNumberMasked: wallet.bankAccount.accountNumberMasked || ledgerStore.maskAccountNumber(wallet.bankAccount.accountNumber),
-        accountName: wallet.bankAccount.accountName
+        accountName: wallet.bankAccount.accountName || artist.account_name || '',
+        accountType: wallet.bankAccount.accountType || '',
+        routingDetails: wallet.bankAccount.routingDetails || ''
       },
       status: initialStatus,
       createdAt: new Date().toISOString(),
@@ -1826,7 +1893,9 @@ exports.requestWithdrawal = async (req, res) => {
         id: crypto.randomUUID(),
         reference: withdrawalRef,
         type: 'withdrawal_requested',
-        label: `Withdrawal Initiated (${w.bankAccount.bankName})`,
+        label: viaPaystackTransfer
+          ? `Withdrawal Initiated (${w.bankAccount.bankName})`
+          : `Withdrawal Requested (${w.bankAccount.bankName})`,
         grossAmountNgn: amountNgn,
         commissionAmountNgn: 0,
         netAmountNgn: amountNgn,
@@ -1841,25 +1910,31 @@ exports.requestWithdrawal = async (req, res) => {
     });
 
     await ledgerStore.appendAuditLog({
-      action: 'withdrawal_initiated',
+      action: viaPaystackTransfer ? 'withdrawal_initiated' : 'withdrawal_queued_direct_payout',
       actorId: req.user.id,
       actorRole: 'artist',
       artistId: artist.id,
       reference: withdrawalRef,
       amountNgn,
       details: {
-        recipientCode: wallet.bankAccount.recipientCode,
-        transferCode: withdrawalRecord.transferCode,
-        paystackStatus
+        payoutChannel,
+        recipientCode: wallet.bankAccount.recipientCode || null,
+        transferCode: withdrawalRecord.transferCode || null,
+        paystackStatus,
+        fallbackReason: withdrawalRecord.fallbackReason || null
       }
     });
 
+    const responseMessage = viaPaystackTransfer
+      ? (paystackStatus === 'otp'
+          ? 'Withdrawal created on Paystack and awaiting Paystack transfer OTP/approval.'
+          : 'Withdrawal initiated via Paystack. Status will update to Successful once confirmed.')
+      : `Withdrawal of ₦${amountNgn.toLocaleString()} submitted to ${wallet.bankAccount.bankName} (${withdrawalRecord.bankAccount.accountNumberMasked}) and queued for payout settlement.`;
+
     res.status(201).json({
       success: true,
-      message: paystackStatus === 'otp'
-        ? 'Withdrawal created on Paystack and awaiting Paystack transfer OTP/approval.'
-        : 'Withdrawal initiated via Paystack. Status will update to Successful once Paystack confirms the transfer.',
-      withdrawal: withdrawalRecord,
+      message: responseMessage,
+      withdrawal: sanitizeWithdrawalForArtist(withdrawalRecord),
       wallet: ledgerStore.sanitizeWalletForResponse(updatedWallet, { includeRecipient: true })
     });
   } catch (error) {
@@ -1881,7 +1956,7 @@ exports.requestWithdrawal = async (req, res) => {
   }
 };
 
-// @desc    Artist checks live Paystack transfer status for a pending/processing withdrawal
+// @desc    Artist checks live transfer / payout status for a pending/processing withdrawal
 // @route   POST /api/wallet/withdrawals/:reference/verify
 // @access  Private (Artist owning withdrawal)
 exports.verifyArtistWithdrawal = async (req, res) => {
@@ -1902,7 +1977,15 @@ exports.verifyArtistWithdrawal = async (req, res) => {
       return res.status(200).json({
         success: true,
         message: `Withdrawal is already ${target.status}.`,
-        withdrawal: target
+        withdrawal: sanitizeWithdrawalForArtist(target)
+      });
+    }
+
+    if (target.payoutChannel === 'direct_payout_queue' || !target.transferCode) {
+      return res.status(200).json({
+        success: true,
+        message: 'Withdrawal is queued for direct payout settlement by Artreva Finance.',
+        withdrawal: sanitizeWithdrawalForArtist(target)
       });
     }
 
@@ -1921,7 +2004,7 @@ exports.verifyArtistWithdrawal = async (req, res) => {
       return res.status(200).json({
         success: true,
         message: 'Paystack confirmed transfer completion.',
-        withdrawal: settled.withdrawal
+        withdrawal: sanitizeWithdrawalForArtist(settled.withdrawal)
       });
     }
     if (psStatus === 'failed' || psStatus === 'reversed') {
@@ -1929,14 +2012,14 @@ exports.verifyArtistWithdrawal = async (req, res) => {
       return res.status(200).json({
         success: true,
         message: 'Transfer failed on Paystack. Funds were returned to Available Balance.',
-        withdrawal: settled.withdrawal
+        withdrawal: sanitizeWithdrawalForArtist(settled.withdrawal)
       });
     }
 
     return res.status(200).json({
       success: true,
       message: `Paystack transfer status is currently "${psStatus || 'pending'}".`,
-      withdrawal: target
+      withdrawal: sanitizeWithdrawalForArtist(target)
     });
   } catch (error) {
     console.error('Verify artist withdrawal error:', error);
@@ -1976,7 +2059,7 @@ exports.getAdminFinancialOverview = async (_req, res) => {
     ]);
 
     const rawWallets = Object.values(walletsMap || {});
-    const sanitizedWallets = rawWallets.map(w => ledgerStore.sanitizeWalletForResponse(w, { includeRecipient: true }));
+    const sanitizedWallets = rawWallets.map(w => ledgerStore.sanitizeWalletForResponse(w, { includeRecipient: true, includeFullAccount: true }));
 
     const mergedOrderMap = new Map();
     for (const c of (dbCommissions || [])) mergedOrderMap.set(String(c.id), c);
@@ -2331,6 +2414,126 @@ exports.adminVerifyWithdrawal = async (req, res) => {
   } catch (error) {
     console.error('Admin verify withdrawal error:', error);
     res.status(500).json({ success: false, message: 'Error verifying Paystack transfer status' });
+  }
+};
+
+// @desc    Admin marks a queued/pending withdrawal as Paid (completes direct bank payout settlement)
+// @route   POST /api/admin/finances/withdrawals/:id/complete
+// @access  Private (Admin)
+exports.adminCompleteWithdrawal = async (req, res) => {
+  try {
+    const idOrRef = String(req.params.id || '').trim();
+    const payoutReference = String(req.body?.payoutReference || '').trim().slice(0, 100);
+    const withdrawals = await ledgerStore.getAllWithdrawals();
+    const target = withdrawals.find(w => w.id === idOrRef || w.reference === idOrRef);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Withdrawal record not found' });
+    }
+
+    if (target.status === 'Successful') {
+      return res.status(200).json({
+        success: true,
+        message: 'Withdrawal is already marked Successful.',
+        withdrawal: target
+      });
+    }
+    if (target.status === 'Failed') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot complete a withdrawal whose funds were already refunded to Available Balance.'
+      });
+    }
+
+    const adminActorId = req.admin?.id || req.user?.id || 'admin';
+    const settled = await settlePaystackTransfer(
+      target.reference,
+      'Successful',
+      { payoutReference },
+      `admin:${adminActorId}`
+    );
+
+    if (!settled.ok) {
+      return res.status(400).json({ success: false, message: settled.message || 'Unable to complete withdrawal' });
+    }
+
+    if (settled.transitioned) {
+      await pushOrderNotification(target.artistUserId, {
+        id: `wdr_paid_${target.reference}`,
+        type: 'withdrawal_completed',
+        title: `Withdrawal Paid: ₦${Number(target.amountNgn || 0).toLocaleString()}`,
+        body: `Your withdrawal (${target.reference}) to ${target.bankAccount?.bankName || 'your account'} (${target.bankAccount?.accountNumberMasked || ''}) has been completed.`,
+        created_at: new Date().toISOString()
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Withdrawal ${target.reference} marked as Successful.`,
+      withdrawal: settled.withdrawal
+    });
+  } catch (error) {
+    console.error('Admin complete withdrawal error:', error);
+    res.status(500).json({ success: false, message: 'Error marking withdrawal as paid' });
+  }
+};
+
+// @desc    Admin cancels/rejects a queued withdrawal and returns funds to artist Available Balance
+// @route   POST /api/admin/finances/withdrawals/:id/reject
+// @access  Private (Admin)
+exports.adminRejectWithdrawal = async (req, res) => {
+  try {
+    const idOrRef = String(req.params.id || '').trim();
+    const reason = String(req.body?.reason || '').trim().slice(0, 300) || 'Returned to wallet by admin';
+    const withdrawals = await ledgerStore.getAllWithdrawals();
+    const target = withdrawals.find(w => w.id === idOrRef || w.reference === idOrRef);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Withdrawal record not found' });
+    }
+
+    if (target.status === 'Failed') {
+      return res.status(200).json({
+        success: true,
+        message: 'Withdrawal was already refunded to artist Available Balance.',
+        withdrawal: target
+      });
+    }
+    if (target.status === 'Successful') {
+      return res.status(400).json({
+        success: false,
+        message: 'Cannot refund a withdrawal that has already been marked Successful.'
+      });
+    }
+
+    const adminActorId = req.admin?.id || req.user?.id || 'admin';
+    const settled = await settlePaystackTransfer(
+      target.reference,
+      'Failed',
+      { reason },
+      `admin:${adminActorId}`
+    );
+
+    if (!settled.ok) {
+      return res.status(400).json({ success: false, message: settled.message || 'Unable to refund withdrawal' });
+    }
+
+    if (settled.transitioned) {
+      await pushOrderNotification(target.artistUserId, {
+        id: `wdr_ret_${target.reference}`,
+        type: 'withdrawal_failed',
+        title: `Withdrawal Returned: ₦${Number(target.amountNgn || 0).toLocaleString()}`,
+        body: `Your withdrawal (${target.reference}) was returned to your Available Balance (${reason}). You can re-initiate anytime.`,
+        created_at: new Date().toISOString()
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Withdrawal ${target.reference} refunded to artist Available Balance.`,
+      withdrawal: settled.withdrawal
+    });
+  } catch (error) {
+    console.error('Admin reject withdrawal error:', error);
+    res.status(500).json({ success: false, message: 'Error returning withdrawal funds' });
   }
 };
 

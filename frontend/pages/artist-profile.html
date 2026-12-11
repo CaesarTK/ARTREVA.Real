@@ -133,46 +133,72 @@
             </div>
 
             <div class="wallet-panel-grid">
-                <!-- Nigerian Bank Account Registration & Automatic Paystack Verification -->
+                <!-- Payout Bank / Account Registration (Paystack Verified OR Any Custom Account) -->
                 <div class="wallet-panel-card">
-                    <h3>Bank Account</h3>
-                    <span id="wallet-bank-status-badge" class="wallet-bank-status unverified">Unverified</span>
+                    <h3>Payout Account</h3>
+                    <span id="wallet-bank-status-badge" class="wallet-bank-status unverified">Not Set</span>
                     <p id="wallet-bank-status-note" style="font-size:0.84rem;color:var(--text-gray);margin-bottom:0.85rem;">
-                        Select your Nigerian bank and enter your 10-digit account number. Paystack will verify your registered account name automatically.
+                        Use your Nigerian bank (auto-verified via Paystack) or enter any bank, fintech, or payout account you use.
                     </p>
 
                     <div id="wallet-saved-bank-card" class="bank-saved-summary" style="display:none;"></div>
 
                     <form id="wallet-bank-form">
-                        <div class="form-group" style="margin-bottom:0.75rem;">
-                            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;">
-                                <label for="wallet-bank-search" style="margin-bottom:0;">Select Nigerian Bank</label>
-                                <button type="button" id="refresh-banks-btn" class="bank-cat-btn" style="font-size:0.74rem;padding:0.2rem 0.55rem;">Refresh Banks</button>
-                            </div>
-                            <div class="bank-category-filters" id="bank-category-filters" role="group" aria-label="Filter Nigerian banks by institution type">
-                                <button type="button" class="bank-cat-btn active" data-bank-cat="all">All Banks</button>
-                                <button type="button" class="bank-cat-btn" data-bank-cat="commercial">Commercial Banks</button>
-                                <button type="button" class="bank-cat-btn" data-bank-cat="microfinance">Microfinance Banks</button>
-                                <button type="button" class="bank-cat-btn" data-bank-cat="other">Other Supported Banks</button>
-                            </div>
-                            <div class="bank-picker-wrap">
-                                <input type="text" id="wallet-bank-search" class="form-input" placeholder="Search bank name (e.g. First Bank, Access, Kuda, OPay)..." autocomplete="off">
-                                <input type="hidden" id="wallet-bank-code">
-                                <input type="hidden" id="wallet-bank-name">
-                                <div id="wallet-bank-dropdown" class="bank-dropdown-list" style="display:none;"></div>
-                            </div>
-                            <div id="wallet-selected-bank-chip" class="bank-selected-chip" style="display:none;"></div>
+                        <div class="bank-category-filters" id="bank-entry-mode-tabs" role="group" aria-label="Choose how to enter your payout account">
+                            <button type="button" class="bank-cat-btn active" data-bank-entry-mode="paystack">Nigerian Bank (Auto-Verify)</button>
+                            <button type="button" class="bank-cat-btn" data-bank-entry-mode="manual">Enter Any Account Manually</button>
                         </div>
 
-                        <div class="form-group" style="margin-bottom:0.75rem;">
-                            <label for="wallet-account-number">10-Digit Account Number</label>
-                            <input type="text" id="wallet-account-number" class="form-input" inputmode="numeric" maxlength="10" pattern="\d{10}" placeholder="0123456789" required>
+                        <div id="paystack-bank-fields">
+                            <div class="form-group" style="margin-bottom:0.75rem;">
+                                <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;">
+                                    <label for="wallet-bank-search" style="margin-bottom:0;">Select Nigerian Bank</label>
+                                    <button type="button" id="refresh-banks-btn" class="bank-cat-btn" style="font-size:0.74rem;padding:0.2rem 0.55rem;">Refresh Banks</button>
+                                </div>
+                                <div class="bank-category-filters" id="bank-category-filters" role="group" aria-label="Filter Nigerian banks by institution type">
+                                    <button type="button" class="bank-cat-btn active" data-bank-cat="all">All Banks</button>
+                                    <button type="button" class="bank-cat-btn" data-bank-cat="commercial">Commercial Banks</button>
+                                    <button type="button" class="bank-cat-btn" data-bank-cat="microfinance">Microfinance Banks</button>
+                                    <button type="button" class="bank-cat-btn" data-bank-cat="other">Other Supported Banks</button>
+                                </div>
+                                <div class="bank-picker-wrap">
+                                    <input type="text" id="wallet-bank-search" class="form-input" placeholder="Search bank name (e.g. First Bank, Access, Kuda, OPay)..." autocomplete="off">
+                                    <input type="hidden" id="wallet-bank-code">
+                                    <input type="hidden" id="wallet-bank-name">
+                                    <div id="wallet-bank-dropdown" class="bank-dropdown-list" style="display:none;"></div>
+                                </div>
+                                <div id="wallet-selected-bank-chip" class="bank-selected-chip" style="display:none;"></div>
+                            </div>
+
+                            <div class="form-group" style="margin-bottom:0.75rem;">
+                                <label for="wallet-account-number">10-Digit Account Number</label>
+                                <input type="text" id="wallet-account-number" class="form-input" inputmode="numeric" maxlength="10" placeholder="0123456789">
+                            </div>
+
+                            <div id="wallet-bank-verify-preview" class="bank-verify-preview" style="display:none;"></div>
                         </div>
 
-                        <div id="wallet-bank-verify-preview" class="bank-verify-preview" style="display:none;"></div>
+                        <div id="manual-bank-fields" style="display:none;">
+                            <div class="form-group" style="margin-bottom:0.75rem;">
+                                <label for="wallet-manual-bank-name">Bank, Fintech, or Institution Name</label>
+                                <input type="text" id="wallet-manual-bank-name" class="form-input" maxlength="120" placeholder="e.g. OPay, PalmPay, Moniepoint, First Bank, Chase, Wise">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0.75rem;">
+                                <label for="wallet-manual-account-number">Account Number or Wallet ID</label>
+                                <input type="text" id="wallet-manual-account-number" class="form-input" maxlength="40" placeholder="Enter your account number or wallet ID">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0.75rem;">
+                                <label for="wallet-manual-account-name">Account Holder Name</label>
+                                <input type="text" id="wallet-manual-account-name" class="form-input" maxlength="120" placeholder="Full name on the account">
+                            </div>
+                            <div class="form-group" style="margin-bottom:0.75rem;">
+                                <label for="wallet-manual-routing">Optional Routing / Sort / SWIFT / Branch Info</label>
+                                <input type="text" id="wallet-manual-routing" class="form-input" maxlength="120" placeholder="Optional extra details if outside standard Nigerian NUBAN">
+                            </div>
+                        </div>
 
                         <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
-                            <button type="submit" class="btn-card-primary" id="save-bank-btn" disabled>Save Bank Details</button>
+                            <button type="submit" class="btn-card-primary" id="save-bank-btn" disabled>Save Account Details</button>
                             <button type="button" class="btn-card-secondary" id="verify-bank-btn" style="display:none;">Re-verify Account</button>
                             <button type="button" class="btn-card-secondary" id="cancel-bank-edit-btn" style="display:none;">Cancel</button>
                         </div>
@@ -183,7 +209,7 @@
                 <div class="wallet-panel-card">
                     <h3>Request Withdrawal</h3>
                     <p style="font-size:0.84rem;color:var(--text-gray);margin-bottom:0.85rem;">
-                        Withdrawals come strictly from your <strong>Available Balance</strong> to your verified bank account via Paystack Transfers. Pending Earnings cannot be withdrawn until delivery and customer confirmation.
+                        Withdrawals come from your <strong>Available Balance</strong> to your saved payout account. Pending Earnings unlock once delivered and confirmed by the customer.
                     </p>
                     <form id="wallet-withdraw-form" style="margin-bottom:1.1rem;">
                         <div class="form-group" style="margin-bottom:0.85rem;">

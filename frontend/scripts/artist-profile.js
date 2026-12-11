@@ -1523,18 +1523,63 @@ function selectPaystackBank(bankCode, bankName) {
     maybeAutoResolveBankAccount();
 }
 
+let bankEntryMode = 'paystack';
+let latestArtistWalletSnapshot = null;
+
+function updateManualBankSaveButton() {
+    if (bankEntryMode !== 'manual') return;
+    const saveBtn = document.getElementById('save-bank-btn');
+    const bName = String(document.getElementById('wallet-manual-bank-name')?.value || '').trim();
+    const aNum = String(document.getElementById('wallet-manual-account-number')?.value || '').trim().replace(/\s+/g, '');
+    const aName = String(document.getElementById('wallet-manual-account-name')?.value || '').trim();
+    if (saveBtn) {
+        saveBtn.disabled = !(bName.length >= 2 && aNum.length >= 4 && aName.length >= 2);
+    }
+}
+
+function setBankEntryMode(mode, prefill = {}) {
+    bankEntryMode = mode === 'manual' ? 'manual' : 'paystack';
+    const paystackBox = document.getElementById('paystack-bank-fields');
+    const manualBox = document.getElementById('manual-bank-fields');
+    const retryBtn = document.getElementById('verify-bank-btn');
+
+    document.querySelectorAll('[data-bank-entry-mode]').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-bank-entry-mode') === bankEntryMode);
+    });
+
+    if (paystackBox) paystackBox.style.display = bankEntryMode === 'paystack' ? 'block' : 'none';
+    if (manualBox) manualBox.style.display = bankEntryMode === 'manual' ? 'block' : 'none';
+
+    if (bankEntryMode === 'manual') {
+        if (retryBtn) retryBtn.style.display = 'none';
+        const mb = document.getElementById('wallet-manual-bank-name');
+        const ma = document.getElementById('wallet-manual-account-number');
+        const mn = document.getElementById('wallet-manual-account-name');
+        const mr = document.getElementById('wallet-manual-routing');
+        if (mb && prefill.bankName && !mb.value) mb.value = prefill.bankName;
+        if (ma && prefill.accountNumber && !ma.value) ma.value = prefill.accountNumber;
+        if (mn && prefill.accountName && !mn.value) mn.value = prefill.accountName;
+        if (mr && prefill.routingDetails && !mr.value) mr.value = prefill.routingDetails;
+        updateManualBankSaveButton();
+    } else {
+        const saveBtn = document.getElementById('save-bank-btn');
+        if (saveBtn) saveBtn.disabled = !verifiedBankPayload;
+    }
+}
+
 function resetBankVerificationState() {
     verifiedBankPayload = null;
     const saveBtn = document.getElementById('save-bank-btn');
     const retryBtn = document.getElementById('verify-bank-btn');
     const preview = document.getElementById('wallet-bank-verify-preview');
-    if (saveBtn) saveBtn.disabled = true;
+    if (saveBtn && bankEntryMode !== 'manual') saveBtn.disabled = true;
     if (retryBtn) retryBtn.style.display = 'none';
     if (preview) {
         preview.style.display = 'none';
         preview.className = 'bank-verify-preview';
         preview.innerHTML = '';
     }
+    if (bankEntryMode === 'manual') updateManualBankSaveButton();
 }
 
 function maybeAutoResolveBankAccount() {
@@ -1589,15 +1634,21 @@ async function runPaystackAccountResolution() {
 
         if (!res.ok || !data.success || !data.verification?.accountName) {
             verifiedBankPayload = null;
-            if (saveBtn) saveBtn.disabled = true;
+            if (saveBtn && bankEntryMode !== 'manual') saveBtn.disabled = true;
             if (retryBtn) retryBtn.style.display = 'inline-flex';
             if (preview) {
                 preview.className = 'bank-verify-preview error';
                 preview.style.display = 'block';
                 preview.innerHTML = `
-                    <strong>Verification Failed</strong><br>
-                    ${escapeHtml(data.message || 'Could not resolve this bank account. Check the selected bank and 10-digit account number.')}
+                    <strong>Automatic Lookup Unavailable</strong><br>
+                    ${escapeHtml(data.message || 'Could not resolve this bank account via Paystack.')}
+                    <div style="margin-top:0.5rem;">
+                        <button type="button" id="switch-to-manual-bank-btn" class="bank-cat-btn">Enter Account Manually Instead</button>
+                    </div>
                 `;
+                document.getElementById('switch-to-manual-bank-btn')?.addEventListener('click', () => {
+                    setBankEntryMode('manual', { bankName, accountNumber });
+                });
             }
             return;
         }
@@ -1630,6 +1681,7 @@ async function runPaystackAccountResolution() {
 
 function renderArtistWallet(data) {
     const w = data.wallet || {};
+    latestArtistWalletSnapshot = w;
     const withdrawals = Array.isArray(data.withdrawals) ? data.withdrawals : [];
     const provider = data.providerStatus || {};
 
@@ -1642,12 +1694,12 @@ function renderArtistWallet(data) {
     if (providerNotice) {
         if (provider.configured) {
             const modeLabel = provider.mode === 'test' ? 'Test Mode' : 'Live Mode';
-            providerNotice.innerHTML = `<div class="safety-banner-title">Paystack Connected (${modeLabel})</div><p style="margin:0;font-size:0.84rem;">Customer payments credit your Pending Earnings. Once delivered and confirmed by the customer, net earnings (after Artreva commission) become Available Balance for Paystack withdrawal.</p>`;
+            providerNotice.innerHTML = `<div class="safety-banner-title">Payouts Ready (${modeLabel})</div><p style="margin:0;font-size:0.84rem;">Customer payments credit your Pending Earnings. Once delivered and confirmed by the customer, net earnings move to Available Balance and can be withdrawn to any saved bank or payout account.</p>`;
         } else {
-            providerNotice.innerHTML = `<div class="safety-banner-title">Paystack Configuration Required</div><p style="margin:0;font-size:0.84rem;">Set <code>PAYSTACK_SECRET_KEY</code> on the server to enable Nigerian bank verification, customer Paystack Checkout, and artist payouts.</p>`;
+            providerNotice.innerHTML = `<div class="safety-banner-title">Direct Payout Queue Active</div><p style="margin:0;font-size:0.84rem;">You can save any bank or payout account below and initiate withdrawals from your Available Balance at any time.</p>`;
             const bankSearchEl = document.getElementById('wallet-bank-search');
             if (bankSearchEl && !paystackBanksLoaded) {
-                bankSearchEl.placeholder = 'Paystack key required to load Nigerian banks';
+                bankSearchEl.placeholder = 'Paystack lookup unavailable — switch to "Enter Any Account Manually"';
             }
         }
     }
@@ -1668,28 +1720,33 @@ function renderArtistWallet(data) {
     const savedCard = document.getElementById('wallet-saved-bank-card');
     const bankForm = document.getElementById('wallet-bank-form');
     const cancelEditBtn = document.getElementById('cancel-bank-edit-btn');
+    const hasSavedBank = Boolean(w.bankAccount?.bankName && (w.bankAccount?.accountNumberMasked || w.bankAccount?.accountLast4));
     const isVerified = w.bankVerificationStatus === 'Verified' && w.bankAccount?.accountName;
+    const badgeLabel = isVerified ? 'Verified' : (hasSavedBank ? (w.bankVerificationStatus === 'Unverified' ? 'Saved' : (w.bankVerificationStatus || 'Saved')) : 'Not Set');
 
     if (bankBadge) {
-        bankBadge.textContent = isVerified ? 'Verified' : (w.bankVerificationStatus || 'Unverified');
-        bankBadge.className = `wallet-bank-status ${isVerified ? 'verified' : 'unverified'}`;
+        bankBadge.textContent = badgeLabel;
+        bankBadge.className = `wallet-bank-status ${hasSavedBank ? 'verified' : 'unverified'}`;
     }
     if (bankNote && w.bankVerificationNote) {
         bankNote.textContent = w.bankVerificationNote;
     }
 
     if (savedCard && bankForm) {
-        if (isVerified && !isEditingBankAccount) {
+        if (hasSavedBank && !isEditingBankAccount) {
             const b = w.bankAccount || {};
-            const verifiedDate = b.verifiedAt ? new Date(b.verifiedAt).toLocaleString() : 'Verified';
+            const dateVal = b.verifiedAt || b.savedAt;
+            const dateLabel = b.verifiedAt ? 'Date Verified' : 'Date Saved';
+            const dateText = dateVal ? new Date(dateVal).toLocaleString() : 'Active';
             savedCard.innerHTML = `
-                <div class="bank-saved-row"><span>Bank</span><strong>${escapeHtml(b.bankName || '')}</strong></div>
-                <div class="bank-saved-row"><span>Account Number</span><strong>${escapeHtml(b.accountNumberMasked || '')}</strong></div>
-                <div class="bank-saved-row"><span>Verified Account Name</span><strong>${escapeHtml(b.accountName || '')}</strong></div>
-                <div class="bank-saved-row"><span>Date Verified</span><span>${escapeHtml(verifiedDate)}</span></div>
-                ${b.recipientCode ? `<div class="bank-saved-row"><span>Paystack Recipient</span><code>${escapeHtml(b.recipientCode)}</code></div>` : ''}
+                <div class="bank-saved-row"><span>Bank / Institution</span><strong>${escapeHtml(b.bankName || '')}</strong></div>
+                <div class="bank-saved-row"><span>Account / ID</span><strong>${escapeHtml(b.accountNumberMasked || '')}</strong></div>
+                ${b.accountName ? `<div class="bank-saved-row"><span>Account Holder</span><strong>${escapeHtml(b.accountName)}</strong></div>` : ''}
+                ${b.routingDetails ? `<div class="bank-saved-row"><span>Routing / Details</span><span>${escapeHtml(b.routingDetails)}</span></div>` : ''}
+                <div class="bank-saved-row"><span>${escapeHtml(dateLabel)}</span><span>${escapeHtml(dateText)}</span></div>
+                ${b.recipientCode ? `<div class="bank-saved-row"><span>Paystack Recipient</span><code>${escapeHtml(b.recipientCode)}</code></div>` : `<div class="bank-saved-row"><span>Payout Route</span><span>Direct Payout Queue</span></div>`}
                 <div style="margin-top:0.75rem;">
-                    <button type="button" id="change-bank-details-btn" class="btn-card-secondary">Change Bank Details</button>
+                    <button type="button" id="change-bank-details-btn" class="btn-card-secondary">Change Payout Account</button>
                 </div>
             `;
             savedCard.style.display = 'block';
@@ -1702,12 +1759,19 @@ function renderArtistWallet(data) {
                 resetBankVerificationState();
                 const accInput = document.getElementById('wallet-account-number');
                 if (accInput) accInput.value = '';
-                if (!paystackBanksLoaded) loadNigerianBanks(false);
+                if (!provider.configured) {
+                    setBankEntryMode('manual', { bankName: b.bankName, accountName: b.accountName, routingDetails: b.routingDetails });
+                } else if (!paystackBanksLoaded) {
+                    loadNigerianBanks(false);
+                }
             });
         } else {
             savedCard.style.display = 'none';
             bankForm.style.display = 'block';
-            if (cancelEditBtn) cancelEditBtn.style.display = isVerified ? 'inline-flex' : 'none';
+            if (cancelEditBtn) cancelEditBtn.style.display = hasSavedBank ? 'inline-flex' : 'none';
+            if (!provider.configured && bankEntryMode === 'paystack') {
+                setBankEntryMode('manual');
+            }
         }
     }
 
@@ -1723,7 +1787,8 @@ function renderArtistWallet(data) {
                     </thead>
                     <tbody>
                         ${withdrawals.map(wd => {
-                            const canCheck = wd.status === 'Pending' || wd.status === 'Processing';
+                            const isActive = wd.status === 'Pending' || wd.status === 'Processing';
+                            const canCheckPaystack = isActive && wd.payoutChannel !== 'direct_payout_queue' && Boolean(wd.transferCode);
                             return `
                                 <tr>
                                     <td><code>${escapeHtml(wd.reference)}</code></td>
@@ -1731,7 +1796,8 @@ function renderArtistWallet(data) {
                                     <td><strong>${formatNaira(wd.amountNgn)}</strong></td>
                                     <td>
                                         <span class="wallet-status-pill ${escapeHtml(String(wd.status || '').toLowerCase())}">${escapeHtml(wd.status)}</span>
-                                        ${canCheck ? `<button type="button" class="bank-cat-btn verify-withdrawal-status-btn" data-wdr-ref="${escapeHtml(wd.reference)}" style="margin-top:0.3rem;display:block;">Check Status</button>` : ''}
+                                        ${canCheckPaystack ? `<button type="button" class="bank-cat-btn verify-withdrawal-status-btn" data-wdr-ref="${escapeHtml(wd.reference)}" style="margin-top:0.3rem;display:block;">Check Status</button>` : ''}
+                                        ${isActive && !canCheckPaystack ? `<div style="font-size:0.75rem;color:#64748B;margin-top:0.2rem;">Queued for direct payout</div>` : ''}
                                         ${wd.failureReason ? `<div style="font-size:0.75rem;color:#991B1B;margin-top:0.2rem;">${escapeHtml(wd.failureReason)}</div>` : ''}
                                     </td>
                                     <td>${wd.createdAt ? new Date(wd.createdAt).toLocaleDateString() : '—'}</td>
@@ -1816,6 +1882,17 @@ function initWalletForms() {
     const cancelEditBtn = document.getElementById('cancel-bank-edit-btn');
     const withdrawForm = document.getElementById('wallet-withdraw-form');
 
+    document.querySelectorAll('[data-bank-entry-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const nextMode = btn.getAttribute('data-bank-entry-mode') || 'paystack';
+            setBankEntryMode(nextMode);
+        });
+    });
+
+    ['wallet-manual-bank-name', 'wallet-manual-account-number', 'wallet-manual-account-name'].forEach(id => {
+        document.getElementById(id)?.addEventListener('input', updateManualBankSaveButton);
+    });
+
     document.querySelectorAll('[data-bank-cat]').forEach(btn => {
         btn.addEventListener('click', () => {
             activeBankCategory = btn.getAttribute('data-bank-cat') || 'all';
@@ -1882,9 +1959,35 @@ function initWalletForms() {
     if (bankForm) {
         bankForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            if (!verifiedBankPayload || !verifiedBankPayload.verificationToken) {
-                showBanner('Verify your Nigerian bank account number with Paystack before saving.', true);
-                return;
+            let payload = null;
+            if (bankEntryMode === 'manual') {
+                const bankName = String(document.getElementById('wallet-manual-bank-name')?.value || '').trim();
+                const accountNumber = String(document.getElementById('wallet-manual-account-number')?.value || '').trim().replace(/\s+/g, '');
+                const accountName = String(document.getElementById('wallet-manual-account-name')?.value || '').trim();
+                const routingDetails = String(document.getElementById('wallet-manual-routing')?.value || '').trim();
+                if (bankName.length < 2 || accountNumber.length < 4 || accountName.length < 2) {
+                    showBanner('Enter a valid bank name, account number/ID, and account holder name.', true);
+                    return;
+                }
+                payload = {
+                    manualEntry: true,
+                    bankName,
+                    accountNumber,
+                    accountName,
+                    routingDetails
+                };
+            } else {
+                if (!verifiedBankPayload || !verifiedBankPayload.verificationToken) {
+                    showBanner('Verify your Nigerian bank account via Paystack or switch to "Enter Any Account Manually".', true);
+                    return;
+                }
+                payload = {
+                    bankCode: verifiedBankPayload.bankCode,
+                    bankName: verifiedBankPayload.bankName,
+                    accountNumber: verifiedBankPayload.accountNumber,
+                    accountName: verifiedBankPayload.accountName,
+                    verificationToken: verifiedBankPayload.verificationToken
+                };
             }
 
             const token = getCleanToken();
@@ -1905,30 +2008,28 @@ function initWalletForms() {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`
                     },
-                    body: JSON.stringify({
-                        bankCode: verifiedBankPayload.bankCode,
-                        bankName: verifiedBankPayload.bankName,
-                        accountNumber: verifiedBankPayload.accountNumber,
-                        accountName: verifiedBankPayload.accountName,
-                        verificationToken: verifiedBankPayload.verificationToken
-                    })
+                    body: JSON.stringify(payload)
                 });
                 const data = await res.json().catch(() => ({}));
                 if (handleAuthFailure(res, data)) return;
                 if (!res.ok || !data.success) {
-                    showBanner(data.message || 'Unable to save verified bank details.', true);
+                    showBanner(data.message || 'Unable to save payout account details.', true);
                     if (saveBtn) saveBtn.disabled = false;
                     return;
                 }
                 isEditingBankAccount = false;
                 resetBankVerificationState();
-                showBanner(data.message || 'Verified bank details saved and linked to Paystack.', false);
+                ['wallet-manual-bank-name', 'wallet-manual-account-number', 'wallet-manual-account-name', 'wallet-manual-routing'].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
+                showBanner(data.message || 'Payout account details saved.', false);
                 await loadArtistWallet();
             } catch (_err) {
                 showBanner('Unable to connect to server.', true);
                 if (saveBtn) saveBtn.disabled = false;
             } finally {
-                if (saveBtn) saveBtn.textContent = 'Save Bank Details';
+                if (saveBtn) saveBtn.textContent = 'Save Account Details';
             }
         });
     }

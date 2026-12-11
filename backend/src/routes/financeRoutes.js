@@ -27,5 +27,7 @@ router.post('/admin/finances/disputes/:id/resolve', protectAdmin, financeControl
 router.post('/admin/finances/settlements/:orderId/release', protectAdmin, financeController.adminReleaseOrderEarnings);
 router.post('/admin/finances/escrow/:orderId/release-request', protectAdmin, financeController.adminReleaseOrderEarnings);
 router.post('/admin/finances/withdrawals/:id/verify', protectAdmin, financeController.adminVerifyWithdrawal);
+router.post('/admin/finances/withdrawals/:id/complete', protectAdmin, financeController.adminCompleteWithdrawal);
+router.post('/admin/finances/withdrawals/:id/reject', protectAdmin, financeController.adminRejectWithdrawal);
 
 module.exports = router;

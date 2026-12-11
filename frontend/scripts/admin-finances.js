@@ -6,6 +6,7 @@ let safetyData = null;
 let activeTab = 'payments';
 let activeDisputeId = null;
 let activeReportId = null;
+let activeWithdrawalAction = null;
 
 function getAdminToken() {
     const raw = localStorage.getItem('adminToken');
@@ -61,6 +62,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     initCommissionForm();
     initDisputeModal();
     initSafetyModal();
+    initWithdrawalActionModal();
     initLogoutModal();
 
     await loadAllFinanceAndSafety();
@@ -276,7 +278,8 @@ function renderWalletsTab(container) {
                 <tbody>
                     ${wallets.map(w => {
                         const b = w.bankAccount || {};
-                        const masked = b.accountNumberMasked || (b.accountLast4 ? `******${b.accountLast4}` : '');
+                        const acctDisplay = b.accountNumber || b.accountNumberMasked || (b.accountLast4 ? `******${b.accountLast4}` : '');
+                        const isSavedOrVerified = w.bankVerificationStatus === 'Verified' || w.bankVerificationStatus === 'Saved';
                         return `
                             <tr>
                                 <td><strong>${escapeHtml(w.artistName || w.artistId)}</strong></td>
@@ -286,13 +289,14 @@ function renderWalletsTab(container) {
                                 <td>₦${Number(w.totalEarnings || 0).toLocaleString()}</td>
                                 <td>₦${Number(w.totalWithdrawn || 0).toLocaleString()}</td>
                                 <td>
-                                    <span class="status-badge ${w.bankVerificationStatus === 'Verified' ? 'active' : 'pending'}">${escapeHtml(w.bankVerificationStatus || 'Unverified')}</span>
-                                    ${b.bankName ? `<div style="font-size:0.78rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(b.bankName)} · ${escapeHtml(masked)}</div>` : ''}
+                                    <span class="status-badge ${isSavedOrVerified ? 'active' : 'pending'}">${escapeHtml(w.bankVerificationStatus || 'Not Set')}</span>
+                                    ${b.bankName ? `<div style="font-size:0.78rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(b.bankName)} · ${escapeHtml(acctDisplay)}</div>` : ''}
                                     ${b.accountName ? `<div style="font-size:0.76rem;color:var(--navy);">${escapeHtml(b.accountName)}</div>` : ''}
+                                    ${b.routingDetails ? `<div style="font-size:0.74rem;color:var(--text-gray);">${escapeHtml(b.routingDetails)}</div>` : ''}
                                 </td>
                                 <td>
-                                    ${b.recipientCode ? `<code>${escapeHtml(b.recipientCode)}</code>` : '<span style="color:var(--text-gray);font-size:0.8rem;">Not linked</span>'}
-                                    ${b.verifiedAt ? `<div style="font-size:0.74rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(new Date(b.verifiedAt).toLocaleDateString())}</div>` : ''}
+                                    ${b.recipientCode ? `<code>${escapeHtml(b.recipientCode)}</code>` : '<span style="color:var(--text-gray);font-size:0.8rem;">Direct Payout Queue</span>'}
+                                    ${(b.verifiedAt || b.savedAt) ? `<div style="font-size:0.74rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(new Date(b.verifiedAt || b.savedAt).toLocaleDateString())}</div>` : ''}
                                 </td>
                             </tr>
                         `;
@@ -317,7 +321,7 @@ function renderWithdrawalsTab(container) {
                         <th>Withdrawal Ref</th>
                         <th>Artist</th>
                         <th>Bank Destination</th>
-                        <th>Paystack Recipient / Transfer</th>
+                        <th>Payout Route / Transfer</th>
                         <th>Amount</th>
                         <th>Status</th>
                         <th>Dates</th>
@@ -326,18 +330,22 @@ function renderWithdrawalsTab(container) {
                 </thead>
                 <tbody>
                     ${withdrawals.map(w => {
-                        const canVerify = w.status === 'Pending' || w.status === 'Processing';
+                        const isPendingOrProcessing = w.status === 'Pending' || w.status === 'Processing';
+                        const hasTransferCode = Boolean(w.transferCode);
+                        const acctDisplay = w.bankAccount?.accountNumber || w.bankAccount?.accountNumberMasked || '';
                         return `
                             <tr>
                                 <td><strong>${escapeHtml(w.reference)}</strong></td>
                                 <td>${escapeHtml(w.artistName || w.artistId)}</td>
                                 <td>
                                     ${escapeHtml(w.bankAccount?.bankName || '')}<br>
-                                    <span style="font-size:0.78rem;color:var(--text-gray);">${escapeHtml(w.bankAccount?.accountNumberMasked || '')} · ${escapeHtml(w.bankAccount?.accountName || '')}</span>
+                                    <span style="font-size:0.78rem;color:var(--text-gray);">${escapeHtml(acctDisplay)} · ${escapeHtml(w.bankAccount?.accountName || '')}</span>
+                                    ${w.bankAccount?.routingDetails ? `<div style="font-size:0.74rem;color:var(--text-gray);">${escapeHtml(w.bankAccount.routingDetails)}</div>` : ''}
                                 </td>
                                 <td>
-                                    ${w.recipientCode ? `<code>${escapeHtml(w.recipientCode)}</code>` : '—'}
+                                    ${w.payoutChannel === 'direct_payout_queue' ? '<span style="font-size:0.8rem;color:var(--navy);font-weight:600;">Direct Payout Queue</span>' : (w.recipientCode ? `<code>${escapeHtml(w.recipientCode)}</code>` : '—')}
                                     ${w.transferCode ? `<div style="font-size:0.75rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(w.transferCode)}</div>` : ''}
+                                    ${w.payoutReference ? `<div style="font-size:0.75rem;color:#065F46;margin-top:0.2rem;">Ref: ${escapeHtml(w.payoutReference)}</div>` : ''}
                                 </td>
                                 <td><strong>₦${Number(w.amountNgn || 0).toLocaleString()}</strong></td>
                                 <td><span class="status-badge ${w.status === 'Successful' ? 'active' : w.status === 'Failed' ? 'suspended' : 'pending'}">${escapeHtml(w.status)}</span>${w.failureReason ? `<div style="font-size:0.78rem;color:#991B1B;margin-top:0.2rem;">${escapeHtml(w.failureReason)}</div>` : ''}</td>
@@ -346,7 +354,13 @@ function renderWithdrawalsTab(container) {
                                     ${w.completedAt ? `<div style="color:var(--text-gray);">Done: ${escapeHtml(new Date(w.completedAt).toLocaleString())}</div>` : ''}
                                 </td>
                                 <td>
-                                    ${canVerify ? `<button type="button" class="btn-view js-verify-withdrawal" data-withdrawal-ref="${escapeHtml(w.reference)}">Verify Status</button>` : '—'}
+                                    ${isPendingOrProcessing ? `
+                                        <div style="display:flex;flex-direction:column;gap:0.35rem;align-items:flex-start;">
+                                            <button type="button" class="btn-view js-complete-withdrawal" data-withdrawal-ref="${escapeHtml(w.reference)}" data-withdrawal-amount="${Number(w.amountNgn || 0)}" data-artist-name="${escapeHtml(w.artistName || 'Artist')}">Mark Paid</button>
+                                            <button type="button" class="btn-view js-reject-withdrawal" data-withdrawal-ref="${escapeHtml(w.reference)}" data-withdrawal-amount="${Number(w.amountNgn || 0)}" data-artist-name="${escapeHtml(w.artistName || 'Artist')}" style="border-color:#FCA5A5;color:#991B1B;">Refund to Wallet</button>
+                                            ${hasTransferCode ? `<button type="button" class="btn-view js-verify-withdrawal" data-withdrawal-ref="${escapeHtml(w.reference)}">Verify Status</button>` : ''}
+                                        </div>
+                                    ` : '—'}
                                 </td>
                             </tr>
                         `;
@@ -358,6 +372,26 @@ function renderWithdrawalsTab(container) {
     container.querySelectorAll('.js-verify-withdrawal').forEach(btn => {
         btn.addEventListener('click', () => {
             window.adminVerifyWithdrawalStatus(btn.getAttribute('data-withdrawal-ref') || '');
+        });
+    });
+    container.querySelectorAll('.js-complete-withdrawal').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.openWithdrawalActionModal(
+                'complete',
+                btn.getAttribute('data-withdrawal-ref') || '',
+                btn.getAttribute('data-withdrawal-amount') || '0',
+                btn.getAttribute('data-artist-name') || 'Artist'
+            );
+        });
+    });
+    container.querySelectorAll('.js-reject-withdrawal').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.openWithdrawalActionModal(
+                'reject',
+                btn.getAttribute('data-withdrawal-ref') || '',
+                btn.getAttribute('data-withdrawal-amount') || '0',
+                btn.getAttribute('data-artist-name') || 'Artist'
+            );
         });
     });
 }
@@ -713,6 +747,96 @@ function initSafetyModal() {
             }
             close();
             showFinanceBanner('Safety report review recorded.');
+            await loadAllFinanceAndSafety();
+        } catch (_err) {
+            showFinanceBanner('Unable to contact server.', true);
+        } finally {
+            if (btn) btn.disabled = false;
+        }
+    });
+}
+
+window.openWithdrawalActionModal = function (actionType, ref, amountNgn, artistName) {
+    activeWithdrawalAction = { actionType, ref };
+    const modal = document.getElementById('withdrawalActionModal');
+    const titleEl = document.getElementById('withdrawal-action-title');
+    const summaryEl = document.getElementById('withdrawal-action-summary');
+    const labelEl = document.getElementById('withdrawal-action-note-label');
+    const noteEl = document.getElementById('withdrawal-action-note');
+    const submitBtn = document.getElementById('submit-withdrawal-action');
+    const formattedAmount = `₦${Number(amountNgn || 0).toLocaleString()}`;
+
+    if (actionType === 'complete') {
+        if (titleEl) titleEl.textContent = 'Mark Withdrawal as Paid';
+        if (summaryEl) summaryEl.textContent = `Confirm that ${formattedAmount} (${ref}) has been sent to ${artistName}. This updates their Total Withdrawn.`;
+        if (labelEl) labelEl.textContent = 'Payout / Bank Transfer Reference (Optional)';
+        if (noteEl) {
+            noteEl.placeholder = 'e.g. NIP-20261211-0042';
+            noteEl.value = '';
+        }
+        if (submitBtn) submitBtn.textContent = 'Mark Paid';
+    } else {
+        if (titleEl) titleEl.textContent = 'Return Withdrawal to Wallet';
+        if (summaryEl) summaryEl.textContent = `Return ${formattedAmount} (${ref}) back to ${artistName}'s Available Balance.`;
+        if (labelEl) labelEl.textContent = 'Reason for Returning Funds (Optional)';
+        if (noteEl) {
+            noteEl.placeholder = 'e.g. Requested by artist / incorrect account number';
+            noteEl.value = '';
+        }
+        if (submitBtn) submitBtn.textContent = 'Refund to Wallet';
+    }
+
+    if (modal) modal.classList.add('open');
+};
+
+function initWithdrawalActionModal() {
+    const modal = document.getElementById('withdrawalActionModal');
+    const cancelBtn = document.getElementById('cancel-withdrawal-action');
+    const form = document.getElementById('withdrawal-action-form');
+    if (!modal || !form) return;
+
+    const close = () => {
+        activeWithdrawalAction = null;
+        modal.classList.remove('open');
+    };
+    if (cancelBtn) cancelBtn.addEventListener('click', close);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) close();
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!activeWithdrawalAction) return;
+        const token = getAdminToken();
+        if (!token) return redirectToAdminSignin();
+        const { actionType, ref } = activeWithdrawalAction;
+        const noteVal = String(document.getElementById('withdrawal-action-note')?.value || '').trim();
+        const btn = document.getElementById('submit-withdrawal-action');
+        if (btn) btn.disabled = true;
+
+        try {
+            const endpoint = actionType === 'complete'
+                ? `${API_URL}/admin/finances/withdrawals/${encodeURIComponent(ref)}/complete`
+                : `${API_URL}/admin/finances/withdrawals/${encodeURIComponent(ref)}/reject`;
+            const body = actionType === 'complete'
+                ? { payoutReference: noteVal }
+                : { reason: noteVal };
+            const res = await fetch(endpoint, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify(body)
+            });
+            if (res.status === 401 || res.status === 403) return redirectToAdminSignin();
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                showFinanceBanner(data.message || 'Unable to process withdrawal action.', true);
+                return;
+            }
+            close();
+            showFinanceBanner(data.message || 'Withdrawal updated.');
             await loadAllFinanceAndSafety();
         } catch (_err) {
             showFinanceBanner('Unable to contact server.', true);

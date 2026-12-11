@@ -183,7 +183,7 @@ function buildEmptyWallet(artistId, artistUserId = null, artistName = '') {
   };
 }
 
-function sanitizeWalletForResponse(wallet, { includeRecipient = true } = {}) {
+function sanitizeWalletForResponse(wallet, { includeRecipient = true, includeFullAccount = false } = {}) {
   if (!wallet) return null;
   const bank = wallet.bankAccount
     ? {
@@ -191,9 +191,14 @@ function sanitizeWalletForResponse(wallet, { includeRecipient = true } = {}) {
         bankCode: wallet.bankAccount.bankCode || '',
         accountNumberMasked: wallet.bankAccount.accountNumberMasked || maskAccountNumber(wallet.bankAccount.accountNumber),
         accountLast4: String(wallet.bankAccount.accountNumber || '').slice(-4),
+        ...(includeFullAccount && wallet.bankAccount.accountNumber ? { accountNumber: wallet.bankAccount.accountNumber } : {}),
         accountName: wallet.bankAccount.accountName || '',
+        accountType: wallet.bankAccount.accountType || '',
+        routingDetails: wallet.bankAccount.routingDetails || '',
+        payoutMethod: wallet.bankAccount.payoutMethod || (wallet.bankAccount.recipientCode ? 'paystack_transfer' : 'direct_payout_queue'),
         verificationStatus: wallet.bankAccount.verificationStatus || wallet.bankVerificationStatus || 'Unverified',
         verifiedAt: wallet.bankAccount.verifiedAt || wallet.verifiedAt || null,
+        savedAt: wallet.bankAccount.savedAt || null,
         ...(includeRecipient && wallet.bankAccount.recipientCode ? { recipientCode: wallet.bankAccount.recipientCode } : {})
       }
     : null;
@@ -243,8 +248,8 @@ async function ensureArtistWallet(artistId, artistUserId = null, artistName = ''
         verificationStatus: 'Unverified',
         verifiedAt: null
       };
-      wallet.bankVerificationStatus = 'Unverified';
-      wallet.bankVerificationNote = 'Select your Nigerian bank and verify your account number via Paystack before requesting withdrawals.';
+      wallet.bankVerificationStatus = 'Saved';
+      wallet.bankVerificationNote = 'Loaded from your artist profile. You can withdraw to this account, verify a Nigerian bank via Paystack, or switch to any bank/payout account.';
       changed = true;
     }
 

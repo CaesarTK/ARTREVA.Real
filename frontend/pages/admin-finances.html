@@ -269,6 +269,24 @@
         </div>
     </div>
 
+    <!-- Withdrawal Settlement Action Modal -->
+    <div id="withdrawalActionModal" class="admin-confirm-modal" role="dialog" aria-modal="true" aria-label="Process Artist Withdrawal">
+        <div class="admin-confirm-card" style="max-width:500px;">
+            <h3 id="withdrawal-action-title">Process Withdrawal</h3>
+            <p id="withdrawal-action-summary" style="margin-bottom:1rem;"></p>
+            <form id="withdrawal-action-form">
+                <div style="margin-bottom:1rem;">
+                    <label id="withdrawal-action-note-label" for="withdrawal-action-note" style="display:block;font-size:0.86rem;font-weight:600;margin-bottom:0.35rem;">Reference / Notes</label>
+                    <input type="text" id="withdrawal-action-note" maxlength="200" style="width:100%;padding:0.65rem;border:1px solid #D1D5DB;border-radius:8px;font-family:inherit;" placeholder="Optional bank transfer reference or note...">
+                </div>
+                <div class="admin-confirm-actions">
+                    <button type="button" class="btn-view" id="cancel-withdrawal-action">Cancel</button>
+                    <button type="submit" class="btn-primary" id="submit-withdrawal-action">Confirm</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Sign Out Confirmation Modal -->
     <div id="adminLogoutModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.55); z-index:1100; align-items:center; justify-content:center; padding:1rem;">
         <div style="background:#FFFFFF; border-radius:16px; max-width:400px; width:100%; padding:1.65rem; box-shadow:0 20px 45px rgba(0,0,0,0.2);">
