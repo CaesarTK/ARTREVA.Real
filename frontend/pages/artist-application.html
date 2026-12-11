@@ -4,16 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Artist Application Form - Artreva</title>
-    <script>
-        if (!localStorage.getItem('token')) {
-            window.location.replace('signup.html?redirect=artist-application.html');
-        } else {
-            document.documentElement.classList.add('loading-application');
-        }
-    </script>
-    <style>
-        html.loading-application body { opacity: 0; }
-    </style>
+    <meta name="description" content="Apply to join Artreva as a verified custom portrait and home decor artist.">
     <link rel="stylesheet" href="../styles/artist-application.css">
 </head>
 <body>
@@ -31,6 +22,17 @@
         <p class="intro-text">
             Thank you for applying to sell on <strong>Artreva.</strong> Please complete every section. We review quality, originality, and communication, and we will reply within 2 working days. Approval is at our discretion, and we may decline an application without detailed reasons.
         </p>
+
+        <div id="application-auth-gate" style="display:none;padding:1.5rem;margin-bottom:1.5rem;border-radius:12px;background:#FFF7ED;border:1px solid #FDBA74;color:#2B2D42;">
+            <h3 style="margin:0 0 0.5rem;font-size:1.15rem;color:#2B2D42;">Sign in or create an account to apply</h3>
+            <p style="margin:0 0 1rem;font-size:0.95rem;line-height:1.55;color:#4B5563;">
+                To protect your application and link portfolio reviews to your account, please sign in or create an Artreva account first.
+            </p>
+            <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
+                <a href="signup.html?redirect=artist-application.html" class="home-tab-btn" style="text-decoration:none;display:inline-block;padding:0.65rem 1.2rem;border-radius:8px;background:#D94F30;color:#fff;font-weight:600;">Create Account</a>
+                <a href="signin.html?redirect=artist-application.html" class="secondary-tab-btn" style="text-decoration:none;display:inline-block;padding:0.65rem 1.2rem;border-radius:8px;background:#2B2D42;color:#fff;font-weight:600;">Sign In</a>
+            </div>
+        </div>
 
         <div id="applicant-account-bar" style="display:none;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap;padding:0.85rem 1.15rem;margin-bottom:1.25rem;border-radius:10px;background:#FFF7ED;border:1px solid #FDBA74;color:#2B2D42;font-size:0.92rem;">
             <span>Applying with account: <strong id="applicant-account-email"></strong></span>
@@ -62,6 +64,9 @@
             <!-- Section 1: Personal Details -->
             <section class="form-section">
                 <h3 class="section-title">Section 1: Personal details</h3>
+                <p class="section-note" style="margin-bottom:0.85rem;padding:0.75rem 0.95rem;background:#F8FAFC;border-left:3px solid #D94F30;border-radius:6px;font-size:0.88rem;color:#374151;line-height:1.5;">
+                    <strong>Why we ask for these details:</strong> Your legal name, age verification (18+), contact details, and studio location are collected solely to verify artist eligibility, coordinate commissions, and support payouts in accordance with our <a href="privacy.html" style="color:#D94F30;text-decoration:underline;">Privacy Policy</a>. Your address and phone number are never shown publicly.
+                </p>
                 
                 <table class="form-table">
                     <thead>

@@ -38,11 +38,12 @@ async function trySupabaseUpload(bucket, safeName, file) {
 }
 
 async function saveUploadFile(bucket, fileName, file) {
-  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const safeBucket = String(bucket || 'general').replace(/[^a-zA-Z0-9_-]/g, '');
+  const safeName = path.basename(String(fileName || 'upload.bin')).replace(/[^a-zA-Z0-9._-]/g, '_');
 
   if (isSupabaseConfigured) {
     try {
-      const publicUrl = await trySupabaseUpload(bucket, safeName, file);
+      const publicUrl = await trySupabaseUpload(safeBucket, safeName, file);
       if (publicUrl) return publicUrl;
     } catch (err) {
       console.warn('Supabase storage error, falling back to local upload:', err.message);
@@ -50,10 +51,14 @@ async function saveUploadFile(bucket, fileName, file) {
   }
 
   // Local disk fallback when Supabase storage bucket is unavailable or in local mode
-  const uploadDir = path.join(__dirname, '../../uploads', bucket);
+  const uploadDir = path.resolve(__dirname, '../../uploads', safeBucket);
+  const targetPath = path.resolve(uploadDir, safeName);
+  if (!targetPath.startsWith(uploadDir + path.sep)) {
+    throw new Error('Invalid upload destination');
+  }
   await fs.promises.mkdir(uploadDir, { recursive: true });
-  await fs.promises.writeFile(path.join(uploadDir, safeName), file.buffer);
-  return `/uploads/${bucket}/${safeName}`;
+  await fs.promises.writeFile(targetPath, file.buffer);
+  return `/uploads/${safeBucket}/${safeName}`;
 }
 
 module.exports = { saveUploadFile };

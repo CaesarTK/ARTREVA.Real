@@ -171,34 +171,18 @@ exports.signin = async (req, res) => {
     }
 
     // Sign in with Supabase
-    let { data, error } = await supabase.auth.signInWithPassword({
+    const { data, error } = await supabase.auth.signInWithPassword({
       email: normalizedEmail,
       password
     });
 
-    // If Supabase verified the password matched but blocked login solely for unconfirmed email, confirm and retry
-    if (error && error.message && error.message.toLowerCase().includes('confirm') && supabaseAdmin.auth?.admin?.listUsers) {
-      try {
-        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
-        const match = (usersData?.users || []).find(u => (u.email || '').toLowerCase() === normalizedEmail);
-        if (match) {
-          await supabaseAdmin.auth.admin.updateUserById(match.id, { email_confirm: true });
-          const retry = await supabase.auth.signInWithPassword({
-            email: normalizedEmail,
-            password
-          });
-          data = retry.data;
-          error = retry.error;
-        }
-      } catch (confirmErr) {
-        console.warn('Auto-confirm retry warning:', confirmErr.message);
-      }
-    }
-
     if (error || !data?.user || !data?.session) {
+      const needsConfirm = error?.message && error.message.toLowerCase().includes('confirm');
       return res.status(401).json({
         success: false,
-        message: 'Invalid email or password'
+        message: needsConfirm
+          ? 'Please verify your email address before signing in.'
+          : 'Invalid email or password'
       });
     }
 
@@ -263,22 +247,44 @@ exports.signin = async (req, res) => {
 // @access  Public
 exports.verifyEmail = async (req, res) => {
   try {
-    const { token } = req.body;
+    const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const rawEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
 
-    if (!token) {
+    if (!rawToken) {
       return res.status(400).json({
         success: false,
         message: 'Please provide verification token'
       });
     }
 
-    // Verify email with Supabase
-    const { data, error } = await supabase.auth.verifyOtp({
-      token_hash: token,
-      type: 'email'
-    });
+    let verifyRes;
+    if (/^\d{6}$/.test(rawToken)) {
+      if (!rawEmail) {
+        return res.status(400).json({
+          success: false,
+          message: 'Please provide the email address associated with this verification code'
+        });
+      }
+      verifyRes = await supabase.auth.verifyOtp({
+        email: rawEmail,
+        token: rawToken,
+        type: 'email'
+      });
+      if (verifyRes.error) {
+        verifyRes = await supabase.auth.verifyOtp({
+          email: rawEmail,
+          token: rawToken,
+          type: 'signup'
+        });
+      }
+    } else {
+      verifyRes = await supabase.auth.verifyOtp({
+        token_hash: rawToken,
+        type: 'email'
+      });
+    }
 
-    if (error) {
+    if (verifyRes.error) {
       return res.status(400).json({
         success: false,
         message: 'Invalid or expired verification token'
@@ -431,10 +437,18 @@ exports.forgotPassword = async (req, res) => {
 
 // @desc    Reset password
 // @route   POST /api/auth/reset-password
-// @access  Public
+// @access  Private (authenticated recovery/session token)
 exports.resetPassword = async (req, res) => {
   try {
-    const { password, confirmPassword } = req.body;
+    const userId = req.user?.id;
+    const { password, confirmPassword } = req.body || {};
+
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Authentication required to reset password'
+      });
+    }
 
     if (!password || !confirmPassword) {
       return res.status(400).json({
@@ -457,22 +471,20 @@ exports.resetPassword = async (req, res) => {
       });
     }
 
-    // Update password (user must be authenticated with reset token)
-    const { data, error } = await supabase.auth.updateUser({
-      password: password
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(userId, {
+      password
     });
 
     if (error) {
       return res.status(400).json({
         success: false,
-        message: error.message
+        message: error.message || 'Unable to reset password'
       });
     }
 
     res.status(200).json({
       success: true,
-      message: 'Password reset successfully',
-      token: data.session?.access_token
+      message: 'Password reset successfully'
     });
   } catch (error) {
     console.error('Reset password error:', error);
@@ -529,7 +541,16 @@ exports.updateProfile = async (req, res) => {
 
     if (typeof avatarUrl === 'string') {
       const trimmedAvatar = avatarUrl.trim();
-      if (trimmedAvatar === '' || SUGGESTED_AVATARS.has(trimmedAvatar) || /^https?:\/\//i.test(trimmedAvatar)) {
+      let isSafeAvatar = trimmedAvatar === '' || SUGGESTED_AVATARS.has(trimmedAvatar);
+      if (!isSafeAvatar) {
+        try {
+          const parsed = new URL(trimmedAvatar);
+          isSafeAvatar = (parsed.protocol === 'https:' || parsed.protocol === 'http:') && !parsed.username && !parsed.password;
+        } catch (_err) {
+          isSafeAvatar = false;
+        }
+      }
+      if (isSafeAvatar) {
         updatesMeta.avatar_url = trimmedAvatar;
       } else {
         return res.status(400).json({

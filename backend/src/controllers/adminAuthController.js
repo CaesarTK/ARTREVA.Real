@@ -1,11 +1,174 @@
-const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
+const {
+  supabase,
+  supabaseAdmin,
+  isSupabaseConfigured,
+  isAdminSetupRequired,
+  claimInitialAdmin,
+  verifyEnvAdminPassword
+} = require('../config/supabase');
+
+const SETUP_ADMIN_PERMISSIONS = [
+  'manage-artists',
+  'manage-commissions',
+  'manage-users',
+  'send-announcements',
+  'send-notifications',
+  'view-analytics',
+  'manage-admins'
+];
+
+// @desc    Check if initial administrator setup is required
+// @route   GET /api/admin/auth/setup-status
+// @access  Public
+exports.getSetupStatus = async (_req, res) => {
+  try {
+    if (!isSupabaseConfigured) {
+      return res.status(200).json({
+        success: true,
+        setupRequired: isAdminSetupRequired()
+      });
+    }
+    const { count, error } = await supabaseAdmin
+      .from('admins')
+      .select('id', { count: 'exact', head: true });
+    if (error) {
+      return res.status(200).json({ success: true, setupRequired: false });
+    }
+    res.status(200).json({
+      success: true,
+      setupRequired: (count || 0) === 0
+    });
+  } catch (error) {
+    console.error('Admin setup-status error:', error);
+    res.status(200).json({ success: true, setupRequired: false });
+  }
+};
+
+// @desc    One-time initial administrator setup when no admin exists yet
+// @route   POST /api/admin/auth/setup
+// @access  Public (locks permanently once claimed)
+exports.setupInitialAdmin = async (req, res) => {
+  try {
+    const { fullName, email, password, confirmPassword } = req.body || {};
+    const cleanName = String(fullName || '').trim();
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+
+    if (!cleanName || !normalizedEmail || !normalizedEmail.includes('@') || !password || !confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide full name, valid work email, and password'
+      });
+    }
+    if (password.length < 8) {
+      return res.status(400).json({
+        success: false,
+        message: 'Password must be at least 8 characters'
+      });
+    }
+    if (password !== confirmPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'Passwords do not match'
+      });
+    }
+
+    if (!isSupabaseConfigured) {
+      if (!isAdminSetupRequired()) {
+        return res.status(403).json({
+          success: false,
+          message: 'Administrator account has already been configured.'
+        });
+      }
+      const result = claimInitialAdmin({ fullName: cleanName, email: normalizedEmail, password });
+      if (result.error) {
+        return res.status(403).json({ success: false, message: result.error });
+      }
+      return res.status(201).json({
+        success: true,
+        message: 'Administrator access configured successfully',
+        token: result.token,
+        admin: {
+          id: result.admin.id,
+          fullName: result.admin.full_name,
+          email: normalizedEmail,
+          role: result.admin.role,
+          permissions: result.admin.permissions
+        }
+      });
+    }
+
+    const { count } = await supabaseAdmin
+      .from('admins')
+      .select('id', { count: 'exact', head: true });
+    if ((count || 0) > 0) {
+      return res.status(403).json({
+        success: false,
+        message: 'Administrator account has already been configured.'
+      });
+    }
+
+    const { data: createdAuth, error: authError } = await supabaseAdmin.auth.admin.createUser({
+      email: normalizedEmail,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: cleanName }
+    });
+    if (authError || !createdAuth?.user) {
+      return res.status(400).json({
+        success: false,
+        message: authError?.message || 'Unable to create administrator auth account'
+      });
+    }
+
+    const { data: newAdmin, error: insertError } = await supabaseAdmin
+      .from('admins')
+      .insert({
+        id: createdAuth.user.id,
+        full_name: cleanName,
+        role: 'super-admin',
+        permissions: SETUP_ADMIN_PERMISSIONS,
+        is_active: true
+      })
+      .select()
+      .single();
+
+    if (insertError) {
+      await supabaseAdmin.auth.admin.deleteUser(createdAuth.user.id).catch(() => {});
+      return res.status(400).json({ success: false, message: insertError.message });
+    }
+
+    const { data: signInData } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password
+    });
+
+    res.status(201).json({
+      success: true,
+      message: 'Administrator access configured successfully',
+      token: signInData?.session?.access_token || null,
+      admin: {
+        id: newAdmin.id,
+        fullName: newAdmin.full_name,
+        email: normalizedEmail,
+        role: newAdmin.role,
+        permissions: newAdmin.permissions
+      }
+    });
+  } catch (error) {
+    console.error('Admin initial setup error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error completing administrator setup'
+    });
+  }
+};
 
 // @desc    Admin login
 // @route   POST /api/admin/auth/signin
 // @access  Public
 exports.signin = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
     // Validation
     if (!email || !password) {
@@ -16,6 +179,23 @@ exports.signin = async (req, res) => {
     }
 
     const normalizedEmail = (email || '').trim().toLowerCase();
+
+    if (!isSupabaseConfigured && process.env.MOCK_ADMIN_PASSWORD) {
+      const envMatch = verifyEnvAdminPassword(normalizedEmail, password);
+      if (envMatch) {
+        return res.status(200).json({
+          success: true,
+          token: envMatch.token,
+          admin: {
+            id: envMatch.admin.id,
+            fullName: envMatch.admin.full_name,
+            email: envMatch.user.email,
+            role: envMatch.admin.role,
+            permissions: envMatch.admin.permissions
+          }
+        });
+      }
+    }
 
     // Sign in with Supabase
     const { data, error } = await supabase.auth.signInWithPassword({

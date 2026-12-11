@@ -138,14 +138,15 @@ document.addEventListener('DOMContentLoaded', () => {
                         const isCategorySlot = item.slot.startsWith('cat-');
                         const hasCustomImage = Boolean(item.imageUrl && (!item.defaultImageUrl || item.imageUrl !== item.defaultImageUrl));
 
+                        const safeImgUrl = sanitizeSafeUrl(item.imageUrl, true);
                         if (isCategorySlot) {
-                            if (hasCustomImage) {
+                            if (hasCustomImage && safeImgUrl) {
                                 const imageBox = slotEl.querySelector('.category-image');
                                 if (imgEl) {
-                                    imgEl.src = item.imageUrl;
+                                    imgEl.src = safeImgUrl;
                                     if (item.title) imgEl.alt = item.title;
                                 } else if (imageBox) {
-                                    imageBox.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img">`;
+                                    imageBox.innerHTML = `<img src="${escapeHtml(safeImgUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img">`;
                                 }
                             }
                             const h3 = slotEl.querySelector('h3');
@@ -153,17 +154,17 @@ document.addEventListener('DOMContentLoaded', () => {
                             if (h3 && item.title) h3.textContent = item.title;
                             if (p && item.caption) p.textContent = item.caption;
                         } else {
-                            if (imgEl && item.imageUrl) {
-                                imgEl.src = item.imageUrl;
+                            if (imgEl && safeImgUrl) {
+                                imgEl.src = safeImgUrl;
                                 if (item.title) imgEl.alt = item.title;
                             }
-                            if (slotEl.hasAttribute('data-image') && item.imageUrl) {
-                                slotEl.setAttribute('data-image', item.imageUrl);
+                            if (slotEl.hasAttribute('data-image') && safeImgUrl) {
+                                slotEl.setAttribute('data-image', safeImgUrl);
                             }
                         }
                     }
-                } else if (item.imageUrl) {
-                    extraGalleryItems.push(item);
+                } else if (sanitizeSafeUrl(item.imageUrl, true)) {
+                    extraGalleryItems.push({ ...item, imageUrl: sanitizeSafeUrl(item.imageUrl, true) });
                 }
             });
 
@@ -344,5 +345,23 @@ document.addEventListener('DOMContentLoaded', () => {
             .replace(/</g, '&lt;')
             .replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;');
+    }
+
+    function sanitizeSafeUrl(raw, allowDataImage = false) {
+        const val = String(raw || '').trim();
+        if (!val) return '';
+        if (allowDataImage && /^data:image\/(jpeg|jpg|png|gif|webp);base64,[a-z0-9+/=]+$/i.test(val)) {
+            return val;
+        }
+        if (val.startsWith('/') && !val.startsWith('//')) {
+            return val;
+        }
+        try {
+            const parsed = new URL(val, window.location.origin);
+            if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+                return parsed.href;
+            }
+        } catch (_err) {}
+        return '';
     }
 });

@@ -259,8 +259,9 @@ function renderArtist(artist) {
 
 function renderAvatarInto(container, avatarUrl, name) {
     if (!container) return;
-    if (avatarUrl) {
-        container.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
+    const safeUrl = sanitizeSafeUrl(avatarUrl, true);
+    if (safeUrl) {
+        container.innerHTML = `<img src="${escapeHtml(safeUrl)}" alt="${escapeHtml(name)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
     } else {
         const initial = (name || 'A').charAt(0).toUpperCase();
         container.innerHTML = `<span>${escapeHtml(initial)}</span>`;
@@ -291,12 +292,17 @@ function renderPortfolioGrid(files, artistName, canManageOwnWorks = false) {
                </div>`
             : '';
 
+        const safeFilePath = sanitizeSafeUrl(file.file_path, true);
+        if (!safeFilePath) {
+            return '';
+        }
+
         if (isVideo) {
             return `
                 <div class="portfolio-item portfolio-media-card" data-portfolio-idx="${idx}">
                     ${deleteBtn}
                     <div class="portfolio-media-frame">
-                        <video src="${escapeHtml(file.file_path)}" muted playsinline class="portfolio-media-el"></video>
+                        <video src="${escapeHtml(safeFilePath)}" muted playsinline class="portfolio-media-el"></video>
                         <span class="portfolio-type-label">Video · Click for full view</span>
                     </div>
                     ${detailsBlock}
@@ -307,7 +313,7 @@ function renderPortfolioGrid(files, artistName, canManageOwnWorks = false) {
             <div class="portfolio-item portfolio-media-card" data-portfolio-idx="${idx}">
                 ${deleteBtn}
                 <div class="portfolio-media-frame">
-                    <img src="${escapeHtml(file.file_path)}" alt="${escapeHtml(file.category || artistName)} work" class="portfolio-media-el" loading="lazy" referrerpolicy="no-referrer">
+                    <img src="${escapeHtml(safeFilePath)}" alt="${escapeHtml(file.category || artistName)} work" class="portfolio-media-el" loading="lazy" referrerpolicy="no-referrer">
                 </div>
                 ${detailsBlock}
             </div>
@@ -352,7 +358,9 @@ async function loadGalleryShowcase() {
     try {
         const res = await fetch(`${API_URL}/gallery?_t=${Date.now()}`, { cache: 'no-store' });
         const data = await res.json();
-        const items = data.success && Array.isArray(data.items) ? data.items.filter(i => i.imageUrl) : [];
+        const items = data.success && Array.isArray(data.items)
+            ? data.items.map(i => ({ ...i, imageUrl: sanitizeSafeUrl(i.imageUrl, true) })).filter(i => i.imageUrl)
+            : [];
 
         if (items.length === 0) {
             section.style.display = 'none';
@@ -420,10 +428,13 @@ function openLightboxWithList(items, startIdx) {
     const counter = document.getElementById('lightbox-counter');
     if (!lightbox || !stage) return;
 
-    if (item.type === 'video') {
-        stage.innerHTML = `<video src="${escapeHtml(item.url)}" controls autoplay style="max-width:92vw;max-height:80vh;border-radius:12px;"></video>`;
+    const safeMediaUrl = sanitizeSafeUrl(item.url, true);
+    if (!safeMediaUrl) {
+        stage.textContent = 'Media unavailable';
+    } else if (item.type === 'video') {
+        stage.innerHTML = `<video src="${escapeHtml(safeMediaUrl)}" controls autoplay style="max-width:92vw;max-height:80vh;border-radius:12px;"></video>`;
     } else {
-        stage.innerHTML = `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.title || 'Artwork')}">`;
+        stage.innerHTML = `<img src="${escapeHtml(safeMediaUrl)}" alt="${escapeHtml(item.title || 'Artwork')}">`;
     }
 
     if (caption) caption.textContent = item.caption || item.title || '';
@@ -906,10 +917,10 @@ function renderArtistCommissions() {
                     <span class="artist-comm-status-text ${escapeHtml(stage.cls)}">${escapeHtml(stage.text)}</span>
                 </div>
                 ${c.notes ? `<p class="artist-comm-notes">${escapeHtml(c.notes)}</p>` : ''}
-                ${c.reference_photo_url ? `
+                ${sanitizeSafeUrl(c.reference_photo_url, true) ? `
                     <div style="margin:0.65rem 0;">
-                        <button type="button" class="comm-ref-thumb-btn" data-ref-url="${escapeHtml(c.reference_photo_url)}" data-client="${escapeHtml(c.client_name || 'Client')}" title="Click to inspect reference photo">
-                            <img src="${escapeHtml(c.reference_photo_url)}" alt="Client reference photo" referrerpolicy="no-referrer">
+                        <button type="button" class="comm-ref-thumb-btn" data-ref-url="${escapeHtml(sanitizeSafeUrl(c.reference_photo_url, true))}" data-client="${escapeHtml(c.client_name || 'Client')}" title="Click to inspect reference photo">
+                            <img src="${escapeHtml(sanitizeSafeUrl(c.reference_photo_url, true))}" alt="Client reference photo" referrerpolicy="no-referrer">
                             <span>Click to inspect reference</span>
                         </button>
                     </div>
@@ -1073,7 +1084,7 @@ function openQuoteCommissionModal(commId) {
     if (summaryEl) {
         summaryEl.innerHTML = `
             <div style="display:flex;gap:0.85rem;align-items:flex-start;background:#F8FAFC;padding:0.75rem;border-radius:12px;">
-                ${comm.reference_photo_url ? `<img src="${escapeHtml(comm.reference_photo_url)}" alt="Reference" style="width:78px;height:78px;object-fit:cover;border-radius:10px;flex-shrink:0;">` : ''}
+                ${sanitizeSafeUrl(comm.reference_photo_url, true) ? `<img src="${escapeHtml(sanitizeSafeUrl(comm.reference_photo_url, true))}" alt="Reference" style="width:78px;height:78px;object-fit:cover;border-radius:10px;flex-shrink:0;">` : ''}
                 <div style="font-size:0.88rem;color:#2B2D42;">
                     <div style="font-weight:700;margin-bottom:0.2rem;">${escapeHtml(comm.client_name || 'Client')} · ${escapeHtml(comm.size)}</div>
                     <div style="color:#6B6B7B;">Proposed Budget: ${escapeHtml(comm.budget)} · Needed by: ${escapeHtml(comm.deadline)}</div>
@@ -1888,5 +1899,23 @@ function initWalletForms() {
             }
         });
     }
+}
+
+function sanitizeSafeUrl(raw, allowDataMedia = false) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (allowDataMedia && /^data:(image\/(jpeg|jpg|png|gif|webp)|video\/(mp4|quicktime));base64,[a-z0-9+/=]+$/i.test(val)) {
+        return val;
+    }
+    if (val.startsWith('/') && !val.startsWith('//')) {
+        return val;
+    }
+    try {
+        const parsed = new URL(val, window.location.origin);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return parsed.href;
+        }
+    } catch (_err) {}
+    return '';
 }
 

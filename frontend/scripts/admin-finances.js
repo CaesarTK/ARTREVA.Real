@@ -22,7 +22,11 @@ function showFinanceBanner(msg, isError = false) {
     const banner = document.getElementById('admin-finance-banner');
     if (!banner) return;
     banner.className = `admin-feedback-banner visible ${isError ? 'error' : 'success'}`;
-    banner.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" class="admin-feedback-close" onclick="this.parentElement.classList.remove('visible')">&times;</button>`;
+    banner.innerHTML = `<span>${escapeHtml(msg)}</span><button type="button" class="admin-feedback-close">&times;</button>`;
+    const closeBtn = banner.querySelector('.admin-feedback-close');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', () => banner.classList.remove('visible'));
+    }
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -232,7 +236,7 @@ function renderEscrowsTab(container) {
                                 <td>${customerConfirmed ? 'Yes' : 'Waiting'}</td>
                                 <td><span class="status-badge ${(e.status === 'eligible_for_payout' || e.status === 'released') ? 'active' : e.status === 'on_hold_dispute' ? 'suspended' : 'pending'}">${escapeHtml(e.status)}</span></td>
                                 <td>
-                                    ${canRelease ? `<button type="button" class="btn-view" onclick="adminInitiateRelease('${escapeHtml(e.orderId)}')">Clear Earnings</button>` : '—'}
+                                    ${canRelease ? `<button type="button" class="btn-view js-release-settlement" data-order-id="${escapeHtml(e.orderId)}">Clear Earnings</button>` : '—'}
                                 </td>
                             </tr>
                         `;
@@ -241,6 +245,11 @@ function renderEscrowsTab(container) {
             </table>
         </div>
     `;
+    container.querySelectorAll('.js-release-settlement').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.adminInitiateRelease(btn.getAttribute('data-order-id') || '');
+        });
+    });
 }
 
 function renderWalletsTab(container) {
@@ -337,7 +346,7 @@ function renderWithdrawalsTab(container) {
                                     ${w.completedAt ? `<div style="color:var(--text-gray);">Done: ${escapeHtml(new Date(w.completedAt).toLocaleString())}</div>` : ''}
                                 </td>
                                 <td>
-                                    ${canVerify ? `<button type="button" class="btn-view" onclick="adminVerifyWithdrawalStatus('${escapeHtml(w.reference)}')">Verify Status</button>` : '—'}
+                                    ${canVerify ? `<button type="button" class="btn-view js-verify-withdrawal" data-withdrawal-ref="${escapeHtml(w.reference)}">Verify Status</button>` : '—'}
                                 </td>
                             </tr>
                         `;
@@ -346,6 +355,11 @@ function renderWithdrawalsTab(container) {
             </table>
         </div>
     `;
+    container.querySelectorAll('.js-verify-withdrawal').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.adminVerifyWithdrawalStatus(btn.getAttribute('data-withdrawal-ref') || '');
+        });
+    });
 }
 
 function renderDisputesTab(container) {
@@ -380,7 +394,7 @@ function renderDisputesTab(container) {
                             <td>${escapeHtml(d.reason)}${d.resolutionNotes ? `<div style="font-size:0.8rem;color:#065F46;margin-top:0.3rem;">Resolution: ${escapeHtml(d.resolution)} — ${escapeHtml(d.resolutionNotes)}</div>` : ''}</td>
                             <td><span class="status-badge ${d.status === 'open' ? 'suspended' : 'active'}">${escapeHtml(d.status)}</span></td>
                             <td>
-                                ${d.status === 'open' ? `<button type="button" class="btn-view" onclick="openDisputeModal('${escapeHtml(d.id)}', '${escapeHtml(d.reference)}')">Resolve</button>` : 'Finalized'}
+                                ${d.status === 'open' ? `<button type="button" class="btn-view js-resolve-dispute" data-dispute-id="${escapeHtml(d.id)}" data-dispute-ref="${escapeHtml(d.reference)}">Resolve</button>` : 'Finalized'}
                             </td>
                         </tr>
                     `).join('')}
@@ -388,6 +402,11 @@ function renderDisputesTab(container) {
             </table>
         </div>
     `;
+    container.querySelectorAll('.js-resolve-dispute').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.openDisputeModal(btn.getAttribute('data-dispute-id') || '', btn.getAttribute('data-dispute-ref') || '');
+        });
+    });
 }
 
 function renderSafetyTab(container) {
@@ -421,7 +440,7 @@ function renderSafetyTab(container) {
                                     <td>${escapeHtml(r.description)}${r.adminNotes ? `<div style="font-size:0.78rem;color:#1E40AF;margin-top:0.25rem;">Admin: ${escapeHtml(r.adminNotes)}</div>` : ''}</td>
                                     <td><span class="status-badge ${r.status === 'action_taken' ? 'suspended' : r.status === 'pending_review' ? 'pending' : 'active'}">${escapeHtml(r.status)}</span></td>
                                     <td>
-                                        <button type="button" class="btn-view" onclick="openSafetyReviewModal('${escapeHtml(r.id)}', '${escapeHtml(r.reference)}', '${escapeHtml(r.reportedUserName || 'Account')}')">Review</button>
+                                        <button type="button" class="btn-view js-review-safety" data-report-id="${escapeHtml(r.id)}" data-report-ref="${escapeHtml(r.reference)}" data-reported-name="${escapeHtml(r.reportedUserName || 'Account')}">Review</button>
                                     </td>
                                 </tr>
                             `).join('')}
@@ -460,6 +479,15 @@ function renderSafetyTab(container) {
             `}
         </div>
     `;
+    container.querySelectorAll('.js-review-safety').forEach(btn => {
+        btn.addEventListener('click', () => {
+            window.openSafetyReviewModal(
+                btn.getAttribute('data-report-id') || '',
+                btn.getAttribute('data-report-ref') || '',
+                btn.getAttribute('data-reported-name') || 'Account'
+            );
+        });
+    });
 }
 
 function renderAuditTab(container) {

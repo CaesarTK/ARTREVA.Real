@@ -15,14 +15,28 @@ function hideApplicationError() {
     }
 }
 
+function escapeHtml(str) {
+    return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function showAuthGate(applicationForm) {
+    const authGate = document.getElementById('application-auth-gate');
+    if (authGate) authGate.style.display = 'block';
+    if (applicationForm) applicationForm.style.display = 'none';
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
+    const applicationForm = document.getElementById('artist-application-form');
     const token = localStorage.getItem('token');
     if (!token || token === 'undefined' || token === 'null') {
-        window.location.replace('signup.html?redirect=artist-application.html');
+        showAuthGate(applicationForm);
         return;
     }
 
-    const applicationForm = document.getElementById('artist-application-form');
     const portfolioFilesInput = document.getElementById('portfolioFiles');
     const filePreview = document.getElementById('filePreview');
     const pendingCard = document.getElementById('application-pending-card');
@@ -40,7 +54,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (meRes.status === 401 || meRes.status === 403) {
             localStorage.removeItem('token');
             localStorage.removeItem('user');
-            window.location.replace('signup.html?redirect=artist-application.html');
+            showAuthGate(applicationForm);
             return;
         }
 
@@ -154,10 +168,10 @@ document.addEventListener('DOMContentLoaded', async () => {
 
                 const fileType = isImage ? 'Image' : isVideo ? 'Video' : 'Invalid';
                 previewItem.innerHTML = `
-                    <strong>${fileType}</strong><br>
-                    ${file.name}<br>
-                    <span class="file-size">${fileSize} MB</span>
-                    ${!isValid ? `<br><strong style="color: #d32f2f;">${errorMsg}</strong>` : ''}
+                    <strong>${escapeHtml(fileType)}</strong><br>
+                    ${escapeHtml(file.name)}<br>
+                    <span class="file-size">${escapeHtml(fileSize)} MB</span>
+                    ${!isValid ? `<br><strong style="color: #d32f2f;">${escapeHtml(errorMsg)}</strong>` : ''}
                 `;
 
                 filePreview.appendChild(previewItem);

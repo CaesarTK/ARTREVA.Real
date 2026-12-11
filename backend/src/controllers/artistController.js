@@ -167,18 +167,21 @@ async function enrichArtists(artists) {
 exports.applyAsArtist = async (req, res) => {
   try {
     const crypto = require('crypto');
-    let userId = req.user?.id || null;
+    const userId = req.user?.id || null;
+    if (!userId) {
+      return res.status(401).json({
+        success: false,
+        message: 'Please sign in to submit an artist application'
+      });
+    }
 
     // Check if authenticated user already has an application
-    if (userId) {
-      const { artist: existingApplication } = await findBestArtistByUserId(userId, 'id, application_status, created_at');
-
-      if (existingApplication) {
-        return res.status(400).json({
-          success: false,
-          message: 'You have already submitted an artist application'
-        });
-      }
+    const { artist: existingApplication } = await findBestArtistByUserId(userId, 'id, application_status, created_at');
+    if (existingApplication) {
+      return res.status(400).json({
+        success: false,
+        message: 'You have already submitted an artist application'
+      });
     }
 
     // Normalize fields from both API payloads and artist-application.html form
@@ -208,63 +211,7 @@ exports.applyAsArtist = async (req, res) => {
       });
     }
 
-    // Ensure a valid auth user & user_profiles record exists for unauthenticated applications
-    if (!userId) {
-      const applicantName = (req.body.fullLegalName || req.body.artistName || accountName || 'Artist Applicant').trim();
-      const rawEmail = (req.body.emailAddress || '').trim().toLowerCase();
-
-      if (isSupabaseConfigured) {
-        const applicantEmail = rawEmail || `applicant_${crypto.randomUUID().slice(0, 8)}@applicant.artreva.local`;
-        const { data: createdAuth, error: authErr } = await supabaseAdmin.auth.admin.createUser({
-          email: applicantEmail,
-          password: crypto.randomUUID(),
-          email_confirm: true,
-          user_metadata: { full_name: applicantName }
-        });
-
-        if (!authErr && createdAuth?.user) {
-          userId = createdAuth.user.id;
-          await supabaseAdmin
-            .from('user_profiles')
-            .upsert({ id: userId, full_name: applicantName, role: 'client' }, { onConflict: 'id' });
-        } else if (rawEmail) {
-          const { data: usersList } = await supabaseAdmin.auth.admin.listUsers();
-          const existingUser = (usersList?.users || []).find(u => (u.email || '').toLowerCase() === rawEmail);
-          if (!existingUser) {
-            return res.status(400).json({
-              success: false,
-              message: authErr?.message || 'Unable to register applicant account'
-            });
-          }
-          userId = existingUser.id;
-          const { artist: existingApplication } = await findBestArtistByUserId(userId, 'id, application_status, created_at');
-          if (existingApplication) {
-            return res.status(400).json({
-              success: false,
-              message: 'An artist application with this email has already been submitted'
-            });
-          }
-          await supabaseAdmin
-            .from('user_profiles')
-            .upsert({ id: userId, full_name: applicantName, role: 'client' }, { onConflict: 'id' });
-        } else {
-          return res.status(400).json({
-            success: false,
-            message: authErr?.message || 'Unable to create applicant user'
-          });
-        }
-      } else {
-        userId = crypto.randomUUID();
-        await supabaseAdmin.from('user_profiles').insert({
-          id: userId,
-          full_name: applicantName,
-          email: rawEmail,
-          role: 'client'
-        });
-      }
-    }
-
-    // Portfolio images, videos, and profile links are optional for testing
+    // Portfolio images, videos, and profile links are optional
     const portfolioImages = [];
     const portfolioVideos = [];
 
@@ -285,7 +232,8 @@ exports.applyAsArtist = async (req, res) => {
     }
 
     for (const file of uploadedImages) {
-      const fileName = `${userId}_${Date.now()}_${file.originalname}`;
+      const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '') || '.jpg';
+      const fileName = `${userId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
       const { error: uploadError } = await supabaseAdmin.storage
         .from('portfolios')
         .upload(fileName, file.buffer, {
@@ -306,7 +254,8 @@ exports.applyAsArtist = async (req, res) => {
     }
 
     for (const file of uploadedVideos) {
-      const fileName = `${userId}_${Date.now()}_${file.originalname}`;
+      const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '') || '.mp4';
+      const fileName = `${userId}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
       const { error: uploadError } = await supabaseAdmin.storage
         .from('portfolios')
         .upload(fileName, file.buffer, {
@@ -805,7 +754,14 @@ exports.updateProfile = async (req, res) => {
 
     if (typeof avatarUrl === 'string') {
       const trimmedAvatar = avatarUrl.trim();
-      if (trimmedAvatar === '' || SUGGESTED_AVATARS.has(trimmedAvatar) || /^https?:\/\//i.test(trimmedAvatar)) {
+      let isValidAvatar = trimmedAvatar === '' || SUGGESTED_AVATARS.has(trimmedAvatar);
+      if (!isValidAvatar) {
+        try {
+          const parsedAvatar = new URL(trimmedAvatar);
+          isValidAvatar = (parsedAvatar.protocol === 'https:' || parsedAvatar.protocol === 'http:') && !parsedAvatar.username && !parsedAvatar.password;
+        } catch (_err) {}
+      }
+      if (isValidAvatar) {
         metaUpdates.avatar_url = trimmedAvatar;
         shouldUpdateMeta = true;
       } else {

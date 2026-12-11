@@ -19,6 +19,9 @@ const isConfigured =
 
 let supabase;
 let supabaseAdmin;
+let isAdminSetupRequired = () => false;
+let claimInitialAdmin = () => ({ error: 'Use Supabase admin setup flow.' });
+let verifyEnvAdminPassword = () => null;
 
 if (isConfigured) {
   supabase = createClient(supabaseUrl.trim(), supabaseAnonKey.trim(), {
@@ -147,12 +150,32 @@ if (isConfigured) {
     gallery_images: [...defaultGalleryImages]
   };
 
-  const authUsers = new Map(); // email -> { user, password }
+  const authUsers = new Map(); // email -> { user, passwordHash }
   const sessions = new Map(); // token -> user object
   const deletedUserIds = new Set(); // revoked/deleted user IDs
-  const TOKEN_SECRET = process.env.MOCK_TOKEN_SECRET || process.env.JWT_SECRET || 'artreva-local-signing-secret-v1';
+  const pendingEmailOtps = new Map(); // email -> { code, expiresAt }
+  const TOKEN_SECRET = process.env.MOCK_TOKEN_SECRET || process.env.JWT_SECRET || crypto.randomBytes(32).toString('hex');
 
   const makeId = () => crypto.randomUUID();
+
+  function hashPassword(password) {
+    const salt = crypto.randomBytes(16).toString('hex');
+    const derived = crypto.scryptSync(String(password), salt, 64).toString('hex');
+    return `scrypt$${salt}$${derived}`;
+  }
+
+  function verifyPassword(password, record) {
+    if (!record || typeof password !== 'string' || !password) return false;
+    const stored = record.passwordHash || '';
+    if (typeof stored !== 'string' || !stored.startsWith('scrypt$')) return false;
+    const parts = stored.split('$');
+    if (parts.length !== 3) return false;
+    const [, salt, hexHash] = parts;
+    const expectedBuf = Buffer.from(hexHash, 'hex');
+    const actualBuf = crypto.scryptSync(password, salt, 64);
+    if (expectedBuf.length !== actualBuf.length) return false;
+    return crypto.timingSafeEqual(actualBuf, expectedBuf);
+  }
 
   function signToken(user) {
     const payloadObj = {
@@ -224,10 +247,23 @@ if (isConfigured) {
         }
       }
       if (Array.isArray(parsed.authUsers)) {
+        let migratedPlaintext = false;
         for (const [email, rec] of parsed.authUsers) {
           if (email && rec?.user) {
-            authUsers.set(email, rec);
+            if (typeof rec.password === 'string' && !rec.passwordHash) {
+              const cleaned = {
+                user: rec.user,
+                passwordHash: hashPassword(rec.password)
+              };
+              authUsers.set(email, cleaned);
+              migratedPlaintext = true;
+            } else if (rec.passwordHash) {
+              authUsers.set(email, { user: rec.user, passwordHash: rec.passwordHash });
+            }
           }
+        }
+        if (migratedPlaintext) {
+          persistStore();
         }
       }
       const usersById = new Map();
@@ -278,41 +314,44 @@ if (isConfigured) {
 
   loadStore();
 
-  // Seed default mock admin only if no admins exist yet
-  if (!tables.admins || tables.admins.length === 0) {
-    const existingAdminAuth = authUsers.get('admin@artreva.com');
-    const defaultAdminId = existingAdminAuth?.user?.id || makeId();
-    const defaultAdminUser = existingAdminAuth?.user || {
-      id: defaultAdminId,
-      email: 'admin@artreva.com',
+  const configuredAdminEmail = (process.env.MOCK_ADMIN_EMAIL || 'admin@artreva.com').trim().toLowerCase();
+  const configuredAdminPassword = process.env.MOCK_ADMIN_PASSWORD || '';
+
+  // Seed local admin only when MOCK_ADMIN_PASSWORD is explicitly configured in environment
+  if (configuredAdminPassword) {
+    const existingAdminAuth = authUsers.get(configuredAdminEmail);
+    const adminId = existingAdminAuth?.user?.id || makeId();
+    const adminUser = existingAdminAuth?.user || {
+      id: adminId,
+      email: configuredAdminEmail,
       email_confirmed_at: new Date().toISOString(),
       created_at: new Date().toISOString(),
       user_metadata: { full_name: 'Artreva Admin' }
     };
-    if (!existingAdminAuth) {
-      authUsers.set('admin@artreva.com', {
-        user: defaultAdminUser,
-        password: process.env.MOCK_ADMIN_PASSWORD || 'Admin@123'
+    authUsers.set(configuredAdminEmail, {
+      user: adminUser,
+      passwordHash: hashPassword(configuredAdminPassword)
+    });
+    if (!tables.admins.some(a => a.id === adminId || (a.email || '').toLowerCase() === configuredAdminEmail)) {
+      tables.admins.push({
+        id: adminId,
+        full_name: 'Artreva Admin',
+        email: configuredAdminEmail,
+        role: 'super-admin',
+        permissions: [
+          'manage-artists',
+          'manage-commissions',
+          'manage-users',
+          'send-announcements',
+          'send-notifications',
+          'view-analytics',
+          'manage-admins'
+        ],
+        is_active: true,
+        last_login: null,
+        created_at: adminUser.created_at
       });
     }
-    tables.admins.push({
-      id: defaultAdminId,
-      full_name: 'Artreva Admin',
-      email: 'admin@artreva.com',
-      role: 'super-admin',
-      permissions: [
-        'manage-artists',
-        'manage-commissions',
-        'manage-users',
-        'send-announcements',
-        'send-notifications',
-        'view-analytics',
-        'manage-admins'
-      ],
-      is_active: true,
-      last_login: null,
-      created_at: defaultAdminUser.created_at
-    });
     persistStore();
   } else if (!fs.existsSync(STORE_FILE)) {
     persistStore();
@@ -533,7 +572,7 @@ if (isConfigured) {
         created_at: new Date().toISOString(),
         user_metadata: { full_name: fullName }
       };
-      authUsers.set(normalized, { user, password });
+      authUsers.set(normalized, { user, passwordHash: hashPassword(password) });
       tables.user_profiles.push({
         id,
         full_name: fullName,
@@ -549,7 +588,7 @@ if (isConfigured) {
     async signInWithPassword({ email, password }) {
       const normalized = (email || '').trim().toLowerCase();
       const record = authUsers.get(normalized);
-      if (!record || record.password !== password) {
+      if (!record || !verifyPassword(password, record)) {
         return { data: { user: null, session: null }, error: { message: 'Invalid login credentials' } };
       }
       const status = record.user.user_metadata?.account_status;
@@ -607,17 +646,38 @@ if (isConfigured) {
 
       return { data: { user: null }, error: { message: 'Invalid token' } };
     },
-    async verifyOtp() {
-      return { data: {}, error: null };
+    async verifyOtp({ email, token, token_hash } = {}) {
+      const normalized = (email || '').trim().toLowerCase();
+      const provided = String(token || token_hash || '').trim();
+      const pending = normalized ? pendingEmailOtps.get(normalized) : null;
+      if (!pending || !provided || pending.expiresAt < Date.now() || pending.code !== provided) {
+        return { data: {}, error: { message: 'Invalid or expired verification token' } };
+      }
+      pendingEmailOtps.delete(normalized);
+      const record = authUsers.get(normalized);
+      if (record) {
+        record.user.email_confirmed_at = record.user.email_confirmed_at || new Date().toISOString();
+        persistStore();
+      }
+      return { data: { user: record?.user || null }, error: null };
     },
-    async resend() {
+    async resend({ email } = {}) {
+      const normalized = (email || '').trim().toLowerCase();
+      if (!normalized || !authUsers.has(normalized)) {
+        return { data: {}, error: { message: 'User not found' } };
+      }
+      const code = String(crypto.randomInt(100000, 1000000));
+      pendingEmailOtps.set(normalized, {
+        code,
+        expiresAt: Date.now() + 15 * 60 * 1000
+      });
       return { data: {}, error: null };
     },
     async resetPasswordForEmail() {
       return { data: {}, error: null };
     },
     async updateUser() {
-      return { data: { session: null }, error: null };
+      return { data: { session: null }, error: { message: 'Authenticated admin update required' } };
     },
     async signOut() {
       return { error: null };
@@ -636,7 +696,7 @@ if (isConfigured) {
           created_at: new Date().toISOString(),
           user_metadata: user_metadata || {}
         };
-        authUsers.set(normalized, { user, password });
+        authUsers.set(normalized, { user, passwordHash: hashPassword(password) });
         persistStore();
         return { data: { user }, error: null };
       },
@@ -651,6 +711,9 @@ if (isConfigured) {
       async updateUserById(userId, attrs = {}) {
         for (const rec of authUsers.values()) {
           if (rec.user.id === userId) {
+            if (typeof attrs.password === 'string' && attrs.password.length >= 8) {
+              rec.passwordHash = hashPassword(attrs.password);
+            }
             if (attrs.user_metadata) {
               rec.user.user_metadata = { ...(rec.user.user_metadata || {}), ...attrs.user_metadata };
             }
@@ -737,10 +800,94 @@ if (isConfigured) {
 
   supabase = mockClient;
   supabaseAdmin = mockClient;
+
+  isAdminSetupRequired = () => {
+    if (configuredAdminPassword) return false;
+    const hasLoginableAdmin = (tables.admins || []).some(a => {
+      if (!a || a.is_active === false) return false;
+      const rec = authUsers.get(String(a.email || '').trim().toLowerCase());
+      return Boolean(rec && rec.passwordHash);
+    });
+    return !hasLoginableAdmin;
+  };
+
+  claimInitialAdmin = ({ fullName, email, password }) => {
+    if (configuredAdminPassword) {
+      return { error: 'Administrator account is managed via environment configuration.' };
+    }
+    const hasLoginableAdmin = (tables.admins || []).some(a => {
+      if (!a || a.is_active === false) return false;
+      const rec = authUsers.get(String(a.email || '').trim().toLowerCase());
+      return Boolean(rec && rec.passwordHash);
+    });
+    if (hasLoginableAdmin) {
+      return { error: 'Administrator account has already been configured.' };
+    }
+    const normalized = String(email || '').trim().toLowerCase();
+    const cleanName = String(fullName || 'Artreva Admin').trim().slice(0, 100) || 'Artreva Admin';
+    const existing = authUsers.get(normalized);
+    const id = existing?.user?.id || makeId();
+    const now = new Date().toISOString();
+    const user = existing?.user || {
+      id,
+      email: normalized,
+      email_confirmed_at: now,
+      created_at: now,
+      user_metadata: { full_name: cleanName }
+    };
+    authUsers.set(normalized, {
+      user,
+      passwordHash: hashPassword(password)
+    });
+    const adminRecord = {
+      id,
+      full_name: cleanName,
+      email: normalized,
+      role: 'super-admin',
+      permissions: [
+        'manage-artists',
+        'manage-commissions',
+        'manage-users',
+        'send-announcements',
+        'send-notifications',
+        'view-analytics',
+        'manage-admins'
+      ],
+      is_active: true,
+      last_login: now,
+      created_at: user.created_at
+    };
+    tables.admins.push(adminRecord);
+    const token = signToken(user);
+    sessions.set(token, user);
+    persistStore();
+    return { token, admin: adminRecord };
+  };
+
+  verifyEnvAdminPassword = (email, password) => {
+    if (!configuredAdminPassword) return null;
+    const normalized = String(email || '').trim().toLowerCase();
+    if (normalized !== configuredAdminEmail) return null;
+    const a = Buffer.from(String(password || ''), 'utf8');
+    const b = Buffer.from(configuredAdminPassword, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const rec = authUsers.get(configuredAdminEmail);
+    if (!rec) return null;
+    const adminRow = (tables.admins || []).find(adm => adm.id === rec.user.id);
+    if (!adminRow || !adminRow.is_active) return null;
+    adminRow.last_login = new Date().toISOString();
+    const token = signToken(rec.user);
+    sessions.set(token, rec.user);
+    persistStore();
+    return { token, user: rec.user, admin: adminRow };
+  };
 }
 
 module.exports = {
   supabase,
   supabaseAdmin,
-  isSupabaseConfigured: isConfigured
+  isSupabaseConfigured: isConfigured,
+  isAdminSetupRequired,
+  claimInitialAdmin,
+  verifyEnvAdminPassword
 };

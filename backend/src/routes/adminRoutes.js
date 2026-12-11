@@ -14,7 +14,9 @@ const singlePortfolioFile = (req, res, next) => {
   });
 };
 
-// Admin authentication
+// Admin authentication & first-time setup
+router.get('/auth/setup-status', adminAuthController.getSetupStatus);
+router.post('/auth/setup', adminAuthController.setupInitialAdmin);
 router.post('/auth/signin', adminAuthController.signin);
 
 // Protected admin routes

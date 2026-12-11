@@ -8,20 +8,27 @@ const seedAdmin = async () => {
     await mongoose.connect(process.env.MONGODB_URI);
     console.log('Connected to database');
 
+    const adminEmail = (process.env.SEED_ADMIN_EMAIL || 'admin@artreva.com').trim().toLowerCase();
+    const adminPassword = process.env.SEED_ADMIN_PASSWORD || '';
+    if (!adminPassword || adminPassword.length < 8) {
+      console.error('Error: SEED_ADMIN_PASSWORD environment variable (min 8 characters) is required.');
+      process.exit(1);
+    }
+
     // Check if admin already exists
-    const existingAdmin = await Admin.findOne({ email: 'admin@artreva.com' });
+    const existingAdmin = await Admin.findOne({ email: adminEmail });
     
     if (existingAdmin) {
       console.log('Admin account already exists!');
-      console.log('Email: admin@artreva.com');
+      console.log('Email:', adminEmail);
       process.exit(0);
     }
 
     // Create admin
     const admin = await Admin.create({
       fullName: 'Artreva Admin',
-      email: 'admin@artreva.com',
-      password: 'Admin@123',
+      email: adminEmail,
+      password: adminPassword,
       role: 'super-admin',
       permissions: [
         'manage-artists',
@@ -38,10 +45,8 @@ const seedAdmin = async () => {
     console.log('\n✅ Admin account created successfully!');
     console.log('═══════════════════════════════════');
     console.log('Email:', admin.email);
-    console.log('Password: Admin@123');
     console.log('Role:', admin.role);
     console.log('═══════════════════════════════════');
-    console.log('\n⚠️  Please change the default password after first login!\n');
 
     process.exit(0);
   } catch (error) {

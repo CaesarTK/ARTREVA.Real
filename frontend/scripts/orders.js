@@ -209,7 +209,7 @@ async function loadOrders(status = 'all') {
                         </div>
                         ${fin.quotation.scopeNotes ? `<div style="font-size:0.84rem;color:#374151;">Scope: ${escapeHtml(fin.quotation.scopeNotes)}</div>` : ''}
                         ${fin.paymentReference ? `<div class="escrow-order-row"><span>Paystack Ref</span><span>${escapeHtml(fin.paymentReference)}</span></div>` : ''}
-                        ${isDelivered ? `<div style="font-size:0.84rem;color:#065F46;">Delivery Note: ${escapeHtml(fin.delivery.deliveryNote || 'Completed and delivered')}${fin.delivery.proofUrl ? ` · <a href="${escapeHtml(fin.delivery.proofUrl)}" target="_blank" rel="noopener noreferrer">View Delivery Proof</a>` : ''}</div>` : ''}
+                        ${isDelivered ? `<div style="font-size:0.84rem;color:#065F46;">Delivery Note: ${escapeHtml(fin.delivery.deliveryNote || 'Completed and delivered')}${sanitizeSafeUrl(fin.delivery.proofUrl, false) ? ` · <a href="${escapeHtml(sanitizeSafeUrl(fin.delivery.proofUrl, false))}" target="_blank" rel="noopener noreferrer">View Delivery Proof</a>` : ''}</div>` : ''}
                         ${!isPaid ? `<div style="font-size:0.82rem;color:#92400E;">Full upfront payment required via Paystack Checkout. Partial payments are not permitted.</div>` : ''}
                     </div>
                 `;
@@ -241,7 +241,7 @@ async function loadOrders(status = 'all') {
                         Proposed Budget: ${escapeHtml(o.budget)} · Needed by: ${escapeHtml(o.deadline)}
                     </p>
                     ${o.notes ? `<p style="font-size: 0.88rem; color: #374151; margin-bottom: 0.45rem;">${escapeHtml(o.notes)}</p>` : ''}
-                    ${o.reference_photo_url ? `<img src="${escapeHtml(o.reference_photo_url)}" alt="Reference" style="max-width: 140px; border-radius: 8px; margin: 0.4rem 0; display: block;">` : ''}
+                    ${sanitizeSafeUrl(o.reference_photo_url, true) ? `<img src="${escapeHtml(sanitizeSafeUrl(o.reference_photo_url, true))}" alt="Reference" style="max-width: 140px; border-radius: 8px; margin: 0.4rem 0; display: block;">` : ''}
                     ${escrowDetailsHtml}
                     <div style="margin-top:0.85rem;display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
                         ${actionsHtml}
@@ -510,4 +510,22 @@ function escapeHtml(str) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+}
+
+function sanitizeSafeUrl(raw, allowDataImage = false) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (allowDataImage && /^data:image\/(jpeg|jpg|png|gif|webp);base64,[a-z0-9+/=]+$/i.test(val)) {
+        return val;
+    }
+    if (val.startsWith('/') && !val.startsWith('//')) {
+        return val;
+    }
+    try {
+        const parsed = new URL(val, window.location.origin);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return parsed.href;
+        }
+    } catch (_err) {}
+    return '';
 }

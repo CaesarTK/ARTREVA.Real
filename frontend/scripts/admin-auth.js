@@ -1,18 +1,93 @@
 // Admin Authentication JavaScript
 const API_URL = '/api';
 
-document.addEventListener('DOMContentLoaded', () => {
-    console.log('Admin auth page loaded');
-
+document.addEventListener('DOMContentLoaded', async () => {
+    const adminSigninSection = document.getElementById('admin-signin-section');
+    const adminSetupSection = document.getElementById('admin-setup-section');
     const adminForm = document.getElementById('admin-signin-form');
+    const setupForm = document.getElementById('admin-setup-form');
     const togglePassword = document.querySelector('.toggle-password');
     const passwordInput = document.getElementById('admin-password');
 
+    try {
+        const statusRes = await fetch(`${API_URL}/admin/auth/setup-status?_t=${Date.now()}`, { cache: 'no-store' });
+        if (statusRes.ok) {
+            const statusData = await statusRes.json().catch(() => ({}));
+            if (statusData.setupRequired && adminSetupSection && adminSigninSection) {
+                adminSigninSection.style.display = 'none';
+                adminSetupSection.style.display = 'block';
+            }
+        }
+    } catch (_err) {}
+
     // Toggle password visibility
-    if (togglePassword) {
+    if (togglePassword && passwordInput) {
         togglePassword.addEventListener('click', () => {
             const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
             passwordInput.setAttribute('type', type);
+        });
+    }
+
+    // First-time Admin Setup form submission
+    if (setupForm) {
+        setupForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fullName = (document.getElementById('setup-full-name')?.value || '').trim();
+            const email = (document.getElementById('setup-email')?.value || '').trim();
+            const password = document.getElementById('setup-password')?.value || '';
+            const confirmPassword = document.getElementById('setup-confirm-password')?.value || '';
+            const errorBox = document.getElementById('admin-setup-error');
+            const submitBtn = setupForm.querySelector('button[type="submit"]');
+
+            const showSetupError = (msg) => {
+                if (!errorBox) return;
+                errorBox.textContent = msg;
+                errorBox.style.display = 'block';
+            };
+            if (errorBox) errorBox.style.display = 'none';
+
+            if (!fullName || !email || !email.includes('@')) {
+                showSetupError('Please provide your name and a valid work email.');
+                return;
+            }
+            if (password.length < 8) {
+                showSetupError('Password must be at least 8 characters long.');
+                return;
+            }
+            if (password !== confirmPassword) {
+                showSetupError('Passwords do not match.');
+                return;
+            }
+
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Setting up...';
+            }
+
+            try {
+                const res = await fetch(`${API_URL}/admin/auth/setup`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ fullName, email, password, confirmPassword })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (res.ok && data.success && data.token) {
+                    localStorage.setItem('adminToken', data.token);
+                    localStorage.setItem('admin', JSON.stringify(data.admin));
+                    localStorage.setItem('adminLoggedIn', 'true');
+                    localStorage.setItem('adminEmail', email);
+                    window.location.href = 'admin-dashboard.html';
+                    return;
+                }
+                showSetupError(data.message || 'Unable to complete administrator setup.');
+            } catch (_err) {
+                showSetupError('Unable to connect to server. Please try again.');
+            } finally {
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Claim Administrator Access';
+                }
+            }
         });
     }
 
@@ -66,25 +141,23 @@ document.addEventListener('DOMContentLoaded', () => {
                     localStorage.setItem('admin', JSON.stringify(data.admin));
                     localStorage.setItem('adminLoggedIn', 'true');
                     localStorage.setItem('adminEmail', email);
-                    
+
                     if (remember) {
                         localStorage.setItem('adminRememberDevice', 'true');
                     }
-                    
-                    console.log('Admin sign in successful:', data.admin);
-                    
+
                     // Redirect to admin dashboard
                     window.location.href = 'admin-dashboard.html';
                 } else {
                     showError(data.message || 'Invalid email or password. Please try again.');
                     submitBtn.disabled = false;
-                    submitBtn.textContent = 'Sign in securely';
+                    submitBtn.textContent = 'Sign in';
                 }
             } catch (error) {
                 console.error('Admin sign in error:', error);
                 showError('Unable to connect to server. Please try again.');
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Sign in securely';
+                submitBtn.textContent = 'Sign in';
             }
         });
     }

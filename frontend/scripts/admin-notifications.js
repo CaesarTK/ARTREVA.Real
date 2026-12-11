@@ -115,7 +115,9 @@ function renderNotificationsList() {
         return;
     }
 
-    container.innerHTML = items.map(item => `
+    container.innerHTML = items.map(item => {
+        const safeHref = /^[a-z0-9-]+\.html$/i.test(item.href || '') ? item.href : 'admin-notifications.html';
+        return `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;border-radius:12px;border:1px solid #E5E7EB;margin-bottom:0.75rem;background:${item.unread ? '#FFF7ED' : '#FFFFFF'};">
             <div style="display:flex;align-items:flex-start;gap:0.875rem;min-width:0;flex:1;">
                 <span style="width:10px;height:10px;border-radius:50%;margin-top:6px;flex-shrink:0;background:${item.unread ? '#D94F30' : '#D1D5DB'};"></span>
@@ -125,12 +127,20 @@ function renderNotificationsList() {
                 </div>
             </div>
             <div style="display:flex;gap:0.5rem;flex-shrink:0;">
-                <a href="${item.href}" class="btn-view" style="text-decoration:none;">Open</a>
-                ${item.unread ? `<button type="button" class="btn-view" onclick="markOneRead('${escapeHtml(item.id)}')">Mark read</button>` : ''}
-                ${!item.archived ? `<button type="button" class="btn-view" onclick="archiveOne('${escapeHtml(item.id)}')">Archive</button>` : ''}
+                <a href="${escapeHtml(safeHref)}" class="btn-view" style="text-decoration:none;">Open</a>
+                ${item.unread ? `<button type="button" class="btn-view js-notif-read" data-notif-id="${escapeHtml(item.id)}">Mark read</button>` : ''}
+                ${!item.archived ? `<button type="button" class="btn-view js-notif-archive" data-notif-id="${escapeHtml(item.id)}">Archive</button>` : ''}
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
+
+    container.querySelectorAll('.js-notif-read').forEach(btn => {
+        btn.addEventListener('click', () => markOneRead(btn.getAttribute('data-notif-id') || ''));
+    });
+    container.querySelectorAll('.js-notif-archive').forEach(btn => {
+        btn.addEventListener('click', () => archiveOne(btn.getAttribute('data-notif-id') || ''));
+    });
 }
 
 async function markOneRead(id) {

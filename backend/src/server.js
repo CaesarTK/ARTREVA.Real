@@ -32,16 +32,62 @@ let supabaseCheck = Promise.resolve();
 // Trust proxy for rate limiting behind Cloud Run / AI Studio reverse proxy
 app.set('trust proxy', 1);
 
-// Security middleware (disable CSP & frameguard so preview iframe and inline handlers work)
+// Security middleware (strict CSP for scripts/objects while keeping iframe compatibility in preview)
 app.use(helmet({
-    contentSecurityPolicy: false,
+    contentSecurityPolicy: {
+        useDefaults: true,
+        directives: {
+            defaultSrc: ["'self'"],
+            scriptSrc: ["'self'"],
+            scriptSrcAttr: ["'none'"],
+            styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+            fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+            imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+            mediaSrc: ["'self'", 'data:', 'blob:', 'https:'],
+            connectSrc: ["'self'", 'https://api.paystack.co', 'https://checkout.paystack.com'],
+            objectSrc: ["'none'"],
+            baseUri: ["'self'"],
+            formAction: ["'self'", 'https://checkout.paystack.com'],
+            frameAncestors: null
+        }
+    },
     frameguard: false,
     crossOriginEmbedderPolicy: false
 }));
 
-// CORS configuration - Allow all origins for development
+// CORS configuration - restrict to configured frontend & deployment origins
+const allowedCorsOrigins = new Set(
+    [
+        process.env.FRONTEND_URL,
+        process.env.APP_URL,
+        'https://artrevareal.vercel.app'
+    ]
+        .filter(Boolean)
+        .map(u => String(u).trim().replace(/\/+$/, ''))
+);
+
 app.use(cors({
-    origin: '*',  // Allow all origins for testing
+    origin: (origin, callback) => {
+        if (!origin) return callback(null, true);
+        const normalized = origin.trim().replace(/\/+$/, '');
+        if (allowedCorsOrigins.has(normalized)) {
+            return callback(null, true);
+        }
+        try {
+            const parsed = new URL(normalized);
+            const isLocal = ['localhost', '127.0.0.1'].includes(parsed.hostname);
+            const isTrustedHost = parsed.protocol === 'https:' && (
+                parsed.hostname.endsWith('.vercel.app') ||
+                parsed.hostname.endsWith('.run.app')
+            );
+            if (isLocal || isTrustedHost) {
+                return callback(null, true);
+            }
+        } catch (_err) {
+            // Fall through to reject invalid Origin
+        }
+        return callback(null, false);
+    },
     credentials: false
 }));
 

@@ -8,5 +8,4 @@ Disallow: /admin-messages.html
 Disallow: /admin-notifications.html
 Disallow: /admin-announcements.html
 Disallow: /admin-settings.html
-Disallow: /test-navigation.html
 Disallow: /verify-email.html

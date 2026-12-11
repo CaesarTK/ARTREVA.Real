@@ -98,10 +98,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             try {
+                const userEmail = (storedUser.email || localStorage.getItem('userEmail') || '').trim();
                 const res = await fetch(`${API_URL}/auth/verify-email`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ token: code })
+                    body: JSON.stringify({
+                        token: code,
+                        ...(userEmail ? { email: userEmail } : {})
+                    })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok || !data.success) {

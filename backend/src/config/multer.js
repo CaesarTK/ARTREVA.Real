@@ -6,28 +6,45 @@ const storage = multer.memoryStorage();
 
 // File filter
 const fileFilter = (req, file, cb) => {
-  // Allowed image extensions
   const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif'];
-  // Allowed video extensions
+  const imageMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']);
   const videoExtensions = ['.mp4', '.mov', '.avi', '.mkv'];
+  const videoMimes = new Set(['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska', 'video/avi']);
 
-  const ext = path.extname(file.originalname).toLowerCase();
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase().split(';')[0].trim();
 
-  if (file.fieldname === 'portfolioImages' || file.fieldname === 'profileImage' || file.fieldname === 'avatar' || file.fieldname === 'image' || file.fieldname === 'referencePhoto') {
-    if (imageExtensions.includes(ext) || (file.mimetype && file.mimetype.startsWith('image/'))) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only image files are allowed for images'), false);
+  const isAllowedImage = imageExtensions.includes(ext) && imageMimes.has(mime);
+  const isAllowedVideo = videoExtensions.includes(ext) && videoMimes.has(mime);
+
+  if (
+    file.fieldname === 'portfolioImages' ||
+    file.fieldname === 'profileImage' ||
+    file.fieldname === 'avatar' ||
+    file.fieldname === 'image' ||
+    file.fieldname === 'referencePhoto'
+  ) {
+    if (isAllowedImage) {
+      return cb(null, true);
     }
-  } else if (file.fieldname === 'portfolioVideos') {
-    if (videoExtensions.includes(ext)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Only video files are allowed for videos'), false);
-    }
-  } else {
-    cb(null, true);
+    return cb(new Error('Only JPEG, PNG, GIF, or WEBP image files are allowed'), false);
   }
+
+  if (file.fieldname === 'portfolioVideos') {
+    if (isAllowedVideo) {
+      return cb(null, true);
+    }
+    return cb(new Error('Only MP4, MOV, AVI, or MKV video files are allowed'), false);
+  }
+
+  if (file.fieldname === 'portfolioFiles' || file.fieldname === 'file' || file.fieldname === 'media') {
+    if (isAllowedImage || isAllowedVideo) {
+      return cb(null, true);
+    }
+    return cb(new Error('Only JPEG/PNG/GIF/WEBP images or MP4/MOV/AVI/MKV videos are allowed'), false);
+  }
+
+  return cb(new Error('Unsupported file upload field'), false);
 };
 
 // Multer configuration
@@ -67,15 +84,16 @@ const portfolioUpload = (req, res, next) => {
       });
     }
 
-    // Additional validation for image size (2MB)
-    if (req.files && req.files.portfolioImages) {
-      const oversizedImages = req.files.portfolioImages.filter(file => file.size > 2 * 1024 * 1024);
-      if (oversizedImages.length > 0) {
-        return res.status(400).json({
-          success: false,
-          message: 'Portfolio images must be under 2MB each.'
-        });
-      }
+    // Additional validation for image size (2MB) across portfolioImages and portfolioFiles
+    const imageCandidates = [
+      ...(req.files?.portfolioImages || []),
+      ...((req.files?.portfolioFiles || []).filter(f => String(f.mimetype || '').startsWith('image/')))
+    ];
+    if (imageCandidates.some(file => file.size > 2 * 1024 * 1024)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Portfolio images must be under 2MB each.'
+      });
     }
 
     next();

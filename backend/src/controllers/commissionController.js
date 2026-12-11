@@ -136,7 +136,8 @@ exports.createCommission = async (req, res) => {
 
     let referencePhotoUrl = '';
     if (req.file) {
-      const fileName = `ref_${req.user.id}_${Date.now()}_${req.file.originalname || 'reference.jpg'}`;
+      const ext = path.extname(req.file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '') || '.jpg';
+      const fileName = `ref_${req.user.id}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
       referencePhotoUrl = await saveUploadFile('commissions', fileName, req.file);
     }
 

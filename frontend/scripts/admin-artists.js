@@ -273,7 +273,7 @@ function renderApplications(applications) {
         const badgeClass = status === 'approved' ? 'active' : status === 'rejected' ? 'suspended' : 'pending';
         const statusLabel = status === 'approved' ? 'Approved' : status === 'rejected' ? 'Rejected' : 'Pending review';
         const joinedDate = app.created_at ? new Date(app.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'N/A';
-        const avatarUrl = app.avatar_url || app.user_profiles?.avatar_url || '';
+        const avatarUrl = sanitizeSafeUrl(app.avatar_url || app.user_profiles?.avatar_url || '', true);
         const avatarHtml = avatarUrl
             ? `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(displayName)}" class="artist-avatar">`
             : `<div class="artist-avatar-placeholder">${escapeHtml(initial)}</div>`;
@@ -296,16 +296,26 @@ function renderApplications(applications) {
                 <td>
                     <div class="action-buttons">
                         ${status === 'pending' ? `
-                            <button type="button" class="btn-view" style="background:#D1FAE5;color:#065F46;border-color:#A7F3D0;" onclick="approveArtist('${app.id}')">Approve</button>
-                            <button type="button" class="btn-view" style="background:#FEE2E2;color:#991B1B;border-color:#FCA5A5;" onclick="rejectArtist('${app.id}')">Reject</button>
+                            <button type="button" class="btn-view js-approve-artist" style="background:#D1FAE5;color:#065F46;border-color:#A7F3D0;" data-app-id="${escapeHtml(app.id)}">Approve</button>
+                            <button type="button" class="btn-view js-reject-artist" style="background:#FEE2E2;color:#991B1B;border-color:#FCA5A5;" data-app-id="${escapeHtml(app.id)}">Reject</button>
                         ` : ''}
                         <a href="admin-messages.html?to=${encodeURIComponent(app.user_id || app.id)}" class="btn-view" style="text-decoration:none;">Message</a>
-                        <button type="button" class="btn-view" onclick="viewApplicationDetails('${app.id}')">View</button>
+                        <button type="button" class="btn-view js-view-artist" data-app-id="${escapeHtml(app.id)}">View</button>
                     </div>
                 </td>
             </tr>
         `;
     }).join('');
+
+    tbody.querySelectorAll('.js-approve-artist').forEach(btn => {
+        btn.addEventListener('click', () => approveArtist(btn.getAttribute('data-app-id') || ''));
+    });
+    tbody.querySelectorAll('.js-reject-artist').forEach(btn => {
+        btn.addEventListener('click', () => rejectArtist(btn.getAttribute('data-app-id') || ''));
+    });
+    tbody.querySelectorAll('.js-view-artist').forEach(btn => {
+        btn.addEventListener('click', () => viewApplicationDetails(btn.getAttribute('data-app-id') || ''));
+    });
 
     if (resultsCount) {
         resultsCount.textContent = `Showing ${applications.length} artist${applications.length === 1 ? '' : 's'}`;
@@ -430,7 +440,7 @@ function viewApplicationDetails(id) {
 
     if (nameEl) nameEl.textContent = name;
     if (avatarEl) {
-        const avatarUrl = app.avatar_url || app.user_profiles?.avatar_url || '';
+        const avatarUrl = sanitizeSafeUrl(app.avatar_url || app.user_profiles?.avatar_url || '', true);
         if (avatarUrl) {
             avatarEl.innerHTML = `<img src="${escapeHtml(avatarUrl)}" alt="${escapeHtml(name)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;display:block;">`;
         } else {
@@ -456,11 +466,14 @@ function viewApplicationDetails(id) {
         ? '<p style="margin:0; font-size:0.9rem; color:#6B6B7B;">No portfolio files uploaded yet. Use "+ Add Artwork" to upload one.</p>'
         : `<div style="display:grid; grid-template-columns:repeat(auto-fill, minmax(160px, 1fr)); gap:0.85rem;">
             ${files.map((f, idx) => {
-                const url = escapeHtml(f.file_path || '');
+                const safeUrl = sanitizeSafeUrl(f.file_path || '', true);
+                const url = escapeHtml(safeUrl);
                 const isVideo = f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '');
-                const preview = isVideo
-                    ? `<div class="admin-pf-preview" data-pf-idx="${idx}" style="height:120px; background:#2B2D42; color:#fff; display:flex; align-items:center; justify-content:center; font-size:0.86rem; font-weight:600; cursor:zoom-in;">🎬 Video · Full view</div>`
-                    : `<div class="admin-pf-preview" data-pf-idx="${idx}" style="height:120px; cursor:zoom-in; background:#F5E6D3;"><img src="${url}" alt="Portfolio work" style="width:100%; height:100%; object-fit:cover; display:block;" /></div>`;
+                const preview = !safeUrl
+                    ? `<div style="height:120px; display:flex; align-items:center; justify-content:center; background:#F3F4F6; color:#6B7280; font-size:0.8rem;">Unavailable</div>`
+                    : isVideo
+                        ? `<div class="admin-pf-preview" data-pf-idx="${idx}" style="height:120px; background:#2B2D42; color:#fff; display:flex; align-items:center; justify-content:center; font-size:0.86rem; font-weight:600; cursor:zoom-in;">🎬 Video · Full view</div>`
+                        : `<div class="admin-pf-preview" data-pf-idx="${idx}" style="height:120px; cursor:zoom-in; background:#F5E6D3;"><img src="${url}" alt="Portfolio work" style="width:100%; height:100%; object-fit:cover; display:block;" /></div>`;
                 return `
                     <div style="border:1px solid #E5E7EB; border-radius:10px; overflow:hidden; background:#FAFAF9; display:flex; flex-direction:column;">
                         ${preview}
@@ -730,10 +743,13 @@ function openPortfolioLightbox(index) {
     const caption = document.getElementById('admin-pf-lb-caption');
     if (!lb || !stage) return;
 
-    if (item.type === 'video') {
-        stage.innerHTML = `<video src="${escapeHtml(item.url)}" controls autoplay style="max-width:90vw;max-height:78vh;border-radius:12px;"></video>`;
+    const safeMediaUrl = sanitizeSafeUrl(item.url, true);
+    if (!safeMediaUrl) {
+        stage.textContent = 'Media unavailable';
+    } else if (item.type === 'video') {
+        stage.innerHTML = `<video src="${escapeHtml(safeMediaUrl)}" controls autoplay style="max-width:90vw;max-height:78vh;border-radius:12px;"></video>`;
     } else {
-        stage.innerHTML = `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.caption || 'Portfolio work')}" style="max-width:90vw;max-height:78vh;object-fit:contain;border-radius:12px;">`;
+        stage.innerHTML = `<img src="${escapeHtml(safeMediaUrl)}" alt="${escapeHtml(item.caption || 'Portfolio work')}" style="max-width:90vw;max-height:78vh;object-fit:contain;border-radius:12px;">`;
     }
     if (caption) caption.textContent = `${item.caption || ''} (${portfolioLightboxIndex + 1}/${portfolioLightboxItems.length})`;
     lb.style.display = 'flex';
@@ -780,4 +796,22 @@ function escapeHtml(str) {
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
+}
+
+function sanitizeSafeUrl(raw, allowDataMedia = false) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (allowDataMedia && /^data:(image\/(jpeg|jpg|png|gif|webp)|video\/(mp4|quicktime));base64,[a-z0-9+/=]+$/i.test(val)) {
+        return val;
+    }
+    if (val.startsWith('/') && !val.startsWith('//')) {
+        return val;
+    }
+    try {
+        const parsed = new URL(val, window.location.origin);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return parsed.href;
+        }
+    } catch (_err) {}
+    return '';
 }

@@ -22,10 +22,10 @@ router.post('/signup', authController.signup);
 router.post('/signin', authController.signin);
 router.post('/verify-email', authController.verifyEmail);
 router.post('/forgot-password', authController.forgotPassword);
-router.post('/reset-password', authController.resetPassword);
 
 // Protected routes
 router.use(protect);
+router.post('/reset-password', authController.resetPassword);
 router.get('/me', authController.getMe);
 router.put('/profile', authController.updateProfile);
 router.post('/avatar', singleAvatarUpload, authController.uploadAvatar);

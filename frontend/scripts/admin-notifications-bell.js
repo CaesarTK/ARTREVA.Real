@@ -131,15 +131,18 @@
 
         const listHtml = activeItems.length === 0
             ? '<div style="padding:1.5rem;text-align:center;color:#6B6B7B;font-size:0.9rem;">No notifications yet</div>'
-            : activeItems.map(item => `
-                <a href="${item.href}" data-notif-id="${escapeHtml(item.id)}" style="display:flex;gap:0.75rem;align-items:flex-start;padding:0.85rem 1rem;text-decoration:none;color:#2B2D42;border-bottom:1px solid #F3F4F6;background:${item.unread ? '#FFF7ED' : '#FFFFFF'};">
+            : activeItems.map(item => {
+                const safeHref = /^[a-z0-9-]+\.html$/i.test(item.href || '') ? item.href : 'admin-notifications.html';
+                return `
+                <a href="${escapeHtml(safeHref)}" data-notif-id="${escapeHtml(item.id)}" style="display:flex;gap:0.75rem;align-items:flex-start;padding:0.85rem 1rem;text-decoration:none;color:#2B2D42;border-bottom:1px solid #F3F4F6;background:${item.unread ? '#FFF7ED' : '#FFFFFF'};">
                     <span style="width:9px;height:9px;margin-top:6px;border-radius:50%;flex-shrink:0;background:${item.unread ? '#D94F30' : '#D1D5DB'};"></span>
                     <div style="flex:1;min-width:0;">
                         <div style="font-size:0.88rem;font-weight:${item.unread ? '600' : '500'};line-height:1.35;">${escapeHtml(item.title)}</div>
                         <div style="font-size:0.78rem;color:#6B6B7B;margin-top:0.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(item.subtitle)} · ${formatRelativeTime(item.createdAt)}</div>
                     </div>
                 </a>
-            `).join('');
+            `;
+            }).join('');
 
         dropdown.innerHTML = `
             <div style="display:flex;justify-content:space-between;align-items:center;padding:0.9rem 1rem;border-bottom:1px solid #E5E7EB;background:#FAFAF9;">

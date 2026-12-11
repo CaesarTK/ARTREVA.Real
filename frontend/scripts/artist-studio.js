@@ -21,10 +21,32 @@ function hideStudioFeedback() {
     }
 }
 
+function sanitizeSafeUrl(raw, allowDataImage = false) {
+    if (!raw || typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (allowDataImage && /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+        return trimmed;
+    }
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+        return trimmed;
+    }
+    try {
+        const parsed = new URL(trimmed, window.location.origin);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return trimmed;
+        }
+    } catch (_err) {
+        return '';
+    }
+    return '';
+}
+
 function renderAvatarElement(el, imageUrl, name) {
     if (!el) return;
-    if (imageUrl) {
-        el.innerHTML = `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(name || 'Artist profile')}">`;
+    const safeAvatar = sanitizeSafeUrl(imageUrl, true);
+    if (safeAvatar) {
+        el.innerHTML = `<img src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(name || 'Artist profile')}">`;
     } else {
         const initial = String(name || 'Artist').trim().charAt(0).toUpperCase() || 'A';
         el.textContent = initial;
@@ -380,12 +402,13 @@ function renderArtistWorks() {
     worksEmpty.style.display = 'none';
     const workCards = items.map(w => {
         const isConfirming = pendingDeleteWorkId === w.id;
+        const safeMedia = sanitizeSafeUrl(w.media_url, true);
         return `
             <div class="work-card">
                 <div class="work-media">
-                    ${w.media_type === 'video'
-                        ? `<video src="${escapeHtml(w.media_url)}" controls></video>`
-                        : `<img src="${escapeHtml(w.media_url)}" alt="${escapeHtml(w.title)}">`}
+                    ${safeMedia ? (w.media_type === 'video'
+                        ? `<video src="${escapeHtml(safeMedia)}" controls></video>`
+                        : `<img src="${escapeHtml(safeMedia)}" alt="${escapeHtml(w.title)}">`) : ''}
                 </div>
                 <div class="work-info">
                     <div class="work-title">${escapeHtml(w.title)}</div>
@@ -395,45 +418,53 @@ function renderArtistWorks() {
                     ${isConfirming ? `
                         <div style="display:flex;gap:0.45rem;align-items:center;margin-top:0.5rem;flex-wrap:wrap;">
                             <span style="font-size:0.82rem;color:#991B1B;font-weight:600;">Remove artwork?</span>
-                            <button type="button" class="btn-sm" style="background:#DC2626;" onclick="confirmDeleteWork('${escapeHtml(w.id)}')">Yes, Remove</button>
-                            <button type="button" class="btn-sm btn-outline" onclick="cancelDeleteWork()">Cancel</button>
+                            <button type="button" class="btn-sm" style="background:#DC2626;" data-work-action="confirm-delete" data-work-id="${escapeHtml(w.id)}">Yes, Remove</button>
+                            <button type="button" class="btn-sm btn-outline" data-work-action="cancel-delete">Cancel</button>
                         </div>
                     ` : `
-                        <button type="button" class="btn-sm btn-outline" style="margin-top: 0.4rem;" onclick="promptDeleteWork('${escapeHtml(w.id)}')">Delete</button>
+                        <button type="button" class="btn-sm btn-outline" style="margin-top: 0.4rem;" data-work-action="prompt-delete" data-work-id="${escapeHtml(w.id)}">Delete</button>
                     `}
                 </div>
             </div>
         `;
     }).join('');
 
-    const portfolioCards = portfolioFallback.map((f, idx) => `
+    const portfolioCards = portfolioFallback.map((f, idx) => {
+        const safeFile = sanitizeSafeUrl(f.file_path, false);
+        return `
         <div class="work-card">
             <div class="work-media">
-                ${f.file_type === 'video'
-                    ? `<video src="${escapeHtml(f.file_path)}" controls></video>`
-                    : `<img src="${escapeHtml(f.file_path)}" alt="Portfolio sample ${idx + 1}">`}
+                ${safeFile ? (f.file_type === 'video'
+                    ? `<video src="${escapeHtml(safeFile)}" controls></video>`
+                    : `<img src="${escapeHtml(safeFile)}" alt="Portfolio sample ${idx + 1}">`) : ''}
             </div>
             <div class="work-info">
                 <div class="work-title">Submitted Portfolio Piece ${idx + 1}</div>
                 <div class="work-meta">From Approved Application</div>
             </div>
         </div>
-    `).join('');
+    `;
+    }).join('');
 
     worksContainer.innerHTML = workCards + portfolioCards;
+    worksContainer.querySelectorAll('[data-work-action]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const action = btn.getAttribute('data-work-action');
+            const workId = btn.getAttribute('data-work-id');
+            if (action === 'prompt-delete' && workId) {
+                pendingDeleteWorkId = workId;
+                renderArtistWorks();
+            } else if (action === 'cancel-delete') {
+                pendingDeleteWorkId = null;
+                renderArtistWorks();
+            } else if (action === 'confirm-delete' && workId) {
+                confirmDeleteWork(workId);
+            }
+        });
+    });
 }
 
-window.promptDeleteWork = function (workId) {
-    pendingDeleteWorkId = workId;
-    renderArtistWorks();
-};
-
-window.cancelDeleteWork = function () {
-    pendingDeleteWorkId = null;
-    renderArtistWorks();
-};
-
-window.confirmDeleteWork = async function (workId) {
+async function confirmDeleteWork(workId) {
     const token = localStorage.getItem('token');
     const res = await fetch(`/api/artists/works/${encodeURIComponent(workId)}`, {
         method: 'DELETE',
@@ -446,7 +477,7 @@ window.confirmDeleteWork = async function (workId) {
     } else {
         showStudioFeedback('Unable to remove artwork.', true);
     }
-};
+}
 
 async function loadStudioData() {
     const token = localStorage.getItem('token');
@@ -548,7 +579,9 @@ async function loadStudioData() {
             reqEmpty.style.display = 'block';
         } else {
             reqEmpty.style.display = 'none';
-            reqContainer.innerHTML = commissions.map(c => `
+            reqContainer.innerHTML = commissions.map(c => {
+                const safeRefImg = sanitizeSafeUrl(c.reference_photo_url, true);
+                return `
                 <div class="order-card">
                     <div class="order-card-header">
                         <strong>${escapeHtml(c.client_name || 'Client')} · ${escapeHtml(c.size)}</strong>
@@ -558,21 +591,30 @@ async function loadStudioData() {
                         Budget: ${escapeHtml(c.budget)} · Needed by: ${escapeHtml(c.deadline)}
                     </p>
                     ${c.notes ? `<p style="font-size: 0.88rem; color: #374151; margin-bottom: 0.45rem;">${escapeHtml(c.notes)}</p>` : ''}
-                    ${c.reference_photo_url ? `<img src="${escapeHtml(c.reference_photo_url)}" alt="Reference" style="max-width: 150px; border-radius: 8px; margin-bottom: 0.6rem; display: block;">` : ''}
+                    ${safeRefImg ? `<img src="${escapeHtml(safeRefImg)}" alt="Reference" style="max-width: 150px; border-radius: 8px; margin-bottom: 0.6rem; display: block;">` : ''}
                     ${c.status === 'accepted' && c.payment_status === 'unpaid' ? `<p style="font-size:0.84rem;color:#B45309;margin-bottom:0.5rem;">Approved — waiting for client part payment (₦${Number(c.part_payment_amount || 0).toLocaleString()}) for work to commence.</p>` : ''}
                     ${c.status === 'accepted' && (c.payment_status === 'partial' || c.payment_status === 'paid') ? `<p style="font-size:0.84rem;color:#15803D;margin-bottom:0.5rem;">Part payment (₦${Number(c.part_payment_amount || 0).toLocaleString()}) completed. Work can commence.</p>` : ''}
                     <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
                         ${c.status === 'pending' ? `
-                            <button type="button" class="btn-sm btn-green" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'accepted')">Approve &amp; Request Part Payment</button>
-                            <button type="button" class="btn-sm btn-outline" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'declined')">Decline</button>
+                            <button type="button" class="btn-sm btn-green" data-commission-id="${escapeHtml(c.id)}" data-commission-status="accepted">Approve &amp; Request Part Payment</button>
+                            <button type="button" class="btn-sm btn-outline" data-commission-id="${escapeHtml(c.id)}" data-commission-status="declined">Decline</button>
                         ` : (c.status === 'accepted' && (c.payment_status === 'partial' || c.payment_status === 'paid')) ? `
-                            <button type="button" class="btn-sm btn-navy" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'in-progress')">Mark In Progress</button>
+                            <button type="button" class="btn-sm btn-navy" data-commission-id="${escapeHtml(c.id)}" data-commission-status="in-progress">Mark In Progress</button>
                         ` : c.status === 'in-progress' ? `
-                            <button type="button" class="btn-sm btn-green" onclick="updateCommissionStatus('${escapeHtml(c.id)}', 'completed')">Mark Completed</button>
+                            <button type="button" class="btn-sm btn-green" data-commission-id="${escapeHtml(c.id)}" data-commission-status="completed">Mark Completed</button>
                         ` : ''}
                     </div>
                 </div>
-            `).join('');
+            `;
+            }).join('');
+
+            reqContainer.querySelectorAll('[data-commission-status]').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const commId = btn.getAttribute('data-commission-id');
+                    const nextStatus = btn.getAttribute('data-commission-status');
+                    if (commId && nextStatus) updateCommissionStatus(commId, nextStatus);
+                });
+            });
         }
 
         // Render messages
@@ -599,7 +641,7 @@ async function loadStudioData() {
                         <div class="message-title">${escapeHtml(m.title || 'Message')}</div>
                         <p class="message-body">${escapeHtml(m.body || '')}</p>
                         ${canReply ? `
-                            <form class="inline-reply-form" onsubmit="replyToClient(event, '${escapeHtml(m.sender_id)}', '${escapeHtml(m.title || '')}')">
+                            <form class="inline-reply-form" data-recipient-id="${escapeHtml(m.sender_id)}" data-prev-title="${escapeHtml(m.title || '')}">
                                 <input type="text" placeholder="Reply to client..." required>
                                 <button type="submit" class="btn-sm">Send Reply</button>
                             </form>
@@ -607,6 +649,14 @@ async function loadStudioData() {
                     </div>
                 `;
             }).join('');
+
+            msgContainer.querySelectorAll('.inline-reply-form').forEach(form => {
+                form.addEventListener('submit', (e) => {
+                    const recipientId = form.getAttribute('data-recipient-id') || '';
+                    const prevTitle = form.getAttribute('data-prev-title') || '';
+                    replyToClient(e, recipientId, prevTitle);
+                });
+            });
         }
     } catch (error) {
         console.error('Error loading studio:', error);

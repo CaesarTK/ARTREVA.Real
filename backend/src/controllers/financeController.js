@@ -1027,6 +1027,26 @@ exports.markOrderDelivered = async (req, res) => {
       });
     }
 
+    let cleanProofUrl = '';
+    if (proofUrl !== undefined && String(proofUrl).trim() !== '') {
+      const rawProof = String(proofUrl).trim().slice(0, 500);
+      try {
+        const parsedProof = new URL(rawProof);
+        if (parsedProof.protocol !== 'https:' && parsedProof.protocol !== 'http:') {
+          return res.status(400).json({
+            success: false,
+            message: 'Delivery proof URL must start with https:// or http://'
+          });
+        }
+        cleanProofUrl = parsedProof.href;
+      } catch (_err) {
+        return res.status(400).json({
+          success: false,
+          message: 'Invalid delivery proof URL'
+        });
+      }
+    }
+
     const updatedLedger = await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
       ...prev,
       orderStage: 'Delivered - Awaiting Customer Confirmation',
@@ -1034,7 +1054,7 @@ exports.markOrderDelivered = async (req, res) => {
         deliveredByUserId: req.user.id,
         deliveredAt: new Date().toISOString(),
         deliveryNote: String(deliveryNote || 'Artwork completed and delivered').trim().slice(0, 1000),
-        proofUrl: String(proofUrl || '').trim().slice(0, 500)
+        proofUrl: cleanProofUrl
       }
     }));
 

@@ -245,17 +245,38 @@ function renderUsers(users) {
                 <td>
                     <div class="action-buttons">
                         ${status === 'active' ? `
-                            <button type="button" class="btn-view" style="background:#FEF3C7;color:#92400E;border-color:#FCD34D;" onclick="promptUserStatus('${user.id}', 'suspended', '${safeNameAttr}', '${safeEmailAttr}')">Suspend</button>
-                            <button type="button" class="btn-view" style="background:#E5E7EB;color:#374151;border-color:#D1D5DB;" onclick="promptUserStatus('${user.id}', 'deactivated', '${safeNameAttr}', '${safeEmailAttr}')">Deactivate</button>
+                            <button type="button" class="btn-view js-user-status-btn" style="background:#FEF3C7;color:#92400E;border-color:#FCD34D;" data-user-id="${escapeHtml(user.id)}" data-next-status="suspended" data-user-name="${escapeHtml(name)}" data-user-email="${escapeHtml(email)}">Suspend</button>
+                            <button type="button" class="btn-view js-user-status-btn" style="background:#E5E7EB;color:#374151;border-color:#D1D5DB;" data-user-id="${escapeHtml(user.id)}" data-next-status="deactivated" data-user-name="${escapeHtml(name)}" data-user-email="${escapeHtml(email)}">Deactivate</button>
                         ` : `
-                            <button type="button" class="btn-view" style="background:#D1FAE5;color:#065F46;border-color:#A7F3D0;" onclick="promptUserStatus('${user.id}', 'active', '${safeNameAttr}', '${safeEmailAttr}')">Activate</button>
+                            <button type="button" class="btn-view js-user-status-btn" style="background:#D1FAE5;color:#065F46;border-color:#A7F3D0;" data-user-id="${escapeHtml(user.id)}" data-next-status="active" data-user-name="${escapeHtml(name)}" data-user-email="${escapeHtml(email)}">Activate</button>
                         `}
-                        <button type="button" class="btn-view" style="background:#FEE2E2;color:#991B1B;border-color:#FCA5A5;" onclick="promptDeleteUser('${user.id}', '${safeNameAttr}', '${safeEmailAttr}')">Delete</button>
+                        <button type="button" class="btn-view js-user-delete-btn" style="background:#FEE2E2;color:#991B1B;border-color:#FCA5A5;" data-user-id="${escapeHtml(user.id)}" data-user-name="${escapeHtml(name)}" data-user-email="${escapeHtml(email)}">Delete</button>
                     </div>
                 </td>
             </tr>
         `;
     }).join('');
+
+    tbody.querySelectorAll('.js-user-status-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            promptUserStatus(
+                btn.getAttribute('data-user-id') || '',
+                btn.getAttribute('data-next-status') || '',
+                btn.getAttribute('data-user-name') || 'User',
+                btn.getAttribute('data-user-email') || ''
+            );
+        });
+    });
+
+    tbody.querySelectorAll('.js-user-delete-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            promptDeleteUser(
+                btn.getAttribute('data-user-id') || '',
+                btn.getAttribute('data-user-name') || 'User',
+                btn.getAttribute('data-user-email') || ''
+            );
+        });
+    });
 
     if (countEl) {
         countEl.textContent = `Showing ${users.length} user${users.length === 1 ? '' : 's'}`;

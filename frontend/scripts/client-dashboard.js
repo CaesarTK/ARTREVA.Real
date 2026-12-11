@@ -201,6 +201,15 @@ function renderFilteredArtists() {
         }, { once: true });
     });
 
+    container.querySelectorAll('[data-artist-url]').forEach(el => {
+        el.addEventListener('click', () => {
+            const targetUrl = el.getAttribute('data-artist-url');
+            if (targetUrl && /^artist-profile\.html\?id=/.test(targetUrl)) {
+                window.location.href = targetUrl;
+            }
+        });
+    });
+
     container.querySelectorAll('.artist-card-work-thumb').forEach(btn => {
         btn.addEventListener('click', (e) => {
             e.stopPropagation();
@@ -215,15 +224,36 @@ function renderFilteredArtists() {
                 if (f.size) capParts.push(`Size: ${f.size}`);
                 if (f.description) capParts.push(f.description);
                 return {
-                    imageUrl: f.file_path,
+                    imageUrl: sanitizeSafeUrl(f.file_path, false),
                     fileType: (f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '')) ? 'video' : 'image',
                     title: `${name} — Work ${idx + 1}`,
                     caption: capParts.join(' · ')
                 };
-            });
-            openCustomLightbox(items, workIdx);
+            }).filter(it => it.imageUrl);
+            if (items.length > 0) openCustomLightbox(items, workIdx);
         });
     });
+}
+
+function sanitizeSafeUrl(raw, allowDataImage = false) {
+    if (!raw || typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (allowDataImage && /^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+        return trimmed;
+    }
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+        return trimmed;
+    }
+    try {
+        const parsed = new URL(trimmed, window.location.origin);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return trimmed;
+        }
+    } catch (_err) {
+        return '';
+    }
+    return '';
 }
 
 function createArtistCard(artist) {
@@ -232,9 +262,10 @@ function createArtistCard(artist) {
     const specialties = Array.isArray(artist.specialties) && artist.specialties.length > 0
         ? artist.specialties.join(', ')
         : 'Graphite & Charcoal';
-    const avatarUrl = artist.avatar_url || artist.user_profiles?.avatar_url || '';
+    const avatarUrl = sanitizeSafeUrl(artist.avatar_url || artist.user_profiles?.avatar_url || '', true);
     const works = Array.isArray(artist.portfolio_files) ? artist.portfolio_files : [];
-    const firstPortfolioImg = works.find(f => f.file_type !== 'video' && !/\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || ''))?.file_path || '';
+    const rawFirstImg = works.find(f => f.file_type !== 'video' && !/\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || ''))?.file_path || '';
+    const firstPortfolioImg = sanitizeSafeUrl(rawFirstImg, false);
     const initial = name.charAt(0).toUpperCase();
     const expYears = artist.years_of_experience ?? 0;
 
@@ -253,10 +284,12 @@ function createArtistCard(artist) {
         ? `
             <div class="artist-card-works-strip">
                 ${previewWorks.map((f, idx) => {
-                    const isVideo = f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(f.file_path || '');
+                    const safePath = sanitizeSafeUrl(f.file_path, false);
+                    if (!safePath) return '';
+                    const isVideo = f.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(safePath);
                     const media = isVideo
-                        ? `<video src="${escapeHtml(f.file_path)}" muted playsinline></video>`
-                        : `<img src="${escapeHtml(f.file_path)}" alt="${escapeHtml(name)} work ${idx + 1}" loading="lazy" referrerpolicy="no-referrer">`;
+                        ? `<video src="${escapeHtml(safePath)}" muted playsinline></video>`
+                        : `<img src="${escapeHtml(safePath)}" alt="${escapeHtml(name)} work ${idx + 1}" loading="lazy" referrerpolicy="no-referrer">`;
                     return `<button type="button" class="artist-card-work-thumb" data-artist-id="${escapeHtml(artist.id)}" data-work-idx="${idx}" title="View full artwork">${media}</button>`;
                 }).join('')}
                 ${works.length > 4 ? `<a href="artist-profile.html?id=${encodeURIComponent(artist.id)}" class="artist-card-work-more">+${works.length - 4} more</a>` : ''}
@@ -264,13 +297,14 @@ function createArtistCard(artist) {
         `
         : '';
 
+    const profilePath = `artist-profile.html?id=${encodeURIComponent(artist.id)}`;
     return `
         <article class="artist-card">
-            <div class="artist-thumbnail" onclick="window.location.href='artist-profile.html?id=${encodeURIComponent(artist.id)}'">
+            <div class="artist-thumbnail" data-artist-url="${escapeHtml(profilePath)}" style="cursor:pointer;">
                 ${thumbMarkup}
             </div>
             <div class="artist-details">
-                <div class="artist-card-header" onclick="window.location.href='artist-profile.html?id=${encodeURIComponent(artist.id)}'">
+                <div class="artist-card-header" data-artist-url="${escapeHtml(profilePath)}" style="cursor:pointer;">
                     <div class="artist-mini-avatar">${avatarMarkup}</div>
                     <div style="min-width:0;">
                         <h3 class="artist-card-name">${escapeHtml(name)}</h3>
@@ -280,7 +314,7 @@ function createArtistCard(artist) {
                 <p class="artist-card-price">${expYears} yrs experience · ${artist.completed_orders ?? 0} completed pieces</p>
                 ${worksStripMarkup}
                 <div class="artist-card-actions">
-                    <a href="artist-profile.html?id=${encodeURIComponent(artist.id)}" class="btn-card-secondary">View profile</a>
+                    <a href="${escapeHtml(profilePath)}" class="btn-card-secondary">View profile</a>
                     <a href="messages.html?to=${encodeURIComponent(artist.user_id || artist.id)}" class="btn-card-primary">Message artist</a>
                 </div>
             </div>
@@ -299,7 +333,9 @@ async function loadClientGallery() {
         const data = await res.json().catch(() => ({}));
         if (!data.success || !Array.isArray(data.items) || data.items.length === 0) return;
 
-        galleryLightboxItems = data.items.filter(item => item.imageUrl);
+        galleryLightboxItems = data.items
+            .map(item => ({ ...item, imageUrl: sanitizeSafeUrl(item.imageUrl, false) }))
+            .filter(item => item.imageUrl);
         if (galleryLightboxItems.length === 0) return;
 
         section.style.display = 'block';

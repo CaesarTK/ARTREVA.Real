@@ -3,20 +3,6 @@ const router = express.Router();
 const artistController = require('../controllers/artistController');
 const { protect, restrictTo } = require('../middleware/auth');
 const { portfolioUpload, upload } = require('../config/multer');
-const { supabase } = require('../config/supabase');
-
-const optionalProtect = async (req, res, next) => {
-  try {
-    if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
-      const token = req.headers.authorization.split(' ')[1];
-      const { data: { user } } = await supabase.auth.getUser(token);
-      if (user) req.user = user;
-    }
-  } catch (_err) {
-    // Ignore invalid optional token for testing flow
-  }
-  next();
-};
 
 const singleAvatarUpload = (req, res, next) => {
   upload.single('avatar')(req, res, (err) => {
@@ -42,7 +28,7 @@ const singleWorkUpload = (req, res, next) => {
 
 // Public routes
 router.get('/', artistController.getAllArtists);
-router.post('/apply', optionalProtect, portfolioUpload, artistController.applyAsArtist);
+router.post('/apply', protect, portfolioUpload, artistController.applyAsArtist);
 
 // Specific protected routes MUST come before '/:id'
 router.get('/me', protect, artistController.getMyArtistProfile);
