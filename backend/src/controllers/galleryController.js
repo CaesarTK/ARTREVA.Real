@@ -410,3 +410,8 @@ exports.deleteGalleryItem = async (req, res) => {
     });
   }
 };
+
+exports.getGallery = exports.getGalleryImages;
+exports.addGalleryItem = exports.addGalleryImage;
+exports.updateGalleryItem = exports.updateGalleryImage;
+exports.deleteGalleryItem = exports.deleteGalleryImage;

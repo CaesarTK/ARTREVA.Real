@@ -18,11 +18,12 @@ const singleGalleryImage = (req, res, next) => {
 };
 
 // Public read route
-router.get('/', galleryController.getGallery);
+router.get('/', galleryController.getGalleryImages);
 
 // Admin management routes
-router.post('/', protectAdmin, singleGalleryImage, galleryController.addGalleryItem);
-router.put('/:id', protectAdmin, singleGalleryImage, galleryController.updateGalleryItem);
-router.delete('/:id', protectAdmin, galleryController.deleteGalleryItem);
+router.post('/', protectAdmin, singleGalleryImage, galleryController.addGalleryImage);
+router.put('/reorder', protectAdmin, galleryController.reorderGalleryImages);
+router.put('/:id', protectAdmin, singleGalleryImage, galleryController.updateGalleryImage);
+router.delete('/:id', protectAdmin, galleryController.deleteGalleryImage);
 
 module.exports = router;
