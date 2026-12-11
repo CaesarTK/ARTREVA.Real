@@ -37,7 +37,7 @@ document.addEventListener('DOMContentLoaded', () => {
 async function loadPublicArtistProfile(id) {
     try {
         const res = await fetch(`${API_URL}/artists/${encodeURIComponent(id)}?_t=${Date.now()}`, { cache: 'no-store' });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
         if (!res.ok || !data.success || !data.artist) {
             showBanner(data.message || 'Artist profile not found.', true);
@@ -56,9 +56,10 @@ async function loadPublicArtistProfile(id) {
 }
 
 async function loadOwnArtistProfile() {
-    const token = localStorage.getItem('token');
+    const rawToken = localStorage.getItem('token');
+    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
     if (!token) {
-        window.location.href = 'client-dashboard.html';
+        window.location.href = 'signin.html';
         return;
     }
 
@@ -67,10 +68,21 @@ async function loadOwnArtistProfile() {
             headers: { 'Authorization': `Bearer ${token}` },
             cache: 'no-store'
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            window.location.replace('signin.html');
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
+
+        if (res.status === 404) {
+            window.location.replace('client-dashboard.html?noArtistRedirect=1');
+            return;
+        }
 
         if (!res.ok || !data.success || !data.artist) {
-            window.location.href = 'client-dashboard.html';
+            showBanner(data.message || 'Unable to load your artist studio right now.', true);
             return;
         }
 

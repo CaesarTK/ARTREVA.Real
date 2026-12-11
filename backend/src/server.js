@@ -49,15 +49,20 @@ app.use(cors({
 const limiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
     max: 600,
-    message: 'Too many requests from this IP, please try again later.'
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many requests from this IP, please try again later.' }
 });
 app.use('/api', limiter);
 
-// Stricter rate limit for auth routes
+// Stricter rate limit for auth mutation routes (never lock out GET /api/auth/me)
 const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 40,
-    message: 'Too many authentication attempts, please try again later.'
+    standardHeaders: true,
+    legacyHeaders: false,
+    skip: (req) => req.method === 'GET',
+    message: { success: false, message: 'Too many authentication attempts, please try again later.' }
 });
 
 // Body parser (preserve rawBody for payment-provider HMAC webhook verification)

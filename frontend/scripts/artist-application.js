@@ -44,7 +44,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
-        const meData = await meRes.json();
+        const meData = await meRes.json().catch(() => ({}));
         if (meData.success && meData.user) {
             const user = meData.user;
             localStorage.setItem('user', JSON.stringify(user));
@@ -90,7 +90,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             headers: { 'Authorization': `Bearer ${token.trim()}` }
         });
         if (appRes.ok) {
-            const appData = await appRes.json();
+            const appData = await appRes.json().catch(() => ({}));
             const existingApp = appData.application;
             if (existingApp && existingApp.application_status === 'pending') {
                 if (applicationForm) applicationForm.style.display = 'none';
@@ -221,7 +221,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     headers,
                     body: formData
                 });
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
 
                 if (!response.ok || !data.success) {
                     showApplicationError(data.message || 'Unable to submit application. Please check your details.');

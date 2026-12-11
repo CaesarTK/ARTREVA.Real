@@ -151,6 +151,20 @@
         document.body.style.overflow = 'hidden';
     }
 
+    function showDecisionError(errorEl, message) {
+        if (errorEl) {
+            errorEl.textContent = message;
+            errorEl.style.display = 'block';
+            return;
+        }
+        openApprovalPopupModal();
+        const modalErr = document.getElementById('artist-approval-modal-error');
+        if (modalErr) {
+            modalErr.textContent = message;
+            modalErr.style.display = 'block';
+        }
+    }
+
     async function handleDecision(decision, activeBtn, siblingBtn, errorEl) {
         const token = getCleanToken();
         if (!token) return;
@@ -166,16 +180,28 @@
 
         try {
             const endpoint = isAccept ? '/api/artists/accept-update' : '/api/artists/reject-update';
-            const res = await fetch(endpoint, {
-                method: 'POST',
-                headers: { 'Authorization': `Bearer ${token}` }
-            });
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                if (errorEl) {
-                    errorEl.textContent = data.message || 'Unable to process your choice. Please try again.';
-                    errorEl.style.display = 'block';
+            let res = null;
+            let lastNetErr = null;
+            for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    res = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    break;
+                } catch (netErr) {
+                    lastNetErr = netErr;
+                    if (attempt === 0) await new Promise(r => setTimeout(r, 600));
                 }
+            }
+            if (!res) throw lastNetErr || new Error('Network error');
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                const msg = data.message || (res.status >= 500
+                    ? 'Server error while updating your artist account. Please try again.'
+                    : 'Unable to process your choice. Please try again.');
+                showDecisionError(errorEl, msg);
                 if (activeBtn) {
                     activeBtn.disabled = false;
                     activeBtn.textContent = originalText;
@@ -208,10 +234,7 @@
                 window.location.reload();
             }
         } catch (_err) {
-            if (errorEl) {
-                errorEl.textContent = 'Unable to connect to server. Please try again.';
-                errorEl.style.display = 'block';
-            }
+            showDecisionError(errorEl, 'Unable to connect to server. Please try again.');
             if (activeBtn) {
                 activeBtn.disabled = false;
                 activeBtn.textContent = originalText;
@@ -238,7 +261,7 @@
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (meRes.ok) {
-                const meData = await meRes.json();
+                const meData = await meRes.json().catch(() => ({}));
                 if (meData.success && meData.user) {
                     currentUser = meData.user;
                     localStorage.setItem('user', JSON.stringify(currentUser));
@@ -247,8 +270,9 @@
         } catch (_err) {}
 
         const path = window.location.pathname;
+        const noArtistRedirect = new URLSearchParams(window.location.search).get('noArtistRedirect') === '1';
         if (currentUser.role === 'artist') {
-            if (path.endsWith('client-dashboard.html') || path.endsWith('orders.html')) {
+            if ((path.endsWith('client-dashboard.html') || path.endsWith('orders.html')) && !noArtistRedirect && currentUser.hasArtistProfile !== false) {
                 window.location.replace('artist-profile.html');
                 return;
             }
@@ -271,7 +295,7 @@
 
             let appStatus = null;
             if (appRes.ok) {
-                const appData = await appRes.json();
+                const appData = await appRes.json().catch(() => ({}));
                 if (appData.success && appData.application) {
                     appStatus = appData.application;
                 }
@@ -279,7 +303,7 @@
 
             let messages = [];
             if (msgRes.ok) {
-                const msgData = await msgRes.json();
+                const msgData = await msgRes.json().catch(() => ({}));
                 if (msgData.success && Array.isArray(msgData.messages)) {
                     messages = msgData.messages;
                 }
@@ -308,7 +332,7 @@
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (commRes.ok) {
-                const commData = await commRes.json();
+                const commData = await commRes.json().catch(() => ({}));
                 const actionNeeded = (commData.success && Array.isArray(commData.commissions))
                     ? commData.commissions.filter(c => {
                         const fin = c.financial || {};

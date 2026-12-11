@@ -19,7 +19,7 @@ const SUGGESTED_AVATARS = new Set([
 // @access  Public
 exports.signup = async (req, res) => {
   try {
-    const { fullName, email, password, confirmPassword, safetyPolicyAccepted } = req.body;
+    const { fullName, email, password, confirmPassword, safetyPolicyAccepted } = req.body || {};
     const cleanName = String(fullName || '').trim();
     const normalizedEmail = String(email || '').trim().toLowerCase();
 
@@ -125,7 +125,7 @@ exports.signup = async (req, res) => {
 // @access  Public
 exports.signin = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
     const normalizedEmail = String(email || '').trim().toLowerCase();
 
     // Validation
@@ -177,12 +177,17 @@ exports.signin = async (req, res) => {
       });
     }
 
-    // Get user profile & safety acknowledgement status
-    const [{ data: profile }, safetyStatus] = await Promise.all([
+    // Get user profile, artist record existence, & safety acknowledgement status
+    const [{ data: profile }, { data: artistRec }, safetyStatus] = await Promise.all([
       supabaseAdmin
         .from('user_profiles')
         .select('role, full_name')
         .eq('id', data.user.id)
+        .single(),
+      supabaseAdmin
+        .from('artists')
+        .select('id, application_status')
+        .eq('user_id', data.user.id)
         .single(),
       hasUserAcknowledgedSafety(data.user)
     ]);
@@ -196,6 +201,7 @@ exports.signin = async (req, res) => {
         email: data.user.email,
         role: profile?.role || 'client',
         avatarUrl: data.user.user_metadata?.avatar_url || '',
+        hasArtistProfile: Boolean(artistRec?.id),
         artistActivated: profile?.role === 'artist' || Boolean(data.user.user_metadata?.artist_activated),
         artistApprovalStatus: data.user.user_metadata?.artist_approval_status || '',
         safetyAcknowledged: safetyStatus.acknowledged,
@@ -298,12 +304,17 @@ exports.getMe = async (req, res) => {
   try {
     const user = req.user;
 
-    // Get user profile & safety status
-    const [{ data: profile }, safetyStatus] = await Promise.all([
+    // Get user profile, artist record existence, & safety status
+    const [{ data: profile }, { data: artistRec }, safetyStatus] = await Promise.all([
       supabaseAdmin
         .from('user_profiles')
         .select('role, full_name')
         .eq('id', user.id)
+        .single(),
+      supabaseAdmin
+        .from('artists')
+        .select('id, application_status')
+        .eq('user_id', user.id)
         .single(),
       hasUserAcknowledgedSafety(user)
     ]);
@@ -316,6 +327,7 @@ exports.getMe = async (req, res) => {
         email: user.email,
         role: profile?.role || 'client',
         avatarUrl: user.user_metadata?.avatar_url || '',
+        hasArtistProfile: Boolean(artistRec?.id),
         artistActivated: profile?.role === 'artist' || Boolean(user.user_metadata?.artist_activated),
         artistApprovalStatus: user.user_metadata?.artist_approval_status || '',
         safetyAcknowledged: safetyStatus.acknowledged,

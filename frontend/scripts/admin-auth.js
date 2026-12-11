@@ -56,9 +56,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     body: JSON.stringify({ email, password })
                 });
 
-                const data = await response.json();
+                const data = await response.json().catch(() => ({}));
 
-                if (data.success) {
+                if (response.ok && data.success) {
                     // Store admin token and info
                     localStorage.setItem('adminToken', data.token);
                     localStorage.setItem('admin', JSON.stringify(data.admin));

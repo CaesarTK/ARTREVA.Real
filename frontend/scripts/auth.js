@@ -25,7 +25,38 @@ function clearAuthNotice() {
     }
 }
 
+async function fetchWithRetry(url, options, retries = 1) {
+    let lastError = null;
+    for (let attempt = 0; attempt <= retries; attempt++) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 20000) : null;
+        try {
+            const response = await fetch(url, {
+                ...options,
+                ...(controller ? { signal: controller.signal } : {})
+            });
+            if (timer) clearTimeout(timer);
+            return response;
+        } catch (err) {
+            if (timer) clearTimeout(timer);
+            lastError = err;
+            if (attempt < retries) {
+                await new Promise(resolve => setTimeout(resolve, 600));
+            }
+        }
+    }
+    throw lastError;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const storedNotice = sessionStorage.getItem('authNotice');
+        if (storedNotice) {
+            sessionStorage.removeItem('authNotice');
+            showAuthNotice(storedNotice);
+        }
+    } catch (_e) {}
+
     // Toggle password visibility
     const toggleButtons = document.querySelectorAll('.toggle-password');
     toggleButtons.forEach(button => {
@@ -54,7 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             try {
-                const response = await fetch(`${API_URL}/auth/signin`, {
+                const response = await fetchWithRetry(`${API_URL}/auth/signin`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -64,15 +95,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const data = await response.json().catch(() => ({}));
 
-                if (response.ok && data.success) {
-                    if (typeof data.token === 'string' && data.token) {
-                        localStorage.setItem('token', data.token);
-                    } else {
-                        localStorage.removeItem('token');
-                    }
-                    localStorage.setItem('user', JSON.stringify(data.user));
+                if (response.ok && data.success && data.user) {
+                    try {
+                        if (typeof data.token === 'string' && data.token) {
+                            localStorage.setItem('token', data.token);
+                        } else {
+                            localStorage.removeItem('token');
+                        }
+                        localStorage.setItem('user', JSON.stringify(data.user));
+                    } catch (_storageErr) {}
 
-                    if (!data.user.isEmailVerified) {
+                    if (data.user.isEmailVerified === false) {
                         window.location.href = 'verify-email.html';
                         return;
                     }
@@ -83,13 +116,18 @@ document.addEventListener('DOMContentLoaded', () => {
                         return;
                     }
 
-                    if (data.user.role === 'artist') {
+                    if (data.user.role === 'artist' && data.user.hasArtistProfile !== false) {
                         window.location.href = 'artist-profile.html';
+                    } else if (data.user.role === 'artist') {
+                        window.location.href = 'client-dashboard.html?noArtistRedirect=1';
                     } else {
                         window.location.href = 'client-dashboard.html';
                     }
                 } else {
-                    showAuthNotice(data.message || 'Invalid email or password');
+                    const fallbackMsg = response.status >= 500
+                        ? 'Server encountered an issue signing you in. Please try again.'
+                        : 'Invalid email or password';
+                    showAuthNotice(data.message || fallbackMsg);
                     if (submitBtn) {
                         submitBtn.disabled = false;
                         submitBtn.textContent = originalText;
@@ -151,7 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             try {
-                const response = await fetch(`${API_URL}/auth/signup`, {
+                const response = await fetchWithRetry(`${API_URL}/auth/signup`, {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json'
@@ -170,19 +208,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (response.ok && data.success) {
                     const rawRedirect = new URLSearchParams(window.location.search).get('redirect') || '';
                     const safeRedirect = (rawRedirect && !rawRedirect.startsWith('//') && !/^https?:/i.test(rawRedirect)) ? rawRedirect : '';
-                    if (typeof data.token === 'string' && data.token) {
-                        localStorage.setItem('token', data.token);
-                        localStorage.setItem('user', JSON.stringify(data.user));
-                        window.location.href = safeRedirect || 'client-dashboard.html';
-                    } else {
+                    try {
+                        if (typeof data.token === 'string' && data.token) {
+                            localStorage.setItem('token', data.token);
+                            localStorage.setItem('user', JSON.stringify(data.user || {}));
+                            window.location.href = safeRedirect || 'client-dashboard.html';
+                            return;
+                        }
                         localStorage.removeItem('token');
                         localStorage.setItem('user', JSON.stringify(data.user || {}));
-                        const modal = document.getElementById('signup-success-modal');
-                        if (modal) {
-                            modal.style.display = 'flex';
-                        } else {
-                            window.location.href = safeRedirect ? `signin.html?redirect=${encodeURIComponent(safeRedirect)}` : 'signin.html';
-                        }
+                    } catch (_storageErr) {}
+                    const modal = document.getElementById('signup-success-modal');
+                    if (modal) {
+                        modal.style.display = 'flex';
+                    } else {
+                        window.location.href = safeRedirect ? `signin.html?redirect=${encodeURIComponent(safeRedirect)}` : 'signin.html';
                     }
                 } else {
                     showAuthNotice(data.message || 'Sign up failed. Please try again.');
