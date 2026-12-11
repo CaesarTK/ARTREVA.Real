@@ -83,8 +83,8 @@ const DEFAULT_CATEGORY_SLOTS = [
     section: 'category',
     title: 'Portraits',
     caption: 'Family, friends, and loved ones in fine detail.',
-    imageUrl: '/assets/portrait-example.png',
-    defaultImageUrl: '/assets/portrait-example.png',
+    imageUrl: '/assets/aistudio/99c6dd74-4626-40d1-bb30-51fac3e1d3e7-1_all_7971_1__4557eec0.jpg',
+    defaultImageUrl: '/assets/aistudio/99c6dd74-4626-40d1-bb30-51fac3e1d3e7-1_all_7971_1__4557eec0.jpg',
     category: 'Portraits',
     enabled: true,
     order: 5
@@ -95,8 +95,8 @@ const DEFAULT_CATEGORY_SLOTS = [
     section: 'category',
     title: 'Home decor',
     caption: 'Statement pieces for living rooms and bedrooms.',
-    imageUrl: '/assets/home-decor-example.jfif',
-    defaultImageUrl: '/assets/home-decor-example.jfif',
+    imageUrl: '/assets/aistudio/home_decor_portfolio_image___landing_page_415cd078.jfif',
+    defaultImageUrl: '/assets/aistudio/home_decor_portfolio_image___landing_page_415cd078.jfif',
     category: 'Home decor',
     enabled: true,
     order: 6
@@ -107,8 +107,8 @@ const DEFAULT_CATEGORY_SLOTS = [
     section: 'category',
     title: 'Office works',
     caption: 'Artwork for lobbies, meeting rooms, and workspaces.',
-    imageUrl: '/assets/office-art-example.jfif',
-    defaultImageUrl: '/assets/office-art-example.jfif',
+    imageUrl: '/assets/aistudio/office_portfolio_image__landing_page_ffb19533.jfif',
+    defaultImageUrl: '/assets/aistudio/office_portfolio_image__landing_page_ffb19533.jfif',
     category: 'Office works',
     enabled: true,
     order: 7
@@ -229,6 +229,29 @@ function normalizeCollectionItem(item, fallbackSection, index = 0) {
     order: Number.isFinite(Number(item.order)) ? Number(item.order) : index + 1,
     updatedAt: item.updatedAt || new Date().toISOString()
   };
+  const legacyCategoryDefaultMap = {
+    'cat-portraits': {
+      oldUrl: '/assets/portrait-example.png',
+      newUrl: '/assets/aistudio/99c6dd74-4626-40d1-bb30-51fac3e1d3e7-1_all_7971_1__4557eec0.jpg'
+    },
+    'cat-home-decor': {
+      oldUrl: '/assets/home-decor-example.jfif',
+      newUrl: '/assets/aistudio/home_decor_portfolio_image___landing_page_415cd078.jfif'
+    },
+    'cat-office-art': {
+      oldUrl: '/assets/office-art-example.jfif',
+      newUrl: '/assets/aistudio/office_portfolio_image__landing_page_ffb19533.jfif'
+    }
+  };
+  const catUpgrade = legacyCategoryDefaultMap[next.slot];
+  if (catUpgrade) {
+    if (!next.imageUrl || next.imageUrl === catUpgrade.oldUrl) {
+      next.imageUrl = catUpgrade.newUrl;
+    }
+    if (!next.defaultImageUrl || next.defaultImageUrl === catUpgrade.oldUrl) {
+      next.defaultImageUrl = catUpgrade.newUrl;
+    }
+  }
   if (next.slot === 'cat-office-art' && next.title === 'Office art') {
     next.title = 'Office works';
     next.category = 'Office works';

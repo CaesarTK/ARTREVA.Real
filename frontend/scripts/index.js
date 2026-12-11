@@ -211,15 +211,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     }
                     card.style.display = '';
 
-                    const hasCustomImage = Boolean(item.imageUrl && (!item.defaultImageUrl || item.imageUrl !== item.defaultImageUrl));
                     const imgEl = card.querySelector('img');
                     const imageBox = card.querySelector('.category-image');
-                    if (hasCustomImage) {
+                    if (item.imageUrl) {
                         if (imgEl) {
                             imgEl.src = item.imageUrl;
                             if (item.title) imgEl.alt = item.title;
                         } else if (imageBox) {
-                            imageBox.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" decoding="async">`;
+                            imageBox.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" width="150" height="150" loading="lazy" decoding="async">`;
                         }
                     }
 
