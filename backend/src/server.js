@@ -200,6 +200,7 @@ app.use('/scripts', express.static(path.join(frontendDir, 'scripts')));
 app.use('/assets', express.static(path.join(frontendDir, 'assets')));
 app.use('/pages', express.static(path.join(frontendDir, 'pages')));
 app.use(express.static(path.join(frontendDir, 'pages'), { index: 'index.html' }));
+app.use(express.static(path.join(__dirname, '../../public')));
 
 // Fallback for non-API routes
 app.use((req, res) => {

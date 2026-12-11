@@ -411,8 +411,13 @@ exports.forgotPassword = async (req, res) => {
       });
     }
 
+    const configuredFrontendUrl = String(process.env.FRONTEND_URL || process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    const requestOrigin = configuredFrontendUrl ||
+      (String(req.headers.origin || '').trim().replace(/\/+$/, '')) ||
+      (req.get('host') ? `${req.protocol || 'http'}://${req.get('host')}` : '');
+
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${process.env.FRONTEND_URL}/reset-password`
+      redirectTo: requestOrigin ? `${requestOrigin}/reset-password` : undefined
     });
 
     if (error) {
