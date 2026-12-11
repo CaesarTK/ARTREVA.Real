@@ -1,13 +1,19 @@
-/* Artist Application Form - Document Style with Artreva Branding */
+/* Artist Application Form - Editorial Studio Application Sheet */
 
 /* Color Variables */
 :root {
-    --navy: #2B2D42;
-    --cream: #F5E6D3;
+    --navy: #191B28;
+    --cream: #FAF7F2;
+    --surface: #FFFFFF;
+    --surface-soft: #F3EFE7;
     --orange: #D94F30;
     --yellow: #F4C430;
-    --text-dark: #2B2D42;
-    --text-gray: #6B6B7B;
+    --text-dark: #191B28;
+    --text-gray: #5A5E6E;
+    --border-hairline: #E5DFD5;
+    --border-strong: #CEC6B8;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 * {
@@ -17,71 +23,116 @@
 }
 
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--cream);
     color: var(--text-dark);
     line-height: 1.6;
-    padding: 2rem 1rem;
+    padding: 2rem 1rem 3.5rem;
+    -webkit-font-smoothing: antialiased;
+}
+
+.application-topbar {
+    max-width: 880px;
+    margin: 0 auto 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.application-brand {
+    font-family: var(--font-display);
+    font-size: 1.55rem;
+    font-weight: 700;
+    color: var(--navy);
+    text-decoration: none;
+    letter-spacing: -0.02em;
+}
+
+.application-back-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0.45rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    background-color: var(--surface);
+    color: var(--navy);
+    font-size: 0.88rem;
+    font-weight: 600;
+    text-decoration: none;
+    transition: border-color 0.2s, background-color 0.2s;
+}
+
+.application-back-link:hover {
+    border-color: var(--navy);
+    background-color: var(--surface-soft);
 }
 
 .application-container {
-    max-width: 850px;
+    max-width: 880px;
     margin: 0 auto;
-    background-color: #ffffff;
-    padding: 3rem 4rem;
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
-    border-radius: 8px;
+    background-color: var(--surface);
+    padding: clamp(1.75rem, 4vw, 3rem) clamp(1.25rem, 4.5vw, 3.5rem);
+    box-shadow: 0 8px 30px rgba(25, 27, 40, 0.06);
+    border: 1px solid var(--border-hairline);
+    border-radius: 16px;
 }
 
 /* Header */
 .form-header-text {
-    font-size: 0.75rem;
-    color: var(--text-gray);
-    margin-bottom: 2rem;
+    font-size: 0.82rem;
+    font-weight: 600;
+    color: var(--orange);
+    margin-bottom: 0.65rem;
     text-transform: none;
 }
 
 .main-title {
-    font-size: 2.5rem;
+    font-family: var(--font-display);
+    font-size: clamp(2rem, 3.5vw, 2.5rem);
     font-weight: 700;
-    letter-spacing: -0.5px;
-    margin-bottom: 2.5rem;
-    color: var(--orange);
+    letter-spacing: -0.02em;
+    margin-bottom: 0.35rem;
+    color: var(--navy);
 }
 
 .form-title {
-    font-size: 1.75rem;
-    font-weight: 400;
-    margin-bottom: 1.5rem;
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-bottom: 1rem;
     color: var(--navy);
 }
 
 .intro-text {
     font-size: 0.95rem;
     line-height: 1.7;
-    margin-bottom: 3rem;
-    color: var(--text-dark);
+    margin-bottom: 2.25rem;
+    color: var(--text-gray);
+    max-width: 68ch;
 }
 
 /* Form Sections */
 .form-section {
-    margin-bottom: 3rem;
-    padding: 2rem;
-    background-color: #fafafa;
-    border-radius: 8px;
-    border-left: 4px solid var(--yellow);
+    margin-bottom: 2.25rem;
+    padding: 1.75rem;
+    background-color: var(--cream);
+    border-radius: 12px;
+    border: 1px solid var(--border-hairline);
 }
 
 .section-title {
-    font-size: 1.35rem;
+    font-family: var(--font-display);
+    font-size: 1.3rem;
     font-weight: 600;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.15rem;
     color: var(--navy);
 }
 
 .section-note {
     font-size: 0.9rem;
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.25rem;
     color: var(--text-gray);
 }
 
@@ -89,9 +140,10 @@ body {
 .form-table {
     width: 100%;
     border-collapse: collapse;
-    margin-bottom: 2rem;
+    margin-bottom: 1.75rem;
     background-color: #ffffff;
-    border-radius: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border-hairline);
     overflow: hidden;
 }
 
@@ -101,13 +153,13 @@ body {
     padding: 0.75rem 1rem;
     text-align: left;
     font-weight: 600;
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     border: 1px solid var(--navy);
 }
 
 .form-table tbody td {
     padding: 0.75rem 1rem;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--border-hairline);
     vertical-align: middle;
     font-size: 0.9rem;
 }
@@ -135,7 +187,7 @@ body {
 
 .form-table input:focus {
     outline: none;
-    background-color: #fffbf0;
+    background-color: #FFFBF5;
     border-bottom: 2px solid var(--orange);
 }
 
@@ -150,23 +202,24 @@ body {
     margin: 1.5rem 0;
     font-size: 0.85rem;
     background-color: #ffffff;
-    border-radius: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border-hairline);
     overflow: hidden;
 }
 
 .portfolio-table thead th {
-    background-color: var(--yellow);
-    color: var(--navy);
-    padding: 0.6rem 0.75rem;
+    background-color: var(--navy);
+    color: #ffffff;
+    padding: 0.65rem 0.75rem;
     text-align: left;
     font-weight: 600;
-    border: 1px solid var(--yellow);
-    font-size: 0.85rem;
+    border: 1px solid var(--navy);
+    font-size: 0.84rem;
 }
 
 .portfolio-table tbody td {
     padding: 0.6rem 0.75rem;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--border-hairline);
     vertical-align: middle;
 }
 
@@ -192,6 +245,7 @@ body {
     width: 18px;
     height: 18px;
     cursor: pointer;
+    accent-color: var(--orange);
 }
 
 .portfolio-table tbody td:last-child {
@@ -205,23 +259,24 @@ body {
     border-collapse: collapse;
     margin-top: 1rem;
     background-color: #ffffff;
-    border-radius: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border-hairline);
     overflow: hidden;
 }
 
 .links-table thead th {
     background-color: var(--navy);
     color: #ffffff;
-    padding: 0.6rem 1rem;
+    padding: 0.65rem 1rem;
     text-align: left;
     font-weight: 600;
     border: 1px solid var(--navy);
-    font-size: 0.85rem;
+    font-size: 0.84rem;
 }
 
 .links-table tbody td {
     padding: 0.6rem 1rem;
-    border: 1px solid #e0e0e0;
+    border: 1px solid var(--border-hairline);
 }
 
 .links-table tbody td:first-child {
@@ -255,20 +310,20 @@ body {
 
 .full-width-input {
     width: 100%;
-    padding: 0.75rem;
-    border: 2px solid #e0e0e0;
+    padding: 0.75rem 0.9rem;
+    border: 1px solid var(--border-strong);
     border-radius: 8px;
-    font-size: 0.9rem;
+    font-size: 0.92rem;
     font-family: inherit;
     background-color: #ffffff;
-    transition: border-color 0.3s, box-shadow 0.3s;
+    transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .full-width-input:focus {
     outline: none;
-    border-color: var(--orange);
+    border-color: var(--navy);
     background-color: #fff;
-    box-shadow: 0 0 0 3px rgba(217, 79, 48, 0.1);
+    box-shadow: 0 0 0 3px rgba(25, 27, 40, 0.08);
 }
 
 textarea.full-width-input {
@@ -281,7 +336,7 @@ textarea.full-width-input {
     width: 300px;
     padding: 0.4rem 0.6rem;
     border: none;
-    border-bottom: 2px solid var(--navy);
+    border-bottom: 1.5px solid var(--navy);
     font-size: 0.9rem;
     font-family: inherit;
     background: transparent;
@@ -297,18 +352,18 @@ textarea.full-width-input {
 .small-input {
     width: 120px;
     padding: 0.5rem 0.75rem;
-    border: 2px solid #e0e0e0;
+    border: 1px solid var(--border-strong);
     border-radius: 8px;
     font-size: 0.9rem;
     font-family: inherit;
     background-color: #ffffff;
-    transition: border-color 0.3s, box-shadow 0.3s;
+    transition: border-color 0.2s, box-shadow 0.2s;
 }
 
 .small-input:focus {
     outline: none;
-    border-color: var(--orange);
-    box-shadow: 0 0 0 3px rgba(217, 79, 48, 0.1);
+    border-color: var(--navy);
+    box-shadow: 0 0 0 3px rgba(25, 27, 40, 0.08);
 }
 
 /* Select Dropdown Styles */
@@ -331,7 +386,7 @@ select:focus {
 
 .form-table select {
     appearance: none;
-    background-image: url('data:image/svg+xml;utf8,<svg fill="%232B2D42" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5z"/></svg>');
+    background-image: url('data:image/svg+xml;utf8,<svg fill="%23191B28" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M7 10l5 5 5-5z"/></svg>');
     background-repeat: no-repeat;
     background-position: right 0.5rem center;
     background-size: 20px;
@@ -341,9 +396,9 @@ select:focus {
 /* File Upload Section */
 .file-upload-section {
     margin: 2rem 0;
-    padding: 2rem;
+    padding: 1.75rem;
     background-color: #ffffff;
-    border: 2px dashed var(--yellow);
+    border: 1.5px dashed var(--border-strong);
     border-radius: 12px;
 }
 
@@ -358,13 +413,13 @@ select:focus {
     display: block;
     width: 100%;
     padding: 0.75rem;
-    border: 2px solid #e0e0e0;
+    border: 1px solid var(--border-strong);
     border-radius: 8px;
     font-size: 0.9rem;
     font-family: inherit;
-    background-color: #fafafa;
+    background-color: var(--cream);
     cursor: pointer;
-    transition: all 0.3s ease;
+    transition: all 0.2s ease;
 }
 
 .file-input:hover {
@@ -374,8 +429,8 @@ select:focus {
 
 .file-input:focus {
     outline: none;
-    border-color: var(--orange);
-    box-shadow: 0 0 0 3px rgba(217, 79, 48, 0.1);
+    border-color: var(--navy);
+    box-shadow: 0 0 0 3px rgba(25, 27, 40, 0.08);
 }
 
 .file-preview {
@@ -444,10 +499,10 @@ select:focus {
 /* Signature Section */
 .signature-section {
     margin-top: 2rem;
-    padding: 2rem;
-    background-color: #fafafa;
-    border-radius: 8px;
-    border: 2px dashed var(--yellow);
+    padding: 1.75rem;
+    background-color: #ffffff;
+    border-radius: 10px;
+    border: 1.5px dashed var(--border-strong);
 }
 
 .signature-row {
@@ -469,7 +524,7 @@ select:focus {
 .signature-input {
     padding: 0.6rem;
     border: none;
-    border-bottom: 2px solid var(--navy);
+    border-bottom: 1.5px solid var(--navy);
     font-size: 0.9rem;
     font-family: inherit;
     background: transparent;
@@ -482,32 +537,34 @@ select:focus {
 
 /* Submit Section */
 .submit-section {
-    margin: 3rem 0 2rem;
+    margin: 2.5rem 0 1.5rem;
     text-align: center;
 }
 
 .submit-btn {
-    padding: 1.25rem 4rem;
+    padding: 1rem 3rem;
+    min-height: 48px;
     background-color: var(--orange);
     color: #fff;
     border: none;
-    border-radius: 12px;
-    font-size: 1.1rem;
+    border-radius: 8px;
+    font-family: var(--font-sans);
+    font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.3s ease;
-    box-shadow: 0 4px 12px rgba(217, 79, 48, 0.3);
+    transition: all 0.2s ease;
+    box-shadow: 0 4px 12px rgba(217, 79, 48, 0.24);
 }
 
 .submit-btn:hover {
-    background-color: #c04428;
-    transform: translateY(-3px);
-    box-shadow: 0 6px 20px rgba(217, 79, 48, 0.4);
+    background-color: #BF3E22;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 18px rgba(217, 79, 48, 0.32);
 }
 
 .submit-btn:active {
     transform: translateY(0);
-    box-shadow: 0 2px 8px rgba(217, 79, 48, 0.3);
+    box-shadow: 0 2px 8px rgba(217, 79, 48, 0.24);
 }
 
 /* Page Number */
@@ -600,10 +657,10 @@ select:focus {
 /* Application Sent Confirmation */
 .application-success {
     text-align: center;
-    padding: 3.5rem 2rem;
-    background-color: #fafafa;
+    padding: 3.25rem 2rem;
+    background-color: var(--cream);
     border-radius: 12px;
-    border: 2px solid var(--yellow);
+    border: 1px solid var(--border-hairline);
     margin: 1rem 0;
 }
 
@@ -612,14 +669,15 @@ select:focus {
 }
 
 .success-title {
-    font-size: 2rem;
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-size: 1.85rem;
+    font-weight: 600;
     color: var(--navy);
     margin-bottom: 0.75rem;
 }
 
 .success-message {
-    font-size: 1rem;
+    font-size: 0.98rem;
     color: var(--text-gray);
     max-width: 480px;
     margin: 0 auto 2rem;
@@ -628,20 +686,19 @@ select:focus {
 
 .home-tab-btn {
     display: inline-block;
-    padding: 1rem 2.5rem;
+    padding: 0.85rem 2rem;
     background-color: var(--orange);
     color: #ffffff;
     text-decoration: none;
-    border-radius: 10px;
-    font-size: 1rem;
+    border-radius: 8px;
+    font-size: 0.96rem;
     font-weight: 600;
     transition: background-color 0.2s ease, transform 0.2s ease;
-    box-shadow: 0 4px 12px rgba(217, 79, 48, 0.3);
 }
 
 .home-tab-btn:hover {
-    background-color: #c04428;
-    transform: translateY(-2px);
+    background-color: #BF3E22;
+    transform: translateY(-1px);
 }
 
 /* Optional Avatar Picker */
@@ -743,20 +800,20 @@ select:focus {
 
 .secondary-tab-btn {
     display: inline-block;
-    padding: 1rem 1.75rem;
+    padding: 0.85rem 1.5rem;
     background-color: #ffffff;
     color: var(--navy);
     text-decoration: none;
-    border-radius: 10px;
-    border: 2px solid var(--navy);
-    font-size: 1rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    font-size: 0.96rem;
     font-weight: 600;
-    transition: background-color 0.2s ease, transform 0.2s ease;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
 .secondary-tab-btn:hover {
     background-color: var(--cream);
-    transform: translateY(-2px);
+    border-color: var(--navy);
 }
 
 .app-popup-backdrop {
@@ -775,11 +832,11 @@ select:focus {
     width: 100%;
     max-width: 460px;
     background-color: #ffffff;
-    border-radius: 18px;
+    border-radius: 14px;
     padding: 2.15rem 1.75rem;
     text-align: center;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
-    border: 2px solid var(--yellow);
+    border: 1px solid var(--border-hairline);
 }
 
 .app-popup-close {
@@ -804,9 +861,9 @@ select:focus {
 .app-popup-badge {
     display: inline-block;
     padding: 0.25rem 0.75rem;
-    border-radius: 99px;
-    background-color: #DCFCE7;
-    color: #166534;
+    border-radius: 6px;
+    background-color: #ECFDF3;
+    color: #14532D;
     font-size: 0.78rem;
     font-weight: 700;
     text-transform: uppercase;
@@ -814,8 +871,9 @@ select:focus {
 }
 
 .app-popup-title {
+    font-family: var(--font-display);
     font-size: 1.45rem;
-    font-weight: 700;
+    font-weight: 600;
     color: var(--navy);
     margin-bottom: 0.65rem;
 }

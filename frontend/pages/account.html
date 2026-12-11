@@ -4,15 +4,39 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Account - Artreva</title>
+    <script src="../scripts/extension-guard.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles/dashboard.css">
+    <link rel="stylesheet" href="../styles/user-artist-ui.css">
 </head>
-<body>
+<body class="atelier-page">
+    <!-- Top Navigation Bar (Desktop 3-Zone Contract) -->
+    <header class="atelier-topbar">
+        <div class="atelier-topbar-inner">
+            <a href="client-dashboard.html" class="atelier-brand">Artreva</a>
+
+            <nav class="atelier-topnav-links" aria-label="Primary navigation">
+                <a href="client-dashboard.html" class="atelier-topnav-link">Explore</a>
+                <a href="orders.html" class="atelier-topnav-link">Orders</a>
+                <a href="messages.html" class="atelier-topnav-link">Messages</a>
+                <a href="account.html" class="atelier-topnav-link active">Account</a>
+            </nav>
+
+            <div class="atelier-topbar-actions">
+                <a href="artist-application.html" class="atelier-topbar-cta">Become an Artist</a>
+            </div>
+        </div>
+    </header>
+
     <div class="dashboard-container">
-        <!-- Header Section -->
+        <!-- Editorial Header Section -->
         <header class="dashboard-header">
             <div class="header-card">
-                <div class="logo">Artreva</div>
+                <p class="atelier-hero-kicker">Profile &amp; Settings</p>
                 <h1 class="header-title">My Account</h1>
+                <p class="atelier-hero-lead">Manage your profile avatar, security preferences, artist portal status, and support options.</p>
             </div>
         </header>
 

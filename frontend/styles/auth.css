@@ -1,14 +1,20 @@
 /* Color Variables */
 :root {
-    --navy: #2B2D42;
-    --cream: #F5E6D3;
+    --navy: #191B28;
+    --cream: #FAF7F2;
+    --surface: #FFFFFF;
+    --surface-soft: #F3EFE7;
     --orange: #D94F30;
+    --orange-hover: #BF3E21;
     --yellow: #F4C430;
-    --purple-light: #E6E6FA;
+    --purple-light: #F3EFE7;
     --white: #FFFFFF;
-    --text-dark: #2B2D42;
-    --text-gray: #6B6B7B;
-    --border-color: #4A5568;
+    --text-dark: #191B28;
+    --text-gray: #5A5E6E;
+    --border-color: #CEC6B8;
+    --border-hairline: #E5DFD5;
+    --font-display: 'Fraunces', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 
 /* Reset and Base Styles */
@@ -19,113 +25,145 @@
 }
 
 body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Helvetica', 'Arial', sans-serif;
+    font-family: var(--font-sans);
     background-color: var(--cream);
     color: var(--text-dark);
     min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
+    padding: 2rem 1rem 4.5rem;
+    -webkit-font-smoothing: antialiased;
 }
 
 /* Auth Container */
 .auth-container {
     width: 100%;
-    max-width: 520px;
-    padding: 2rem;
+    max-width: 500px;
+    padding: 0;
     position: relative;
+}
+
+.auth-topbar-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
 }
 
 /* Logo */
 .auth-logo {
-    font-size: 2rem;
+    font-family: var(--font-display);
+    font-size: 1.75rem;
     font-weight: 700;
-    color: var(--orange);
-    margin-bottom: 2rem;
+    letter-spacing: -0.02em;
+    color: var(--navy);
+    text-decoration: none;
+    margin-bottom: 0;
 }
 
 /* Back Button */
 .back-button {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     color: var(--navy);
-    font-size: 1.1rem;
+    font-size: 0.92rem;
     font-weight: 600;
-    margin-bottom: 2rem;
+    margin-bottom: 0;
     text-decoration: none;
-    transition: opacity 0.3s;
+    padding: 0.45rem 0.85rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background-color: var(--surface);
+    min-height: 40px;
+    transition: border-color 0.2s, background-color 0.2s;
 }
 
 .back-button:hover {
-    opacity: 0.7;
+    border-color: var(--navy);
+    background-color: var(--surface-soft);
 }
 
 .back-button svg {
-    width: 24px;
-    height: 24px;
+    width: 18px;
+    height: 18px;
 }
 
 /* Top Link (Sign in link on signup page) */
 .top-link {
-    position: absolute;
-    top: 2rem;
-    right: 2rem;
-    color: var(--orange);
-    font-size: 1rem;
+    position: static;
+    color: var(--navy);
+    font-size: 0.92rem;
     font-weight: 600;
     text-decoration: none;
-    transition: opacity 0.3s;
+    padding: 0.45rem 0.95rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background-color: var(--surface);
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    transition: border-color 0.2s, background-color 0.2s;
 }
 
 .top-link:hover {
-    opacity: 0.7;
+    border-color: var(--navy);
+    background-color: var(--surface-soft);
 }
 
 /* Auth Card */
 .auth-card {
-    background-color: var(--cream);
-    padding: 2rem 0;
+    background-color: var(--surface);
+    border: 1px solid var(--border-hairline);
+    border-radius: 16px;
+    padding: clamp(1.75rem, 4vw, 2.5rem);
+    box-shadow: 0 8px 30px rgba(25, 27, 40, 0.06);
 }
 
 /* Titles */
 .auth-title {
-    font-size: 3rem;
-    font-weight: 700;
+    font-family: var(--font-display);
+    font-size: clamp(1.85rem, 3.2vw, 2.35rem);
+    font-weight: 600;
+    letter-spacing: -0.02em;
     color: var(--navy);
-    margin-bottom: 1rem;
-    line-height: 1.1;
+    margin-bottom: 0.45rem;
+    line-height: 1.15;
+    text-wrap: balance;
 }
 
 .auth-subtitle {
-    font-size: 1.15rem;
-    color: var(--text-dark);
-    margin-bottom: 2rem;
-    line-height: 1.5;
+    font-size: 0.98rem;
+    color: var(--text-gray);
+    margin-bottom: 1.5rem;
+    line-height: 1.55;
 }
 
 /* Form Progress */
 .form-progress {
-    font-size: 0.95rem;
-    color: var(--text-gray);
-    margin-bottom: 2rem;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--orange);
+    margin-bottom: 1.25rem;
 }
 
 /* Form Styles */
 .auth-form {
     display: flex;
     flex-direction: column;
-    gap: 1.5rem;
+    gap: 1.2rem;
 }
 
 .form-group {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
+    gap: 0.45rem;
 }
 
 .form-group label {
-    font-size: 1rem;
+    font-size: 0.9rem;
     font-weight: 600;
     color: var(--navy);
 }
@@ -133,22 +171,25 @@ body {
 .form-group input[type="text"],
 .form-group input[type="email"],
 .form-group input[type="password"] {
-    padding: 1rem 1.25rem;
-    font-size: 1rem;
-    border: 2px solid var(--border-color);
-    border-radius: 12px;
-    background-color: transparent;
+    padding: 0.8rem 1rem;
+    font-family: var(--font-sans);
+    font-size: 0.96rem;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--cream);
     color: var(--text-dark);
-    transition: border-color 0.3s;
+    min-height: 44px;
+    transition: border-color 0.2s, background-color 0.2s;
 }
 
 .form-group input:focus {
     outline: none;
     border-color: var(--navy);
+    background-color: var(--surface);
 }
 
 .form-group input::placeholder {
-    color: #A0AEC0;
+    color: #8A8E9E;
 }
 
 /* Password Input with Toggle */
@@ -158,7 +199,7 @@ body {
 
 .password-input input {
     width: 100%;
-    padding-right: 3.5rem;
+    padding-right: 3.25rem;
 }
 
 .toggle-password {
@@ -233,27 +274,32 @@ body {
 
 /* Buttons */
 .btn {
-    padding: 1rem 2rem;
-    border-radius: 12px;
-    font-size: 1.1rem;
+    padding: 0.85rem 1.75rem;
+    border-radius: 8px;
+    font-family: var(--font-sans);
+    font-size: 0.98rem;
     font-weight: 600;
+    min-height: 46px;
     cursor: pointer;
     border: none;
-    transition: transform 0.2s, opacity 0.3s;
+    transition: transform 0.18s ease, background-color 0.2s ease, opacity 0.2s ease;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.75rem;
+    gap: 0.65rem;
 }
 
 .btn:hover {
-    transform: translateY(-2px);
-    opacity: 0.9;
+    transform: translateY(-1px);
 }
 
 .btn-primary {
     background-color: var(--orange);
     color: var(--white);
+}
+
+.btn-primary:hover {
+    background-color: var(--orange-hover);
 }
 
 .btn-full {
@@ -263,12 +309,12 @@ body {
 .btn-google {
     background-color: var(--white);
     color: var(--text-dark);
-    border: 2px solid var(--border-color);
+    border: 1px solid var(--border-color);
 }
 
 .btn-google svg {
-    width: 24px;
-    height: 24px;
+    width: 22px;
+    height: 22px;
 }
 
 /* Divider */
@@ -324,67 +370,72 @@ body {
 }
 
 .code-input {
-    width: 60px;
-    height: 60px;
+    width: 56px;
+    height: 56px;
     text-align: center;
-    font-size: 1.5rem;
+    font-family: var(--font-sans);
+    font-size: 1.4rem;
     font-weight: 700;
-    border: 2px solid var(--border-color);
-    border-radius: 12px;
-    background-color: transparent;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--cream);
     color: var(--navy);
-    transition: border-color 0.3s;
+    transition: border-color 0.2s, background-color 0.2s;
 }
 
 .code-input:focus {
     outline: none;
     border-color: var(--orange);
+    background-color: var(--surface);
 }
 
 .code-input:first-child {
-    border-color: var(--orange);
+    border-color: var(--navy);
 }
 
 .verification-hint {
     text-align: center;
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     color: var(--text-gray);
     margin-bottom: 1rem;
 }
 
 .resend-section {
     text-align: center;
-    margin: 1.5rem 0;
+    margin: 1.25rem 0;
 }
 
 .resend-section p {
-    font-size: 0.95rem;
+    font-size: 0.92rem;
     color: var(--text-dark);
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.45rem;
 }
 
 .resend-timer {
-    font-size: 0.9rem;
+    font-size: 0.88rem;
     color: var(--text-gray);
+    font-variant-numeric: tabular-nums;
 }
 
 .security-notice {
-    background-color: var(--purple-light);
-    padding: 1.25rem;
-    border-radius: 12px;
+    background-color: var(--cream);
+    border: 1px solid var(--border-hairline);
+    padding: 1rem 1.15rem;
+    border-radius: 10px;
     display: flex;
     align-items: center;
-    gap: 1rem;
+    gap: 0.85rem;
 }
 
 .security-notice svg {
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
+    width: 22px;
+    height: 22px;
+    min-width: 22px;
 }
 
 .security-notice p {
-    font-size: 0.95rem;
+    font-size: 0.9rem;
     color: var(--text-dark);
     line-height: 1.5;
 }
@@ -425,13 +476,13 @@ body {
 
 .auth-modal-card {
     background-color: var(--white);
-    border-radius: 20px;
+    border-radius: 14px;
     padding: 2.25rem 2rem;
     max-width: 420px;
     width: 100%;
     text-align: center;
-    box-shadow: 0 20px 50px rgba(43, 45, 66, 0.22);
-    border: 2px solid var(--cream);
+    box-shadow: 0 20px 50px rgba(25, 27, 40, 0.18);
+    border: 1px solid var(--border-hairline);
     animation: authModalPop 0.22s ease-out;
 }
 
@@ -459,6 +510,7 @@ body {
 }
 
 .auth-modal-title {
+    font-family: var(--font-display);
     font-size: 1.55rem;
     font-weight: 700;
     color: var(--navy);
@@ -466,9 +518,49 @@ body {
 }
 
 .auth-modal-message {
-    font-size: 0.98rem;
+    font-size: 0.96rem;
     color: var(--text-gray);
-    line-height: 1.5;
+    line-height: 1.55;
     margin-bottom: 1.6rem;
 }
 
+/* Bottom-Right Corner Admin Portal Access */
+.admin-corner-btn {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 95;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 42px;
+    padding: 0.55rem 0.95rem;
+    border-radius: 8px;
+    background-color: #191B28;
+    color: #FAF7F2;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 8px 24px rgba(25, 27, 40, 0.18);
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+    transition: background-color 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.admin-corner-btn:hover {
+    background-color: #D94F30;
+    border-color: #D94F30;
+    transform: translateY(-2px);
+}
+
+@media (max-width: 640px) {
+    .admin-corner-btn {
+        right: 0.9rem;
+        bottom: 0.9rem;
+    }
+
+    body {
+        padding-bottom: 4.5rem;
+    }
+}

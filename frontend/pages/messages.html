@@ -4,24 +4,44 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Messages - Artreva</title>
+    <script src="../scripts/extension-guard.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../styles/dashboard.css">
+    <link rel="stylesheet" href="../styles/user-artist-ui.css">
 </head>
-<body>
+<body class="atelier-page">
+    <!-- Top Navigation Bar (Desktop 3-Zone Contract) -->
+    <header class="atelier-topbar">
+        <div class="atelier-topbar-inner">
+            <a href="client-dashboard.html" class="atelier-brand">Artreva</a>
+
+            <nav class="atelier-topnav-links" aria-label="Primary navigation">
+                <a href="client-dashboard.html" class="atelier-topnav-link">Explore</a>
+                <a href="orders.html" class="atelier-topnav-link">Orders</a>
+                <a href="messages.html" class="atelier-topnav-link active">Messages</a>
+                <a href="account.html" class="atelier-topnav-link">Account</a>
+            </nav>
+
+            <div class="atelier-topbar-actions">
+                <a href="artist-profile.html" id="studio-shortcut-btn" class="atelier-back-link" style="display: none;">My Studio</a>
+                <button type="button" id="open-new-message-btn" class="btn-new-message">+ New message</button>
+            </div>
+        </div>
+    </header>
+
     <div class="dashboard-container">
-        <!-- Header Section -->
+        <!-- Editorial Header Section -->
         <header class="dashboard-header">
             <div class="header-card">
                 <div class="messages-header-row">
                     <div>
-                        <div class="logo" style="margin-bottom: 0.75rem;">Artreva</div>
+                        <p class="atelier-hero-kicker">Direct Studio Correspondence</p>
                         <h1 class="header-title">Messages</h1>
-                        <p id="messages-role-subtitle" style="margin-top: 0.45rem; color: rgba(255,255,255,0.78); font-size: 0.95rem;">
+                        <p id="messages-role-subtitle" class="atelier-hero-lead" style="margin-top: 0.35rem;">
                             Chat directly with artists and clients
                         </p>
-                    </div>
-                    <div style="display: flex; gap: 0.65rem; flex-wrap: wrap;">
-                        <a href="artist-profile.html" id="studio-shortcut-btn" class="btn-card-secondary" style="display: none; border-color: rgba(255,255,255,0.45); color: #FFFFFF;">My Studio</a>
-                        <button type="button" id="open-new-message-btn" class="btn-new-message">+ New message</button>
                     </div>
                 </div>
             </div>
@@ -33,7 +53,7 @@
         <section id="user-announcements-strip" class="user-announcements-strip" style="display: none;"></section>
 
         <!-- Two-Way Messaging Workspace -->
-        <section class="messages-section" style="padding-top: 0.25rem; padding-bottom: 6.5rem;">
+        <section class="messages-section">
             <div id="messages-safety-notice" style="margin-bottom: 1rem;"></div>
             <div class="messages-workspace" id="messages-workspace">
                 <!-- Left Pane: Conversations List -->
@@ -67,7 +87,7 @@
 
                     <div class="chat-thread-messages" id="chat-thread-messages">
                         <div class="empty-state" id="chat-empty-prompt" style="min-height: 300px;">
-                            <h3 style="color: #2B2D42;">Select a conversation</h3>
+                            <h3>Select a conversation</h3>
                             <p>Choose an existing thread on the left or click "+ New message" to message an artist or client.</p>
                             <button type="button" id="empty-start-chat-btn" class="btn-new-message">Start a conversation</button>
                         </div>
@@ -83,7 +103,7 @@
             </div>
         </section>
 
-        <!-- Bottom Navigation -->
+        <!-- Bottom Navigation (Mobile) -->
         <nav class="bottom-nav">
             <a href="client-dashboard.html" class="nav-item">
                 <svg width="24" height="24" viewBox="0 0 24 24" fill="none">

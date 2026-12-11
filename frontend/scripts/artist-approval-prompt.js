@@ -14,12 +14,29 @@
     }
 
     function switchBottomNavToArtistMode() {
-        const bottomNav = document.querySelector('.bottom-nav');
-        if (!bottomNav) return;
         const path = window.location.pathname;
         const isMessages = path.endsWith('messages.html');
         const isAccount = path.endsWith('account.html');
         const isStudio = path.endsWith('artist-profile.html');
+
+        // Sync desktop top navigation bar for artist pages (except artist-profile.html where artist-profile.js manages studio/public navs)
+        const desktopTopNav = document.querySelector('.atelier-topnav-links:not(#public-top-links):not(#studio-top-links)');
+        if (desktopTopNav) {
+            desktopTopNav.innerHTML = `
+                <a href="artist-profile.html" class="atelier-topnav-link ${isStudio ? 'active' : ''}">Artist Page</a>
+                <a href="messages.html" class="atelier-topnav-link ${isMessages ? 'active' : ''}">Messages</a>
+                <a href="account.html" class="atelier-topnav-link ${isAccount ? 'active' : ''}">Account</a>
+            `;
+            const brandLink = document.querySelector('.atelier-brand');
+            if (brandLink) brandLink.setAttribute('href', 'artist-profile.html');
+            const applyCta = document.querySelector('.atelier-topbar-cta');
+            if (applyCta && applyCta.getAttribute('href') === 'artist-application.html') {
+                applyCta.style.display = 'none';
+            }
+        }
+
+        const bottomNav = document.querySelector('.bottom-nav');
+        if (!bottomNav) return;
 
         // On public artist-profile.html?id=..., only switch nav if artist-bottom-nav is active (own profile)
         if (isStudio && bottomNav.id === 'artist-bottom-nav' && bottomNav.style.display === 'none') {
@@ -53,7 +70,7 @@
     }
 
     function addMessagesNotificationBadge() {
-        const msgNavLinks = document.querySelectorAll('.bottom-nav a[href="messages.html"]');
+        const msgNavLinks = document.querySelectorAll('.bottom-nav a[href="messages.html"], .atelier-topnav-links a[href="messages.html"]');
         msgNavLinks.forEach(link => {
             if (link.querySelector('.nav-notif-dot')) return;
             link.style.position = 'relative';
@@ -354,7 +371,7 @@
                     : [];
 
                 if (actionNeeded.length > 0) {
-                    const orderLinks = document.querySelectorAll('.bottom-nav a[href="orders.html"]');
+                    const orderLinks = document.querySelectorAll('.bottom-nav a[href="orders.html"], .atelier-topnav-links a[href="orders.html"]');
                     orderLinks.forEach(link => {
                         if (link.querySelector('.nav-notif-dot')) return;
                         link.style.position = 'relative';

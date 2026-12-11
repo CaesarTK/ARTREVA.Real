@@ -1119,6 +1119,380 @@ body.atelier-page .form-select:focus {
     border-color: var(--atelier-ink);
 }
 
+/* ==================== TOPBAR INLINE NOTIFICATION BADGE ==================== */
+.atelier-topnav-link .nav-notif-dot {
+    position: static;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0.4rem;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 99px;
+    background-color: var(--atelier-accent);
+    color: #FFFFFF;
+    font-size: 0.7rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+
+/* ==================== ORDERS PAGE REFINEMENTS ==================== */
+body.atelier-page .orders-section {
+    padding: 0 0 3rem;
+    min-height: auto;
+}
+
+body.atelier-page .orders-list {
+    display: grid;
+    gap: 1.15rem;
+}
+
+body.atelier-page .order-card {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-lg);
+    padding: 1.35rem;
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .status-badge {
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.28rem 0.7rem;
+    border-radius: 6px;
+}
+
+body.atelier-page .escrow-order-box {
+    background-color: var(--atelier-bg);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.1rem;
+    font-variant-numeric: tabular-nums;
+}
+
+body.atelier-page .safety-banner-card {
+    background-color: var(--atelier-warn-bg);
+    border: 1px solid var(--atelier-warn-border);
+    border-radius: var(--radius-md);
+    padding: 1rem 1.2rem;
+    color: var(--atelier-warn-ink);
+}
+
+body.atelier-page .empty-state {
+    background-color: var(--atelier-surface);
+    border: 1px dashed var(--atelier-border-strong);
+    border-radius: var(--radius-lg);
+    padding: 3rem 1.5rem;
+    min-height: 280px;
+}
+
+body.atelier-page .empty-state h3 {
+    font-family: var(--font-display);
+    font-size: 1.35rem;
+    color: var(--atelier-ink);
+}
+
+/* ==================== MESSAGES PAGE WORKSPACE ==================== */
+body.atelier-page .messages-section {
+    padding: 0 0 3rem;
+    min-height: auto;
+}
+
+body.atelier-page .user-announcements-strip {
+    padding: 0 0 1.25rem;
+}
+
+body.atelier-page .user-announcement-card {
+    border: 1px solid var(--atelier-border);
+    border-left-width: 1px;
+    border-radius: var(--radius-md);
+    padding: 1rem 1.2rem;
+    background-color: var(--atelier-surface);
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .user-announcement-card.artist-notice {
+    border-color: #F6CBBF;
+    background-color: #FFF9F6;
+}
+
+body.atelier-page .user-announcement-card.general-notice {
+    border-color: #C7D2FE;
+    background-color: #F8FAFF;
+}
+
+body.atelier-page .messages-workspace {
+    grid-template-columns: 320px 1fr;
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 4px 18px rgba(25, 27, 40, 0.06);
+    height: clamp(520px, calc(100vh - 300px), 740px);
+}
+
+body.atelier-page .conversations-pane {
+    background-color: var(--atelier-bg);
+    border-right: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .conversations-pane-header {
+    padding: 1rem 1.15rem;
+    border-bottom: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .conversations-pane-header h2 {
+    font-family: var(--font-display);
+    font-size: 1.08rem;
+    font-weight: 600;
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .convo-row {
+    border-bottom: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .convo-row.active {
+    background-color: #FFF4EF;
+    border-left: none;
+    box-shadow: inset 3px 0 0 var(--atelier-accent);
+}
+
+body.atelier-page .convo-role-tag {
+    border-radius: 6px;
+    background-color: var(--atelier-surface-soft);
+    color: var(--atelier-ink-secondary);
+}
+
+body.atelier-page .chat-pane-header {
+    border-bottom: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .chat-partner-title {
+    font-family: var(--font-display);
+    font-size: 1.08rem;
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .chat-thread-messages {
+    background-color: var(--atelier-bg);
+}
+
+body.atelier-page .msg-bubble.mine {
+    background-color: var(--atelier-obsidian);
+    color: #FFFFFF;
+}
+
+body.atelier-page .msg-bubble.theirs {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .chat-composer {
+    border-top: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .chat-composer input {
+    border: 1px solid var(--atelier-border-strong);
+    border-radius: var(--radius-sm);
+    font-size: 0.94rem;
+}
+
+body.atelier-page .chat-composer input:focus {
+    border-color: var(--atelier-ink);
+}
+
+body.atelier-page .btn-new-message {
+    min-height: 40px;
+    border-radius: var(--radius-sm);
+    background-color: var(--atelier-accent);
+    font-family: var(--font-sans);
+    font-size: 0.88rem;
+}
+
+/* ==================== ACCOUNT PAGE REFINEMENTS ==================== */
+body.atelier-page .account-section {
+    padding: 0 0 3rem;
+    max-width: 820px;
+    margin: 0 auto;
+}
+
+body.atelier-page .account-card {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-lg);
+    padding: 2rem;
+    margin-bottom: 1.5rem;
+    box-shadow: 0 2px 10px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .profile-avatar {
+    width: 88px;
+    height: 88px;
+    background-color: var(--atelier-surface-soft);
+    border: 2px solid var(--atelier-surface);
+    box-shadow: 0 0 0 1px var(--atelier-border-strong);
+}
+
+body.atelier-page .profile-header h2 {
+    font-family: var(--font-display);
+    font-size: 1.55rem;
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .option-group {
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-lg);
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .option-group-title {
+    background-color: var(--atelier-bg);
+    color: var(--atelier-ink-secondary);
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: none;
+    letter-spacing: 0;
+    border-bottom: 1px solid var(--atelier-border);
+}
+
+body.atelier-page .option-item {
+    border-bottom: 1px solid var(--atelier-border);
+    padding: 1.15rem 1.35rem;
+}
+
+body.atelier-page .option-item:hover {
+    background-color: var(--atelier-bg);
+}
+
+body.atelier-page .option-title {
+    color: var(--atelier-ink);
+}
+
+/* ==================== REQUEST COMMISSION PAGE ==================== */
+.atelier-form-shell {
+    max-width: 780px;
+    margin: 0 auto;
+}
+
+body.atelier-page .form-header {
+    padding: 0.5rem 0 1.5rem;
+    border-bottom: 1px solid var(--atelier-border);
+    margin-bottom: 1.5rem;
+}
+
+body.atelier-page .form-title {
+    font-family: var(--font-display);
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    font-weight: 600;
+    color: var(--atelier-ink);
+    margin-bottom: 0.35rem;
+}
+
+body.atelier-page .form-subtitle {
+    color: var(--atelier-ink-secondary);
+    font-size: 0.96rem;
+}
+
+body.atelier-page .commission-form {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-lg);
+    padding: clamp(1.35rem, 3vw, 2.25rem);
+    box-shadow: 0 2px 10px rgba(25, 27, 40, 0.04);
+    margin-bottom: 3rem;
+}
+
+body.atelier-page .upload-placeholder {
+    border: 1.5px dashed var(--atelier-border-strong);
+    border-radius: var(--radius-md);
+    background-color: var(--atelier-bg);
+    padding: 2.25rem 1.5rem;
+}
+
+body.atelier-page .upload-placeholder:hover {
+    border-color: var(--atelier-accent);
+    background-color: #FFF8F4;
+}
+
+body.atelier-page .payment-info {
+    background-color: var(--atelier-bg);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-md);
+    padding: 1.25rem;
+    font-variant-numeric: tabular-nums;
+}
+
+body.atelier-page .payment-row:first-child {
+    border-bottom-color: var(--atelier-border);
+}
+
+body.atelier-page .payment-amount {
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .btn-primary {
+    background-color: var(--atelier-accent);
+    border-radius: var(--radius-sm);
+    min-height: 46px;
+}
+
+body.atelier-page .btn-primary:hover {
+    background-color: var(--atelier-accent-hover);
+    opacity: 1;
+}
+
+/* ==================== ARTIST EARNINGS WALLET REFINEMENTS ==================== */
+body.atelier-page .wallet-metric-card,
+body.atelier-page .wallet-panel-card {
+    background-color: var(--atelier-surface);
+    border: 1px solid var(--atelier-border);
+    border-radius: var(--radius-md);
+    box-shadow: 0 1px 4px rgba(25, 27, 40, 0.04);
+}
+
+body.atelier-page .wallet-metric-value {
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .wallet-panel-card h3 {
+    font-family: var(--font-display);
+    font-size: 1.15rem;
+    color: var(--atelier-ink);
+}
+
+body.atelier-page .wallet-history-table th {
+    background-color: var(--atelier-bg);
+    color: var(--atelier-ink-secondary);
+    text-transform: none;
+    letter-spacing: 0;
+    font-size: 0.8rem;
+}
+
+body.atelier-page .wallet-history-table th,
+body.atelier-page .wallet-history-table td {
+    border-bottom-color: var(--atelier-border);
+    font-variant-numeric: tabular-nums;
+}
+
+body.atelier-page .bank-saved-summary {
+    background-color: var(--atelier-bg);
+    border-color: var(--atelier-border);
+    border-radius: var(--radius-sm);
+}
+
+body.atelier-page .bank-cat-btn {
+    border-color: var(--atelier-border-strong);
+    background-color: var(--atelier-bg);
+    color: var(--atelier-ink-secondary);
+}
+
+body.atelier-page .bank-cat-btn.active {
+    background-color: var(--atelier-obsidian);
+    border-color: var(--atelier-obsidian);
+    color: #FFFFFF;
+}
+
 /* ==================== RESPONSIVE & MOBILE BOTTOM DOCK ==================== */
 @media (min-width: 769px) {
     body.atelier-page .bottom-nav {
@@ -1153,6 +1527,10 @@ body.atelier-page .form-select:focus {
 
     body.atelier-page .artists-grid {
         grid-template-columns: 1fr;
+    }
+
+    body.atelier-page .messages-workspace {
+        height: auto;
     }
 
     body.atelier-page .bottom-nav {
