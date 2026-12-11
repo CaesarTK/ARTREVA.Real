@@ -855,18 +855,33 @@ body.lightbox-open {
 
 .footer-links {
     display: flex;
+    align-items: center;
     gap: 2rem;
-    padding-right: 10.5rem;
 }
 
 .footer-links a {
     color: var(--white);
     font-size: 0.9rem;
-    transition: opacity 0.3s;
+    transition: opacity 0.3s, color 0.2s, border-color 0.2s;
 }
 
 .footer-links a:hover {
     opacity: 0.7;
+}
+
+.footer-links a.footer-admin-link {
+    padding: 0.45rem 0.9rem;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    border-radius: 6px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.footer-links a.footer-admin-link:hover {
+    opacity: 1;
+    border-color: var(--orange);
+    background-color: var(--orange);
+    color: var(--white);
 }
 
 /* Responsive Design */
@@ -962,14 +977,9 @@ body.lightbox-open {
         text-align: center;
     }
 
-    .footer {
-        padding-bottom: 5rem;
-    }
-
     .footer-links {
         flex-wrap: wrap;
         justify-content: center;
-        padding-right: 0;
     }
 }
 
@@ -1075,38 +1085,3 @@ body.lightbox-open {
     font-size: 1rem;
 }
 
-/* Bottom-Right Corner Admin Portal Access */
-.admin-corner-btn {
-    position: fixed;
-    right: 1.25rem;
-    bottom: 1.25rem;
-    z-index: 95;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-height: 42px;
-    padding: 0.55rem 0.95rem;
-    border-radius: 8px;
-    background-color: #191B28;
-    color: #FAF7F2;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    box-shadow: 0 8px 24px rgba(25, 27, 40, 0.22);
-    font-size: 0.84rem;
-    font-weight: 600;
-    text-decoration: none;
-    white-space: nowrap;
-    transition: background-color 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
-}
-
-.admin-corner-btn:hover {
-    background-color: #D94F30;
-    border-color: #D94F30;
-    transform: translateY(-2px);
-}
-
-@media (max-width: 640px) {
-    .admin-corner-btn {
-        right: 0.9rem;
-        bottom: 0.9rem;
-    }
-}
