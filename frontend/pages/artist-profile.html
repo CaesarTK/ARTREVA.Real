@@ -430,8 +430,10 @@
                     <textarea id="deliver-note" rows="3" class="form-input" placeholder="Describe courier/waybill tracking, handoff date, or completion details..." required></textarea>
                 </div>
                 <div class="form-group" style="margin-bottom: 1rem;">
-                    <label for="deliver-proof-url">Delivery Photo / Tracking Link (optional)</label>
-                    <input type="url" id="deliver-proof-url" class="form-input" placeholder="https://...">
+                    <label for="deliver-proof-image">Delivered Item Image (Image file only)</label>
+                    <input type="file" id="deliver-proof-image" class="form-input" accept="image/jpeg,image/png,image/gif,image/webp" required>
+                    <p class="modal-hint" style="margin-top:0.35rem;">Upload a JPEG, PNG, GIF, or WEBP photo of the completed &amp; delivered item (max 10MB).</p>
+                    <div id="deliver-proof-preview" class="work-upload-preview" style="display: none; margin-top: 0.65rem;"></div>
                 </div>
                 <div class="artreva-modal-footer">
                     <button type="button" class="btn-card-secondary" id="cancel-deliver-modal">Cancel</button>

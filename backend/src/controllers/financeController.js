@@ -1,7 +1,9 @@
 const crypto = require('crypto');
+const path = require('path');
 const { supabaseAdmin } = require('../config/supabase');
 const paystackService = require('../services/paystackService');
 const ledgerStore = require('../utils/ledgerStore');
+const { saveUploadFile } = require('../utils/uploadHelper');
 
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
 const { _helpers: msgHelpers } = require('./messageController');
@@ -999,13 +1001,13 @@ exports.handlePaystackWebhook = async (req, res) => {
 
 // ==================== DELIVERY, SATISFACTION, COMMISSION & DISPUTES ====================
 
-// @desc    Artist marks paid order as completed and submits delivery confirmation
+// @desc    Artist marks paid order as completed and submits delivered item image confirmation
 // @route   POST /api/commissions/:id/deliver
 // @access  Private (Artist owning order)
 exports.markOrderDelivered = async (req, res) => {
   try {
     const orderId = req.params.id;
-    const { deliveryNote, proofUrl } = req.body || {};
+    const { deliveryNote } = req.body || {};
     const commission = await getOrderAndParticipants(orderId);
 
     if (!commission || commission.artist_user_id !== req.user.id) {
@@ -1027,25 +1029,17 @@ exports.markOrderDelivered = async (req, res) => {
       });
     }
 
-    let cleanProofUrl = '';
-    if (proofUrl !== undefined && String(proofUrl).trim() !== '') {
-      const rawProof = String(proofUrl).trim().slice(0, 500);
-      try {
-        const parsedProof = new URL(rawProof);
-        if (parsedProof.protocol !== 'https:' && parsedProof.protocol !== 'http:') {
-          return res.status(400).json({
-            success: false,
-            message: 'Delivery proof URL must start with https:// or http://'
-          });
-        }
-        cleanProofUrl = parsedProof.href;
-      } catch (_err) {
-        return res.status(400).json({
-          success: false,
-          message: 'Invalid delivery proof URL'
-        });
-      }
+    if (!req.file) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please upload an image file (JPEG, PNG, GIF, or WEBP) of the delivered item'
+      });
     }
+
+    const ext = path.extname(req.file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '') || '.jpg';
+    const fileName = `delivery_${sanitizeKey(orderId)}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
+    const cleanProofUrl = await saveUploadFile('deliveries', fileName, req.file);
+    const cleanDeliveryNote = String(deliveryNote || 'Artwork completed and delivered').trim().slice(0, 1000);
 
     const updatedLedger = await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
       ...prev,
@@ -1053,8 +1047,10 @@ exports.markOrderDelivered = async (req, res) => {
       delivery: {
         deliveredByUserId: req.user.id,
         deliveredAt: new Date().toISOString(),
-        deliveryNote: String(deliveryNote || 'Artwork completed and delivered').trim().slice(0, 1000),
-        proofUrl: cleanProofUrl
+        deliveryNote: cleanDeliveryNote,
+        proofUrl: cleanProofUrl,
+        proofType: 'image',
+        proofFileName: String(req.file.originalname || fileName).slice(0, 180)
       }
     }));
 
@@ -1076,8 +1072,13 @@ exports.markOrderDelivered = async (req, res) => {
     await msgHelpers.appendDirectMessage({
       senderId: req.user.id,
       recipientId: commission.client_id,
-      content: `${commission.artist_name} marked your order as Completed & Delivered. Please inspect the work and confirm receipt & satisfaction on your Orders page.`,
-      meta: { type: 'commission_delivery', commissionId: orderId }
+      content: `${commission.artist_name} marked your order as Completed & Delivered and uploaded an image of the delivered item. Please inspect the work and confirm receipt & satisfaction on your Orders page.`,
+      meta: {
+        type: 'commission_delivery',
+        commissionId: orderId,
+        proofUrl: cleanProofUrl,
+        deliveryNote: cleanDeliveryNote
+      }
     }).catch(() => {});
 
     await supabaseAdmin.from('messages').insert({
@@ -1088,13 +1089,13 @@ exports.markOrderDelivered = async (req, res) => {
       type: 'commission_delivery',
       title: 'Artwork Completed & Delivered',
       body: `${commission.artist_name} marked your order as completed and delivered. Please inspect the work and confirm receipt & satisfaction on your Orders page.`,
-      metadata: { commissionId: orderId },
+      metadata: { commissionId: orderId, proofUrl: cleanProofUrl },
       is_read: false
     });
 
     res.status(200).json({
       success: true,
-      message: 'Delivery confirmation recorded. Waiting for customer receipt & satisfaction confirmation.',
+      message: 'Delivery confirmation and delivered item image recorded. Waiting for customer receipt & satisfaction confirmation.',
       orderLedger: updatedLedger
     });
   } catch (error) {

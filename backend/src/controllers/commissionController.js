@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const path = require('path');
 const { supabaseAdmin } = require('../config/supabase');
 const { saveUploadFile } = require('../utils/uploadHelper');
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');

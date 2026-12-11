@@ -4,17 +4,24 @@ const path = require('path');
 // Use memory storage for Supabase upload
 const storage = multer.memoryStorage();
 
-// File filter
-const fileFilter = (req, file, cb) => {
+function isAllowedImageFile(file) {
+  if (!file) return false;
   const imageExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.jfif'];
   const imageMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']);
+  const ext = path.extname(file.originalname || '').toLowerCase();
+  const mime = String(file.mimetype || '').toLowerCase().split(';')[0].trim();
+  return imageExtensions.includes(ext) && imageMimes.has(mime);
+}
+
+// File filter
+const fileFilter = (req, file, cb) => {
   const videoExtensions = ['.mp4', '.mov', '.avi', '.mkv'];
   const videoMimes = new Set(['video/mp4', 'video/quicktime', 'video/x-msvideo', 'video/x-matroska', 'video/avi']);
 
   const ext = path.extname(file.originalname || '').toLowerCase();
   const mime = String(file.mimetype || '').toLowerCase().split(';')[0].trim();
 
-  const isAllowedImage = imageExtensions.includes(ext) && imageMimes.has(mime);
+  const isAllowedImage = isAllowedImageFile(file);
   const isAllowedVideo = videoExtensions.includes(ext) && videoMimes.has(mime);
 
   if (
@@ -22,7 +29,8 @@ const fileFilter = (req, file, cb) => {
     file.fieldname === 'profileImage' ||
     file.fieldname === 'avatar' ||
     file.fieldname === 'image' ||
-    file.fieldname === 'referencePhoto'
+    file.fieldname === 'referencePhoto' ||
+    file.fieldname === 'deliveryImage'
   ) {
     if (isAllowedImage) {
       return cb(null, true);
@@ -117,8 +125,51 @@ const commissionUpload = (req, res, next) => {
   });
 };
 
+const deliveryImageUpload = (req, res, next) => {
+  if (!req.is('multipart/form-data')) {
+    return next();
+  }
+  upload.single('deliveryImage')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({
+        success: false,
+        message: err.code === 'LIMIT_FILE_SIZE' ? 'Delivered item image must be under 10MB.' : err.message
+      });
+    } else if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Only JPEG, PNG, GIF, or WEBP image files are allowed for delivered items'
+      });
+    }
+    next();
+  });
+};
+
+const messageImageUpload = (req, res, next) => {
+  if (!req.is('multipart/form-data')) {
+    return next();
+  }
+  upload.single('image')(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      return res.status(400).json({
+        success: false,
+        message: err.code === 'LIMIT_FILE_SIZE' ? 'Image attachment must be under 10MB.' : err.message
+      });
+    } else if (err) {
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'Only JPEG, PNG, GIF, or WEBP image files are allowed'
+      });
+    }
+    next();
+  });
+};
+
 module.exports = {
   upload,
   portfolioUpload,
-  commissionUpload
+  commissionUpload,
+  deliveryImageUpload,
+  messageImageUpload,
+  isAllowedImageFile
 };

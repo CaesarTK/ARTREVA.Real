@@ -905,6 +905,19 @@ function renderArtistCommissions() {
             actionsHtml += `<button type="button" class="btn-card-secondary btn-card-danger artist-dispute-comm-btn" data-comm-id="${escapeHtml(c.id)}">Open Dispute</button>`;
         }
 
+        const deliveredProofUrl = sanitizeSafeUrl(fin.delivery?.proofUrl, true);
+        let deliveredImageHtml = '';
+        if (isDelivered && deliveredProofUrl) {
+            deliveredImageHtml = `
+                <div style="margin:0.65rem 0;">
+                    <button type="button" class="comm-ref-thumb-btn comm-delivered-thumb-btn" data-ref-url="${escapeHtml(deliveredProofUrl)}" data-client="${escapeHtml(c.client_name || 'Client')}" title="Click to inspect delivered item image">
+                        <img src="${escapeHtml(deliveredProofUrl)}" alt="Delivered item image" referrerpolicy="no-referrer">
+                        <span>Delivered item image · Click to inspect</span>
+                    </button>
+                </div>
+            `;
+        }
+
         return `
             <div class="order-card artist-comm-card">
                 <div class="order-card-header">
@@ -925,6 +938,7 @@ function renderArtistCommissions() {
                         </button>
                     </div>
                 ` : '<p class="artist-comm-meta">No reference photo attached.</p>'}
+                ${deliveredImageHtml}
                 ${paymentNoticeHtml}
                 <div class="artist-comm-actions">
                     ${actionsHtml}
@@ -939,12 +953,13 @@ function renderArtistCommissions() {
         btn.addEventListener('click', () => {
             const url = btn.getAttribute('data-ref-url');
             const client = btn.getAttribute('data-client') || 'Client';
+            const isDeliveredImg = btn.classList.contains('comm-delivered-thumb-btn');
             if (url) {
                 openLightboxWithList([{
                     url,
                     type: 'image',
-                    title: `Reference photo from ${client}`,
-                    caption: `Reference photo submitted by ${client}`
+                    title: isDeliveredImg ? `Delivered item for ${client}` : `Reference photo from ${client}`,
+                    caption: isDeliveredImg ? `Delivered item photo uploaded for ${client}` : `Reference photo submitted by ${client}`
                 }], 0);
             }
         });
@@ -1098,16 +1113,43 @@ function openQuoteCommissionModal(commId) {
     modal.style.display = 'flex';
 }
 
+let deliverProofPreviewObjectUrl = '';
+
+function resetDeliverImagePreview() {
+    const proofInput = document.getElementById('deliver-proof-image');
+    const previewEl = document.getElementById('deliver-proof-preview');
+    if (deliverProofPreviewObjectUrl) {
+        URL.revokeObjectURL(deliverProofPreviewObjectUrl);
+        deliverProofPreviewObjectUrl = '';
+    }
+    if (proofInput) proofInput.value = '';
+    if (previewEl) {
+        previewEl.style.display = 'none';
+        previewEl.innerHTML = '';
+    }
+}
+
+function isAllowedClientImageFile(file) {
+    if (!file) return false;
+    const allowedMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']);
+    const mime = String(file.mimetype || file.type || '').toLowerCase().split(';')[0].trim();
+    const nameOk = /\.(jpe?g|png|gif|webp|jfif)$/i.test(file.name || '');
+    return allowedMimes.has(mime) && nameOk;
+}
+
 function initDeliverOrderModal() {
     const modal = document.getElementById('deliverOrderModal');
     const closeBtn = document.getElementById('close-deliver-modal');
     const cancelBtn = document.getElementById('cancel-deliver-modal');
     const form = document.getElementById('deliver-order-form');
+    const proofInput = document.getElementById('deliver-proof-image');
+    const previewEl = document.getElementById('deliver-proof-preview');
     if (!modal || !form) return;
 
     const closeModal = () => {
         modal.style.display = 'none';
         activeDeliverOrderId = null;
+        resetDeliverImagePreview();
     };
 
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
@@ -1115,6 +1157,37 @@ function initDeliverOrderModal() {
     modal.addEventListener('click', (e) => {
         if (e.target === modal) closeModal();
     });
+
+    if (proofInput) {
+        proofInput.addEventListener('change', () => {
+            const file = proofInput.files && proofInput.files[0];
+            if (!file) {
+                resetDeliverImagePreview();
+                return;
+            }
+            if (!isAllowedClientImageFile(file)) {
+                resetDeliverImagePreview();
+                showBanner('Only JPEG, PNG, GIF, or WEBP image files are allowed for the delivered item.', true);
+                return;
+            }
+            if (file.size > 10 * 1024 * 1024) {
+                resetDeliverImagePreview();
+                showBanner('Delivered item image must be under 10MB.', true);
+                return;
+            }
+            if (deliverProofPreviewObjectUrl) {
+                URL.revokeObjectURL(deliverProofPreviewObjectUrl);
+            }
+            deliverProofPreviewObjectUrl = URL.createObjectURL(file);
+            if (previewEl) {
+                previewEl.style.display = 'block';
+                previewEl.innerHTML = `
+                    <img src="${escapeHtml(deliverProofPreviewObjectUrl)}" alt="Delivered item preview" style="max-width:100%;max-height:180px;border-radius:8px;object-fit:contain;display:block;margin:0 auto;">
+                    <p style="font-size:0.8rem;color:#4B5563;margin:0.4rem 0 0;text-align:center;">${escapeHtml(file.name)}</p>
+                `;
+            }
+        });
+    }
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -1125,22 +1198,29 @@ function initDeliverOrderModal() {
             return;
         }
         const deliveryNote = document.getElementById('deliver-note')?.value.trim() || '';
-        const proofUrl = document.getElementById('deliver-proof-url')?.value.trim() || '';
-        const submitBtn = document.getElementById('confirm-deliver-btn');
+        const proofFile = proofInput?.files && proofInput.files[0] ? proofInput.files[0] : null;
+        if (!proofFile || !isAllowedClientImageFile(proofFile)) {
+            showBanner('Please upload an image file (JPEG, PNG, GIF, or WEBP) of the delivered item.', true);
+            return;
+        }
 
+        const submitBtn = document.getElementById('confirm-deliver-btn');
         if (submitBtn) {
             submitBtn.disabled = true;
-            submitBtn.textContent = 'Recording Delivery...';
+            submitBtn.textContent = 'Uploading Image...';
         }
 
         try {
+            const formData = new FormData();
+            formData.append('deliveryNote', deliveryNote);
+            formData.append('deliveryImage', proofFile);
+
             const res = await fetch(`${API_URL}/commissions/${encodeURIComponent(activeDeliverOrderId)}/deliver`, {
                 method: 'POST',
                 headers: {
-                    'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify({ deliveryNote, proofUrl })
+                body: formData
             });
             const data = await res.json().catch(() => ({}));
             if (handleAuthFailure(res, data)) return;
@@ -1167,13 +1247,12 @@ function openDeliverOrderModal(commId) {
     const modal = document.getElementById('deliverOrderModal');
     const summaryEl = document.getElementById('deliver-order-summary');
     const noteEl = document.getElementById('deliver-note');
-    const proofEl = document.getElementById('deliver-proof-url');
     if (!comm || !modal) return;
 
     activeDeliverOrderId = comm.id;
     if (summaryEl) summaryEl.textContent = `Order for ${comm.client_name || 'Client'} (${comm.size}) · Paid Amount: ${formatNaira(comm.financial?.agreedPriceNgn || comm.agreed_price || 0)}`;
     if (noteEl) noteEl.value = '';
-    if (proofEl) proofEl.value = '';
+    resetDeliverImagePreview();
     modal.style.display = 'flex';
 }
 

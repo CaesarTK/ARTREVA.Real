@@ -1,6 +1,8 @@
 const crypto = require('crypto');
+const path = require('path');
 const { supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+const { saveUploadFile } = require('../utils/uploadHelper');
 const ledgerStore = require('../utils/ledgerStore');
 const {
   hasUserAcknowledgedSafety,
@@ -177,12 +179,13 @@ async function resolvePartnerRecord(rawId, directoryCtx) {
   return null;
 }
 
-async function appendDirectMessage({ senderId, recipientId, content, meta = null }) {
+async function appendDirectMessage({ senderId, recipientId, content = '', meta = null }) {
+  const cleanContent = String(content || '');
   const newMessage = {
     id: crypto.randomUUID(),
     senderId,
     recipientId,
-    content,
+    content: cleanContent,
     meta: meta && typeof meta === 'object' ? meta : null,
     read: false,
     createdAt: new Date().toISOString()
@@ -199,11 +202,15 @@ async function appendDirectMessage({ senderId, recipientId, content, meta = null
   const convs = Array.isArray(index.conversations) ? [...index.conversations] : [];
   const existingIdx = convs.findIndex(c => c.key === key);
 
+  const previewText = cleanContent.trim()
+    ? cleanContent.trim().slice(0, 140)
+    : (newMessage.meta?.imageUrl ? 'Sent a confirmation image' : '');
+
   const prevUnread = existingIdx !== -1 ? (convs[existingIdx].unreadBy || {}) : {};
   const nextEntry = {
     key,
     participants,
-    lastMessage: content.slice(0, 140),
+    lastMessage: previewText,
     lastSenderId: senderId,
     updatedAt: newMessage.createdAt,
     unreadBy: {
@@ -482,6 +489,7 @@ exports.sendMessage = async (req, res) => {
     const rawRecipientId = String(req.body?.recipientId || '').trim();
     const rawContent = req.body?.content ?? req.body?.body ?? req.body?.message ?? '';
     const content = String(rawContent).trim();
+    const hasImage = Boolean(req.file);
 
     if (!rawRecipientId) {
       return res.status(400).json({
@@ -490,10 +498,10 @@ exports.sendMessage = async (req, res) => {
       });
     }
 
-    if (!content) {
+    if (!content && !hasImage) {
       return res.status(400).json({
         success: false,
-        message: 'Message cannot be empty'
+        message: 'Please write a message or attach an image'
       });
     }
 
@@ -521,14 +529,37 @@ exports.sendMessage = async (req, res) => {
       });
     }
 
-    const safetyCheck = detectOffPlatformSolicitation(content);
+    let imageMeta = null;
+    if (req.file) {
+      const ext = path.extname(req.file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '') || '.jpg';
+      const fileName = `msg_${sanitizeKey(senderId)}_${Date.now()}_${crypto.randomBytes(4).toString('hex')}${ext}`;
+      const imageUrl = await saveUploadFile('messages', fileName, req.file);
+      imageMeta = {
+        attachmentType: 'image',
+        imageUrl,
+        imageName: String(req.file.originalname || fileName).slice(0, 180)
+      };
+    }
+
+    const safetyCheck = content
+      ? detectOffPlatformSolicitation(content)
+      : { flagged: false, matchedCategories: [], reminder: '' };
+
+    let messageMeta = null;
+    if (imageMeta || safetyCheck.flagged) {
+      messageMeta = {
+        ...(imageMeta || {}),
+        ...(safetyCheck.flagged
+          ? { safetyFlagged: true, matchedCategories: safetyCheck.matchedCategories }
+          : {})
+      };
+    }
+
     const newMessage = await appendDirectMessage({
       senderId,
       recipientId,
       content,
-      meta: safetyCheck.flagged
-        ? { safetyFlagged: true, matchedCategories: safetyCheck.matchedCategories }
-        : null
+      meta: messageMeta
     });
 
     if (safetyCheck.flagged) {

@@ -59,6 +59,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     } catch (_err) {}
 
     initDisputeModal();
+    initOrderImageModal();
 
     const params = new URLSearchParams(window.location.search);
     const payRef = params.get('paymentRef') || params.get('reference') || params.get('trxref');
@@ -209,7 +210,17 @@ async function loadOrders(status = 'all') {
                         </div>
                         ${fin.quotation.scopeNotes ? `<div style="font-size:0.84rem;color:#374151;">Scope: ${escapeHtml(fin.quotation.scopeNotes)}</div>` : ''}
                         ${fin.paymentReference ? `<div class="escrow-order-row"><span>Paystack Ref</span><span>${escapeHtml(fin.paymentReference)}</span></div>` : ''}
-                        ${isDelivered ? `<div style="font-size:0.84rem;color:#065F46;">Delivery Note: ${escapeHtml(fin.delivery.deliveryNote || 'Completed and delivered')}${sanitizeSafeUrl(fin.delivery.proofUrl, false) ? ` · <a href="${escapeHtml(sanitizeSafeUrl(fin.delivery.proofUrl, false))}" target="_blank" rel="noopener noreferrer">View Delivery Proof</a>` : ''}</div>` : ''}
+                        ${isDelivered ? `
+                            <div class="order-delivery-proof-box">
+                                <div style="font-size:0.84rem;color:#065F46;font-weight:600;">Delivery Note: ${escapeHtml(fin.delivery.deliveryNote || 'Completed and delivered')}</div>
+                                ${sanitizeSafeUrl(fin.delivery.proofUrl, true) ? `
+                                    <button type="button" class="order-delivery-proof-btn" data-img-url="${escapeHtml(sanitizeSafeUrl(fin.delivery.proofUrl, true))}" data-img-title="${escapeHtml(`Delivered Artwork from ${o.artist_name || 'Artist'}`)}">
+                                        <img src="${escapeHtml(sanitizeSafeUrl(fin.delivery.proofUrl, true))}" alt="Delivered artwork photo" class="order-delivery-proof-img">
+                                        <span>Delivered item image · Click to inspect</span>
+                                    </button>
+                                ` : ''}
+                            </div>
+                        ` : ''}
                         ${!isPaid ? `<div style="font-size:0.82rem;color:#92400E;">Full upfront payment required via Paystack Checkout. Partial payments are not permitted.</div>` : ''}
                     </div>
                 `;
@@ -284,6 +295,12 @@ function bindOrderActions() {
         btn.addEventListener('click', () => openDisputeModal(btn.getAttribute('data-order-id')));
     });
 
+    ordersContainer.querySelectorAll('.order-delivery-proof-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            openOrderImageModal(btn.getAttribute('data-img-url'), btn.getAttribute('data-img-title'));
+        });
+    });
+
     ordersContainer.querySelectorAll('.report-order-artist-btn').forEach(btn => {
         btn.addEventListener('click', () => {
             if (!window.ArtrevaSafety) return;
@@ -297,6 +314,30 @@ function bindOrderActions() {
             });
         });
     });
+}
+
+function initOrderImageModal() {
+    const modal = document.getElementById('orderImageModal');
+    const closeBtn = document.getElementById('close-order-image-modal');
+    if (!modal) return;
+    const closeModal = () => {
+        modal.style.display = 'none';
+    };
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
+}
+
+function openOrderImageModal(url, title = 'Artwork Preview') {
+    const safeUrl = sanitizeSafeUrl(url, true);
+    const modal = document.getElementById('orderImageModal');
+    const imgEl = document.getElementById('order-image-modal-img');
+    const titleEl = document.getElementById('order-image-modal-title');
+    if (!safeUrl || !modal || !imgEl) return;
+    imgEl.src = safeUrl;
+    if (titleEl) titleEl.textContent = title || 'Artwork Preview';
+    modal.style.display = 'flex';
 }
 
 async function handleAcceptQuotation(orderId, btn) {

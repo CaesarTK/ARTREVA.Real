@@ -8,6 +8,9 @@ let conversations = [];
 let contacts = [];
 let pollInterval = null;
 let isSending = false;
+let pendingImageFile = null;
+let pendingImageObjectUrl = '';
+let lastRenderedThreadSig = '';
 
 function getCleanToken() {
     const raw = localStorage.getItem('token');
@@ -167,6 +170,19 @@ function initModals() {
             });
         });
     }
+
+    const imgModal = document.getElementById('chatImageLightboxModal');
+    const closeImgModalBtn = document.getElementById('close-chat-image-modal');
+    if (closeImgModalBtn) {
+        closeImgModalBtn.addEventListener('click', () => {
+            if (imgModal) imgModal.style.display = 'none';
+        });
+    }
+    if (imgModal) {
+        imgModal.addEventListener('click', (e) => {
+            if (e.target === imgModal) imgModal.style.display = 'none';
+        });
+    }
 }
 
 function showChatOffPlatformAlert(message) {
@@ -181,15 +197,109 @@ function showChatOffPlatformAlert(message) {
     alertEl.style.display = 'block';
 }
 
+function isAllowedChatImageFile(file) {
+    if (!file) return false;
+    const allowedMimes = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/gif', 'image/webp']);
+    const mime = String(file.type || '').toLowerCase().split(';')[0].trim();
+    const extOk = /\.(jpe?g|png|gif|webp|jfif)$/i.test(file.name || '');
+    return allowedMimes.has(mime) && (extOk || !file.name);
+}
+
+function clearPendingChatImage() {
+    pendingImageFile = null;
+    if (pendingImageObjectUrl) {
+        URL.revokeObjectURL(pendingImageObjectUrl);
+        pendingImageObjectUrl = '';
+    }
+    const fileInput = document.getElementById('chat-image-input');
+    const bar = document.getElementById('chat-image-preview-bar');
+    const thumb = document.getElementById('chat-image-preview-thumb');
+    const nameEl = document.getElementById('chat-image-preview-name');
+    if (fileInput) fileInput.value = '';
+    if (thumb) thumb.removeAttribute('src');
+    if (nameEl) nameEl.textContent = 'Selected image';
+    if (bar) bar.style.display = 'none';
+}
+
+function setPendingChatImage(file) {
+    if (!file) {
+        clearPendingChatImage();
+        return false;
+    }
+    if (!isAllowedChatImageFile(file)) {
+        clearPendingChatImage();
+        showBanner('Only JPEG, PNG, GIF, or WEBP image files can be sent.', true);
+        return false;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+        clearPendingChatImage();
+        showBanner('Image attachment must be under 10MB.', true);
+        return false;
+    }
+
+    if (pendingImageObjectUrl) {
+        URL.revokeObjectURL(pendingImageObjectUrl);
+    }
+    pendingImageFile = file;
+    pendingImageObjectUrl = URL.createObjectURL(file);
+
+    const bar = document.getElementById('chat-image-preview-bar');
+    const thumb = document.getElementById('chat-image-preview-thumb');
+    const nameEl = document.getElementById('chat-image-preview-name');
+    if (thumb) thumb.src = pendingImageObjectUrl;
+    if (nameEl) nameEl.textContent = file.name || 'Confirmation image';
+    if (bar) bar.style.display = 'flex';
+    return true;
+}
+
 function initComposer() {
     const form = document.getElementById('chat-composer');
     const input = document.getElementById('chat-message-input');
     const sendBtn = document.getElementById('chat-send-btn');
+    const attachBtn = document.getElementById('chat-attach-image-btn');
+    const fileInput = document.getElementById('chat-image-input');
+    const removeBtn = document.getElementById('chat-remove-image-btn');
 
-    if (input && window.ArtrevaSafety) {
-        input.addEventListener('input', () => {
-            const check = window.ArtrevaSafety.detectOffPlatformSolicitation(input.value);
-            showChatOffPlatformAlert(check.flagged ? check.reminder : '');
+    if (attachBtn && fileInput) {
+        attachBtn.addEventListener('click', () => {
+            if (!isSending) fileInput.click();
+        });
+    }
+
+    if (fileInput) {
+        fileInput.addEventListener('change', () => {
+            const file = fileInput.files && fileInput.files[0];
+            if (file) {
+                setPendingChatImage(file);
+            } else {
+                clearPendingChatImage();
+            }
+        });
+    }
+
+    if (removeBtn) {
+        removeBtn.addEventListener('click', clearPendingChatImage);
+    }
+
+    if (input) {
+        if (window.ArtrevaSafety) {
+            input.addEventListener('input', () => {
+                const check = window.ArtrevaSafety.detectOffPlatformSolicitation(input.value);
+                showChatOffPlatformAlert(check.flagged ? check.reminder : '');
+            });
+        }
+        input.addEventListener('paste', (e) => {
+            const items = e.clipboardData?.items;
+            if (!items) return;
+            for (const item of items) {
+                if (item.kind === 'file' && item.type.startsWith('image/')) {
+                    const pastedFile = item.getAsFile();
+                    if (pastedFile && setPendingChatImage(pastedFile)) {
+                        e.preventDefault();
+                        break;
+                    }
+                }
+            }
         });
     }
 
@@ -199,7 +309,10 @@ function initComposer() {
         if (!activePartnerId || !input || isSending) return;
 
         const content = input.value.trim();
-        if (!content) return;
+        if (!content && !pendingImageFile) {
+            showBanner('Write a message or attach an image to send.', true);
+            return;
+        }
 
         const token = getCleanToken();
         if (!token) {
@@ -219,21 +332,38 @@ function initComposer() {
         isSending = true;
         if (sendBtn) {
             sendBtn.disabled = true;
-            sendBtn.textContent = 'Sending...';
+            sendBtn.textContent = pendingImageFile ? 'Uploading...' : 'Sending...';
         }
 
         try {
-            const res = await fetch(`${API_URL}/messages`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${token}`
-                },
-                body: JSON.stringify({
-                    recipientId: activePartnerId,
-                    content
-                })
-            });
+            let fetchOptions;
+            if (pendingImageFile) {
+                const formData = new FormData();
+                formData.append('recipientId', activePartnerId);
+                if (content) formData.append('content', content);
+                formData.append('image', pendingImageFile);
+                fetchOptions = {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: formData
+                };
+            } else {
+                fetchOptions = {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        recipientId: activePartnerId,
+                        content
+                    })
+                };
+            }
+
+            const res = await fetch(`${API_URL}/messages`, fetchOptions);
 
             if (res.status === 401) {
                 redirectToSignin();
@@ -262,6 +392,7 @@ function initComposer() {
             }
 
             input.value = '';
+            clearPendingChatImage();
             await Promise.all([refreshActiveThread(true), loadConversations()]);
             renderConversationsList();
             input.focus();
@@ -586,6 +717,10 @@ function renderContactsPicker(filterQuery) {
 }
 
 async function openThread(partnerUserId, options = {}) {
+    if (activePartnerId !== partnerUserId) {
+        clearPendingChatImage();
+        lastRenderedThreadSig = '';
+    }
     activePartnerId = partnerUserId;
     const loaded = await refreshActiveThread(true);
     renderConversationsList();
@@ -676,13 +811,20 @@ function renderMessages(messages, scrollToBottom) {
 
     if (!Array.isArray(messages) || messages.length === 0) {
         const name = activePartnerInfo?.fullName || 'this user';
+        lastRenderedThreadSig = `empty:${activePartnerId || ''}`;
         container.innerHTML = `
             <div class="empty-state" style="min-height: 240px;">
-                <p style="margin-bottom: 0;">No messages with ${escapeHtml(name)} yet. Say hello below!</p>
+                <p style="margin-bottom: 0;">No messages with ${escapeHtml(name)} yet. Say hello or share a confirmation image below!</p>
             </div>
         `;
         return;
     }
+
+    const nextSig = `${activePartnerId || ''}:${messages.length}:${messages[messages.length - 1]?.id || ''}`;
+    if (!scrollToBottom && nextSig === lastRenderedThreadSig) {
+        return;
+    }
+    lastRenderedThreadSig = nextSig;
 
     container.innerHTML = messages.map(msg => {
         const isMine = msg.senderId === currentUser.id;
@@ -690,12 +832,27 @@ function renderMessages(messages, scrollToBottom) {
             ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
             : '';
         const meta = msg.meta || null;
+        const attachedImgUrl = sanitizeSafeUrl(meta?.imageUrl, true);
+        const deliveryProofUrl = sanitizeSafeUrl(meta?.proofUrl, true);
+        const refPhotoUrl = sanitizeSafeUrl(meta?.referencePhotoUrl, true);
+
+        let imageAttachmentHtml = '';
+        if (attachedImgUrl) {
+            const imgLabel = meta?.imageName ? `Confirmation image: ${meta.imageName}` : 'Confirmation image';
+            imageAttachmentHtml = `
+                <button type="button" class="chat-msg-image-btn" data-img-url="${escapeHtml(attachedImgUrl)}" data-img-title="${escapeHtml(imgLabel)}">
+                    <img src="${escapeHtml(attachedImgUrl)}" alt="${escapeHtml(imgLabel)}" class="chat-msg-image">
+                </button>
+            `;
+        }
 
         let extraHtml = '';
-        if (meta?.type === 'commission_request' && meta.referencePhotoUrl) {
+        if (meta?.type === 'commission_request' && refPhotoUrl) {
             extraHtml = `
                 <div class="chat-comm-card">
-                    <img src="${escapeHtml(meta.referencePhotoUrl)}" alt="Commission reference photo" class="chat-comm-ref-img">
+                    <button type="button" class="chat-msg-image-btn" data-img-url="${escapeHtml(refPhotoUrl)}" data-img-title="Commission reference photo">
+                        <img src="${escapeHtml(refPhotoUrl)}" alt="Commission reference photo" class="chat-comm-ref-img">
+                    </button>
                     <div style="font-size:0.8rem;opacity:0.9;">Size: ${escapeHtml(meta.size || '')} · Budget: ${escapeHtml(meta.budget || '')}</div>
                 </div>
             `;
@@ -715,35 +872,85 @@ function renderMessages(messages, scrollToBottom) {
             const confirmCta = (!isMine && meta.commissionId)
                 ? `<div style="margin-top:0.55rem;"><a href="orders.html?order=${encodeURIComponent(meta.commissionId)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.82rem;padding:0.4rem 0.85rem;">Confirm Receipt &amp; Satisfaction</a></div>`
                 : '';
+            const proofImgMarkup = deliveryProofUrl
+                ? `<button type="button" class="chat-msg-image-btn" style="margin:0.45rem 0;" data-img-url="${escapeHtml(deliveryProofUrl)}" data-img-title="Delivered item confirmation image">
+                        <img src="${escapeHtml(deliveryProofUrl)}" alt="Delivered item image" class="chat-comm-ref-img">
+                   </button>`
+                : '';
             extraHtml = `
                 <div class="chat-comm-card approved">
                     <div style="font-weight:700;margin-bottom:0.2rem;">Artwork Completed &amp; Delivered</div>
+                    ${proofImgMarkup}
                     <div style="font-size:0.86rem;">Confirm receipt and satisfaction on your Orders page to complete the order and credit artist earnings.</div>
                     ${confirmCta}
                 </div>
             `;
         }
 
+        const textHtml = String(msg.content || '').trim()
+            ? `<div style="white-space:pre-wrap;">${escapeHtml(msg.content)}</div>`
+            : '';
+
         return `
             <div class="msg-bubble ${isMine ? 'mine' : 'theirs'}">
-                <div style="white-space:pre-wrap;">${escapeHtml(msg.content)}</div>
+                ${textHtml}
+                ${imageAttachmentHtml}
                 ${extraHtml}
                 <span class="msg-time">${escapeHtml(timeStr)}</span>
             </div>
         `;
     }).join('');
 
+    container.querySelectorAll('.chat-msg-image-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            openChatImageLightbox(
+                btn.getAttribute('data-img-url'),
+                btn.getAttribute('data-img-title') || 'Image Confirmation'
+            );
+        });
+    });
+
     if (scrollToBottom) {
         container.scrollTop = container.scrollHeight;
     }
 }
 
+function openChatImageLightbox(url, title = 'Image Confirmation') {
+    const safeUrl = sanitizeSafeUrl(url, true);
+    const modal = document.getElementById('chatImageLightboxModal');
+    const imgEl = document.getElementById('chat-lightbox-img');
+    const titleEl = document.getElementById('chat-lightbox-title');
+    if (!safeUrl || !modal || !imgEl) return;
+    imgEl.src = safeUrl;
+    if (titleEl) titleEl.textContent = title || 'Image Confirmation';
+    modal.style.display = 'flex';
+}
+
 function renderAvatarMarkup(url, name) {
-    if (url) {
-        return `<img src="${escapeHtml(url)}" alt="${escapeHtml(name || 'User')}">`;
+    const safeAvatar = sanitizeSafeUrl(url, true);
+    if (safeAvatar) {
+        return `<img src="${escapeHtml(safeAvatar)}" alt="${escapeHtml(name || 'User')}">`;
     }
     const initial = String(name || 'A').charAt(0).toUpperCase();
     return `<span>${escapeHtml(initial)}</span>`;
+}
+
+function sanitizeSafeUrl(raw, allowDataImage = false) {
+    const val = String(raw || '').trim();
+    if (!val) return '';
+    if (allowDataImage && /^data:image\/(jpeg|jpg|png|gif|webp);base64,[a-z0-9+/=]+$/i.test(val)) {
+        return val;
+    }
+    if (val.startsWith('/') && !val.startsWith('//')) {
+        return val;
+    }
+    try {
+        const parsed = new URL(val, window.location.origin);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+            return parsed.href;
+        }
+    } catch (_err) {}
+    return '';
 }
 
 function showBanner(msg, isError) {
