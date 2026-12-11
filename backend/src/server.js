@@ -128,8 +128,16 @@ if (process.env.NODE_ENV === 'development') {
     app.use(morgan('dev'));
 }
 
+const staticAssetOptions = {
+    setHeaders: (res, filePath) => {
+        if (/\.jfif$/i.test(filePath)) {
+            res.setHeader('Content-Type', 'image/jpeg');
+        }
+    }
+};
+
 // Serve static files (uploads)
-app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
+app.use('/uploads', express.static(path.join(__dirname, '../uploads'), staticAssetOptions));
 
 // API Routes
 app.use('/api/auth', authLimiter, authRoutes);
@@ -205,10 +213,10 @@ app.get('/admin', (req, res) => {
 const frontendDir = path.join(__dirname, '../../frontend');
 app.use('/styles', express.static(path.join(frontendDir, 'styles')));
 app.use('/scripts', express.static(path.join(frontendDir, 'scripts')));
-app.use('/assets', express.static(path.join(frontendDir, 'assets')));
+app.use('/assets', express.static(path.join(frontendDir, 'assets'), staticAssetOptions));
 app.use('/pages', express.static(path.join(frontendDir, 'pages')));
 app.use(express.static(path.join(frontendDir, 'pages'), { index: 'index.html' }));
-app.use(express.static(path.join(__dirname, '../../public')));
+app.use(express.static(path.join(__dirname, '../../public'), staticAssetOptions));
 
 // Fallback for non-API routes
 app.use((req, res) => {

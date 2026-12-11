@@ -186,7 +186,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // 2. Update & reorder Category Feature Cards cleanly
             const categoriesGrid = document.querySelector('.categories-grid');
-            if (categoriesGrid) {
+            if (categoriesGrid && categoryItems.length > 0) {
                 const catBgCycle = ['category-yellow-light', 'category-yellow', 'category-purple'];
                 const existingCatMap = new Map();
                 categoriesGrid.querySelectorAll('[data-slot^="cat-"]').forEach(el => {
@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         card.setAttribute('data-slot', slotKey);
                         card.innerHTML = `
                             <div class="category-image ${catBgCycle[idx % catBgCycle.length]}">
-                                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" decoding="async">
+                                <img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" width="150" height="150" decoding="async">
                             </div>
                             <h3>${escapeHtml(item.title || 'Artwork')}</h3>
                             <p>${escapeHtml(item.caption || '')}</p>
@@ -215,10 +215,12 @@ document.addEventListener('DOMContentLoaded', () => {
                     const imageBox = card.querySelector('.category-image');
                     if (item.imageUrl) {
                         if (imgEl) {
-                            imgEl.src = item.imageUrl;
+                            if (imgEl.getAttribute('src') !== item.imageUrl) {
+                                imgEl.src = item.imageUrl;
+                            }
                             if (item.title) imgEl.alt = item.title;
                         } else if (imageBox) {
-                            imageBox.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" width="150" height="150" loading="lazy" decoding="async">`;
+                            imageBox.innerHTML = `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.title || 'Category artwork')}" class="category-img" width="150" height="150" decoding="async">`;
                         }
                     }
 

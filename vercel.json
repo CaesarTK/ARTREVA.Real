@@ -25,6 +25,13 @@
       "dest": "frontend/scripts/$1"
     },
     {
+      "src": "/assets/(.*\\.jfif)",
+      "headers": {
+        "Content-Type": "image/jpeg"
+      },
+      "dest": "frontend/assets/$1"
+    },
+    {
       "src": "/assets/(.*)",
       "dest": "frontend/assets/$1"
     },

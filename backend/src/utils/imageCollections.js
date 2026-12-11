@@ -245,10 +245,12 @@ function normalizeCollectionItem(item, fallbackSection, index = 0) {
   };
   const catUpgrade = legacyCategoryDefaultMap[next.slot];
   if (catUpgrade) {
-    if (!next.imageUrl || next.imageUrl === catUpgrade.oldUrl) {
+    const cleanImg = String(next.imageUrl || '').trim();
+    const cleanDef = String(next.defaultImageUrl || '').trim();
+    if (!cleanImg || cleanImg === catUpgrade.oldUrl || `/${cleanImg}` === catUpgrade.oldUrl) {
       next.imageUrl = catUpgrade.newUrl;
     }
-    if (!next.defaultImageUrl || next.defaultImageUrl === catUpgrade.oldUrl) {
+    if (!cleanDef || cleanDef === catUpgrade.oldUrl || `/${cleanDef}` === catUpgrade.oldUrl) {
       next.defaultImageUrl = catUpgrade.newUrl;
     }
   }
@@ -346,6 +348,13 @@ async function loadOrMigrateLandingManifest() {
       ...DEFAULT_HERO_SLOTS.map((s, idx) => normalizeCollectionItem({ ...s, updatedAt: nowIso }, 'hero', idx)),
       ...DEFAULT_CATEGORY_SLOTS.map((s, idx) => normalizeCollectionItem({ ...s, updatedAt: nowIso }, 'category', idx + 4))
     ];
+  } else {
+    const existingSlots = new Set(migratedItems.map(i => i.slot).filter(Boolean));
+    DEFAULT_CATEGORY_SLOTS.forEach((slotSeed, idx) => {
+      if (!existingSlots.has(slotSeed.slot)) {
+        migratedItems.push(normalizeCollectionItem({ ...slotSeed, updatedAt: nowIso }, 'category', migratedItems.length + idx + 1));
+      }
+    });
   }
 
   const manifest = {
