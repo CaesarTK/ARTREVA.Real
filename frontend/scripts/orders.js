@@ -1,7 +1,7 @@
-// Orders Page JavaScript (with approval-first part payment flow)
+// Orders Page JavaScript (Full Upfront Escrow, Quotation Acceptance, Delivery Confirmation & Disputes)
 let currentOrdersList = [];
 let currentFilterStatus = 'all';
-let activePayOrderId = null;
+let activeDisputeOrderId = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
     const rawToken = localStorage.getItem('token');
@@ -10,6 +10,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         localStorage.removeItem('token');
         window.location.href = 'signin.html';
         return;
+    }
+
+    const safetyEl = document.getElementById('orders-safety-notice');
+    if (safetyEl && window.ArtrevaSafety) {
+        safetyEl.innerHTML = window.ArtrevaSafety.renderSafetyNoticeMarkup(true);
     }
 
     try {
@@ -33,7 +38,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         }
     } catch (_err) {}
 
-    initPartPaymentModal();
+    initDisputeModal();
 
     const tabButtons = document.querySelectorAll('.tab-btn');
     tabButtons.forEach(btn => {
@@ -46,15 +51,44 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
 
     await loadOrders('all');
-
-    const payParam = new URLSearchParams(window.location.search).get('pay');
-    if (payParam) {
-        openPartPaymentModal(payParam);
-    }
 });
 
 function formatNaira(amount) {
     return `₦${Math.max(0, Math.round(Number(amount) || 0)).toLocaleString()}`;
+}
+
+function getStageBadge(fin, orderStatus) {
+    if (fin?.disputeStatus === 'open') {
+        return { text: 'Disputed — Escrow Funds On Hold', cls: 'disputed' };
+    }
+    if (fin?.escrowStatus === 'refunded') {
+        return { text: 'Refunded to Customer', cls: 'released' };
+    }
+    if (fin?.escrowStatus === 'released') {
+        return { text: 'Funds Released & Completed', cls: 'released' };
+    }
+    if (fin?.escrowStatus === 'release_requested' || fin?.customerConfirmedAt) {
+        return { text: 'Satisfaction Confirmed — Pending Release', cls: 'confirmed' };
+    }
+    if (fin?.delivery?.deliveredAt) {
+        return { text: 'Completed & Delivered — Confirm Satisfaction', cls: 'waiting' };
+    }
+    if (fin?.paymentStatus === 'confirmed') {
+        return { text: 'Payment Confirmed (Held in Escrow)', cls: 'confirmed' };
+    }
+    if (fin?.paymentStatus === 'pending') {
+        return { text: 'Checkout Initiated — Awaiting Escrow Confirmation', cls: 'waiting' };
+    }
+    if (fin?.quotation?.status === 'accepted') {
+        return { text: 'Quotation Accepted — Full Upfront Payment Required', cls: 'waiting' };
+    }
+    if (fin?.quotation?.status === 'quoted') {
+        return { text: 'Official Quotation Received', cls: 'waiting' };
+    }
+    if (orderStatus === 'declined') {
+        return { text: 'Declined by Artist', cls: 'disputed' };
+    }
+    return { text: 'Awaiting Artist Quotation', cls: '' };
 }
 
 async function loadOrders(status = 'all') {
@@ -87,69 +121,96 @@ async function loadOrders(status = 'all') {
 
         emptyState.style.display = 'none';
         ordersContainer.innerHTML = orders.map(o => {
-            const isApprovedUnpaid = o.status === 'accepted' && o.payment_status === 'unpaid';
-            const isPartPaid = o.payment_status === 'partial' || o.payment_status === 'paid';
-            const totalAmt = o.agreed_price || o.total_amount || 0;
-            const partAmt = o.part_payment_amount || Math.round(totalAmt * 0.3);
-            const balanceAmt = o.balance_amount ?? Math.max(0, totalAmt - partAmt);
+            const fin = o.financial || {};
+            const stage = getStageBadge(fin, o.status);
+            const quotedAmt = Number(fin.agreedPriceNgn || fin.quotation?.amountNgn || 0);
+            const isPaid = fin.paymentStatus === 'confirmed';
+            const isReleased = fin.escrowStatus === 'released' || fin.escrowStatus === 'refunded';
+            const isDisputed = fin.disputeStatus === 'open';
+            const hasQuote = Boolean(fin.quotation && fin.quotation.amountNgn);
+            const quoteAccepted = fin.quotation?.status === 'accepted';
+            const isDelivered = Boolean(fin.delivery?.deliveredAt);
+            const customerConfirmed = Boolean(fin.customerConfirmedAt);
 
-            const statusLabel = o.status === 'pending'
-                ? 'Pending Artist Review'
-                : isApprovedUnpaid
-                    ? 'Approved — Part Payment Due'
-                    : (o.status === 'accepted' && isPartPaid)
-                        ? 'Part Paid — Ready to Start'
-                        : o.status;
-
-            let paymentBlock = '';
-            if (o.status === 'pending') {
-                paymentBlock = `
-                    <div class="comm-policy-pill">
-                        No part payment applies yet. Waiting for ${escapeHtml(o.artist_name || 'the artist')} to inspect your reference and approve.
-                    </div>
-                `;
-            } else if (isApprovedUnpaid) {
-                paymentBlock = `
-                    <div class="comm-approved-notice-card">
-                        <strong>Your commissioned work has been approved</strong>
-                        <p>Make part payment of <strong>${formatNaira(partAmt)}</strong> for work to commence.</p>
-                        ${totalAmt > 0 ? `<div class="comm-breakdown-line">Agreed Total: ${formatNaira(totalAmt)} · Part Payment (30%): ${formatNaira(partAmt)} · Balance Later: ${formatNaira(balanceAmt)}</div>` : ''}
-                        <div style="margin-top:0.65rem;display:flex;gap:0.6rem;flex-wrap:wrap;">
-                            <button type="button" class="btn-card-primary pay-part-btn" data-order-id="${escapeHtml(o.id)}">Make Part Payment (${formatNaira(partAmt)})</button>
-                            <a href="messages.html?to=${encodeURIComponent(o.artist_user_id || o.artist_id)}" class="btn-card-secondary" style="text-decoration:none;">Message Artist</a>
+            let escrowDetailsHtml = '';
+            if (!hasQuote) {
+                escrowDetailsHtml = `
+                    <div class="escrow-order-box">
+                        <div class="escrow-order-row">
+                            <span>Quotation Status</span>
+                            <span class="escrow-stage-pill">${escapeHtml(stage.text)}</span>
                         </div>
+                        <p style="font-size:0.84rem;color:#4B5563;margin:0;">
+                            No payment is due yet. Once ${escapeHtml(o.artist_name || 'the artist')} sends an official quotation, you can accept it and pay the full agreed artwork price upfront into escrow.
+                        </p>
                     </div>
                 `;
-            } else if (isPartPaid) {
-                paymentBlock = `
-                    <div class="comm-policy-pill paid">
-                        Part payment of <strong>${formatNaira(partAmt)}</strong> completed${o.status === 'accepted' ? ' — work can now commence!' : ''} · Balance due on completion: <strong>${formatNaira(balanceAmt)}</strong>
+            } else {
+                escrowDetailsHtml = `
+                    <div class="escrow-order-box">
+                        <div class="escrow-order-row">
+                            <strong>Escrow &amp; Quotation Details</strong>
+                            <span class="escrow-stage-pill ${stage.cls}">${escapeHtml(stage.text)}</span>
+                        </div>
+                        <div class="escrow-order-row">
+                            <span>Agreed Full Artwork Price</span>
+                            <strong>${formatNaira(quotedAmt)}</strong>
+                        </div>
+                        <div class="escrow-order-row">
+                            <span>Quotation Ref · Turnaround</span>
+                            <span>${escapeHtml(fin.quotation.reference || '—')} · ${escapeHtml(fin.quotation.turnaround || '—')}</span>
+                        </div>
+                        ${fin.quotation.scopeNotes ? `<div style="font-size:0.84rem;color:#374151;">Scope: ${escapeHtml(fin.quotation.scopeNotes)}</div>` : ''}
+                        ${fin.paymentReference ? `<div class="escrow-order-row"><span>Payment Ref</span><span>${escapeHtml(fin.paymentReference)}</span></div>` : ''}
+                        ${fin.escrowReference ? `<div class="escrow-order-row"><span>Escrow Hold Ref</span><span>${escapeHtml(fin.escrowReference)}</span></div>` : ''}
+                        ${isDelivered ? `<div style="font-size:0.84rem;color:#065F46;">Delivery Note: ${escapeHtml(fin.delivery.deliveryNote || 'Completed and delivered')}${fin.delivery.proofUrl ? ` · <a href="${escapeHtml(fin.delivery.proofUrl)}" target="_blank" rel="noopener noreferrer">View Delivery Proof</a>` : ''}</div>` : ''}
+                        ${!isPaid ? `<div style="font-size:0.82rem;color:#92400E;">Full upfront payment required (100% protected by Artreva's escrow provider). Partial payments are not permitted.</div>` : ''}
                     </div>
                 `;
             }
 
+            let actionsHtml = '';
+            if (hasQuote && fin.quotation.status === 'quoted' && !isPaid) {
+                actionsHtml += `<button type="button" class="btn-card-primary accept-quote-btn" data-order-id="${escapeHtml(o.id)}">Accept Quotation (${formatNaira(quotedAmt)})</button>`;
+            }
+            if (hasQuote && quoteAccepted && !isPaid) {
+                actionsHtml += `<button type="button" class="btn-card-primary pay-escrow-btn" data-order-id="${escapeHtml(o.id)}">Pay Full Price into Escrow (${formatNaira(quotedAmt)})</button>`;
+            }
+            if (isPaid && isDelivered && !customerConfirmed && !isDisputed && !isReleased) {
+                actionsHtml += `<button type="button" class="btn-card-primary confirm-delivery-btn" style="background:#15803D;" data-order-id="${escapeHtml(o.id)}">Confirm Receipt &amp; Satisfaction</button>`;
+            }
+            if (isPaid && !isDisputed && !isReleased) {
+                actionsHtml += `<button type="button" class="btn-card-secondary open-dispute-btn" style="border-color:#FCA5A5;color:#991B1B;" data-order-id="${escapeHtml(o.id)}">Raise Dispute</button>`;
+            }
+            actionsHtml += `<a href="messages.html?to=${encodeURIComponent(o.artist_user_id || o.artist_id)}" class="btn-card-secondary" style="text-decoration:none;">Message Artist</a>`;
+            actionsHtml += `<button type="button" class="btn-card-secondary report-order-artist-btn" style="border-color:#FCA5A5;color:#991B1B;" data-artist-user="${escapeHtml(o.artist_user_id || '')}" data-artist-id="${escapeHtml(o.artist_id || '')}" data-artist-name="${escapeHtml(o.artist_name || 'Artist')}" data-order-id="${escapeHtml(o.id)}">Report</button>`;
+
             return `
-                <div class="order-card">
+                <div class="order-card" id="order-card-${escapeHtml(o.id)}">
                     <div class="order-card-header">
                         <strong>${escapeHtml(o.artist_name || 'Artist')} · ${escapeHtml(o.size)}</strong>
-                        <span class="status-badge ${escapeHtml(o.status)}">${escapeHtml(statusLabel)}</span>
+                        <span class="status-badge ${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
                     </div>
-                    <p style="font-size: 0.92rem; color: var(--text-gray); margin-bottom: 0.4rem;">
-                        Budget: ${escapeHtml(o.budget)} · Needed by: ${escapeHtml(o.deadline)}
+                    <p style="font-size: 0.9rem; color: var(--text-gray); margin-bottom: 0.4rem;">
+                        Proposed Budget: ${escapeHtml(o.budget)} · Needed by: ${escapeHtml(o.deadline)}
                     </p>
                     ${o.notes ? `<p style="font-size: 0.88rem; color: #374151; margin-bottom: 0.45rem;">${escapeHtml(o.notes)}</p>` : ''}
                     ${o.reference_photo_url ? `<img src="${escapeHtml(o.reference_photo_url)}" alt="Reference" style="max-width: 140px; border-radius: 8px; margin: 0.4rem 0; display: block;">` : ''}
-                    ${paymentBlock}
+                    ${escrowDetailsHtml}
+                    <div style="margin-top:0.85rem;display:flex;gap:0.6rem;flex-wrap:wrap;align-items:center;">
+                        ${actionsHtml}
+                    </div>
                 </div>
             `;
         }).join('');
 
-        ordersContainer.querySelectorAll('.pay-part-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const oid = btn.getAttribute('data-order-id');
-                if (oid) openPartPaymentModal(oid);
-            });
-        });
+        bindOrderActions();
+
+        const targetOrder = new URLSearchParams(window.location.search).get('order');
+        if (targetOrder) {
+            const el = document.getElementById(`order-card-${targetOrder}`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
     } catch (error) {
         console.error('Load orders error:', error);
         ordersContainer.innerHTML = '';
@@ -157,16 +218,153 @@ async function loadOrders(status = 'all') {
     }
 }
 
-function initPartPaymentModal() {
-    const modal = document.getElementById('partPaymentModal');
-    const closeBtn = document.getElementById('close-part-pay-modal');
-    const cancelBtn = document.getElementById('cancel-part-pay-modal');
-    const form = document.getElementById('part-payment-form');
+function bindOrderActions() {
+    const ordersContainer = document.getElementById('orders-container');
+    if (!ordersContainer) return;
 
+    ordersContainer.querySelectorAll('.accept-quote-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleAcceptQuotation(btn.getAttribute('data-order-id'), btn));
+    });
+
+    ordersContainer.querySelectorAll('.pay-escrow-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleEscrowCheckout(btn.getAttribute('data-order-id'), btn));
+    });
+
+    ordersContainer.querySelectorAll('.confirm-delivery-btn').forEach(btn => {
+        btn.addEventListener('click', () => handleConfirmDelivery(btn.getAttribute('data-order-id'), btn));
+    });
+
+    ordersContainer.querySelectorAll('.open-dispute-btn').forEach(btn => {
+        btn.addEventListener('click', () => openDisputeModal(btn.getAttribute('data-order-id')));
+    });
+
+    ordersContainer.querySelectorAll('.report-order-artist-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            if (!window.ArtrevaSafety) return;
+            window.ArtrevaSafety.openReportModal({
+                reportedUserId: btn.getAttribute('data-artist-user') || '',
+                reportedArtistId: btn.getAttribute('data-artist-id') || '',
+                reportedName: btn.getAttribute('data-artist-name') || 'Artist',
+                orderId: btn.getAttribute('data-order-id') || '',
+                token: localStorage.getItem('token'),
+                onSubmitted: () => showOrdersBanner('Safety report submitted to Artreva Admin.', false)
+            });
+        });
+    });
+}
+
+async function handleAcceptQuotation(orderId, btn) {
+    if (!orderId) return;
+    const token = localStorage.getItem('token');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Accepting...';
+
+    try {
+        const res = await fetch(`/api/commissions/${encodeURIComponent(orderId)}/accept-quote`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            showOrdersBanner(data.message || 'Unable to accept quotation.', true);
+            btn.disabled = false;
+            btn.textContent = orig;
+            return;
+        }
+        showOrdersBanner(data.message || 'Quotation accepted! Proceed to pay the full agreed price upfront into escrow.', false);
+        await loadOrders(currentFilterStatus);
+    } catch (_err) {
+        showOrdersBanner('Unable to connect to server.', true);
+        btn.disabled = false;
+        btn.textContent = orig;
+    }
+}
+
+async function handleEscrowCheckout(orderId, btn) {
+    if (!orderId) return;
+    const order = currentOrdersList.find(o => o.id === orderId);
+    const amountNgn = Number(order?.financial?.agreedPriceNgn || order?.financial?.quotation?.amountNgn || 0);
+    const token = localStorage.getItem('token');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Initializing Escrow...';
+
+    try {
+        const res = await fetch('/api/payments/checkout', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ orderId, amountNgn })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            showOrdersBanner(data.message || 'Escrow payment provider is not yet configured.', true);
+            btn.disabled = false;
+            btn.textContent = orig;
+            return;
+        }
+
+        if (data.checkoutUrl) {
+            window.location.href = data.checkoutUrl;
+            return;
+        }
+
+        showOrdersBanner(data.message || `Escrow checkout initialized (Ref: ${data.paymentReference}).`, false);
+        await loadOrders(currentFilterStatus);
+    } catch (_err) {
+        showOrdersBanner('Unable to connect to server.', true);
+        btn.disabled = false;
+        btn.textContent = orig;
+    }
+}
+
+async function handleConfirmDelivery(orderId, btn) {
+    if (!orderId) return;
+    const token = localStorage.getItem('token');
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Confirming...';
+
+    try {
+        const res = await fetch(`/api/commissions/${encodeURIComponent(orderId)}/confirm-delivery`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || (!data.success && res.status !== 202)) {
+            showOrdersBanner(data.message || 'Unable to confirm satisfaction.', true);
+            btn.disabled = false;
+            btn.textContent = orig;
+            return;
+        }
+        showOrdersBanner(data.message || 'Satisfaction confirmed! Escrow release initiated.', false);
+        await loadOrders(currentFilterStatus);
+    } catch (_err) {
+        showOrdersBanner('Unable to connect to server.', true);
+        btn.disabled = false;
+        btn.textContent = orig;
+    }
+}
+
+function initDisputeModal() {
+    const modal = document.getElementById('disputeModal');
+    const closeBtn = document.getElementById('close-dispute-modal');
+    const cancelBtn = document.getElementById('cancel-dispute-modal');
+    const form = document.getElementById('dispute-form');
     if (!modal || !form) return;
+
     const closeModal = () => {
         modal.style.display = 'none';
-        activePayOrderId = null;
+        activeDisputeOrderId = null;
     };
 
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
@@ -177,71 +375,57 @@ function initPartPaymentModal() {
 
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
-        if (!activePayOrderId) return;
+        if (!activeDisputeOrderId) return;
+        const reason = document.getElementById('dispute-reason')?.value.trim() || '';
+        const submitBtn = document.getElementById('submit-dispute-btn');
         const token = localStorage.getItem('token');
-        const method = document.getElementById('part-pay-method')?.value || 'Escrow Bank Transfer';
-        const submitBtn = document.getElementById('confirm-part-pay-btn');
 
         if (submitBtn) {
             submitBtn.disabled = true;
-            submitBtn.textContent = 'Confirming payment...';
+            submitBtn.textContent = 'Submitting Dispute...';
         }
 
         try {
-            const res = await fetch(`/api/commissions/${encodeURIComponent(activePayOrderId)}/pay-part`, {
+            const res = await fetch(`/api/commissions/${encodeURIComponent(activeDisputeOrderId)}/dispute`, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${token}`
                 },
-                body: JSON.stringify({ paymentMethod: method })
+                body: JSON.stringify({ reason })
             });
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
-                showOrdersBanner(data.message || 'Unable to process part payment.', true);
+                showOrdersBanner(data.message || 'Unable to open dispute.', true);
                 return;
             }
             closeModal();
-            showOrdersBanner(data.message || 'Part payment completed! Work can now commence.', false);
+            showOrdersBanner(data.message || 'Dispute opened. Escrow funds remain on hold until admin resolution.', false);
             await loadOrders(currentFilterStatus);
-            const topBar = document.getElementById('client-commission-approved-bar');
-            if (topBar) topBar.style.display = 'none';
         } catch (_err) {
             showOrdersBanner('Unable to connect to server.', true);
         } finally {
             if (submitBtn) {
                 submitBtn.disabled = false;
-                submitBtn.textContent = 'Make Part Payment';
+                submitBtn.textContent = 'Submit Dispute';
             }
         }
     });
 }
 
-function openPartPaymentModal(orderId) {
+function openDisputeModal(orderId) {
     const order = currentOrdersList.find(o => o.id === orderId);
-    const modal = document.getElementById('partPaymentModal');
-    const summaryEl = document.getElementById('part-pay-summary');
-    const confirmBtn = document.getElementById('confirm-part-pay-btn');
-    if (!order || !modal || order.status !== 'accepted' || order.payment_status !== 'unpaid') return;
+    const modal = document.getElementById('disputeModal');
+    const summaryEl = document.getElementById('dispute-order-summary');
+    const reasonEl = document.getElementById('dispute-reason');
+    if (!order || !modal) return;
 
-    activePayOrderId = order.id;
-    const totalAmt = order.agreed_price || order.total_amount || 0;
-    const partAmt = order.part_payment_amount || Math.round(totalAmt * 0.3);
-    const balanceAmt = order.balance_amount ?? Math.max(0, totalAmt - partAmt);
-
+    activeDisputeOrderId = order.id;
+    const agreedAmt = Number(order.financial?.agreedPriceNgn || order.agreed_price || 0);
     if (summaryEl) {
-        summaryEl.innerHTML = `
-            <div class="comm-approved-notice-card" style="margin:0;">
-                <strong>Your commissioned work has been approved</strong>
-                <p>Make part payment of <strong>${formatNaira(partAmt)}</strong> for work to commence.</p>
-                <div class="comm-breakdown-line" style="margin-top:0.5rem;">
-                    Artist: <strong>${escapeHtml(order.artist_name || 'Artist')}</strong> · Size: ${escapeHtml(order.size)}<br>
-                    Agreed Total: <strong>${formatNaira(totalAmt)}</strong> · Part Payment (30%): <strong>${formatNaira(partAmt)}</strong> · Remaining Balance: <strong>${formatNaira(balanceAmt)}</strong>
-                </div>
-            </div>
-        `;
+        summaryEl.textContent = `Order with ${order.artist_name || 'Artist'} (${order.size}) · Escrow Held: ${formatNaira(agreedAmt)}`;
     }
-    if (confirmBtn) confirmBtn.textContent = `Pay Part Payment (${formatNaira(partAmt)})`;
+    if (reasonEl) reasonEl.value = '';
     modal.style.display = 'flex';
 }
 

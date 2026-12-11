@@ -1,6 +1,11 @@
 const crypto = require('crypto');
 const { supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+const ledgerStore = require('../utils/ledgerStore');
+const {
+  hasUserAcknowledgedSafety,
+  detectOffPlatformSolicitation
+} = require('./safetyController');
 
 const THREAD_PREFIX = 'messages/thread_';
 const INDEX_KEY = 'messages/index.json';
@@ -463,6 +468,16 @@ exports.getThread = async (req, res) => {
 // @access  Private
 exports.sendMessage = async (req, res) => {
   try {
+    const ackStatus = await hasUserAcknowledgedSafety(req.user);
+    if (!ackStatus.acknowledged) {
+      return res.status(403).json({
+        success: false,
+        code: 'SAFETY_POLICY_ACK_REQUIRED',
+        policyVersion: ackStatus.policyVersion,
+        message: 'Please acknowledge the Artreva Off-Platform Communication & Transaction Policy before messaging.'
+      });
+    }
+
     const senderId = req.user.id;
     const rawRecipientId = String(req.body?.recipientId || '').trim();
     const rawContent = req.body?.content ?? req.body?.body ?? req.body?.message ?? '';
@@ -506,15 +521,33 @@ exports.sendMessage = async (req, res) => {
       });
     }
 
+    const safetyCheck = detectOffPlatformSolicitation(content);
     const newMessage = await appendDirectMessage({
       senderId,
       recipientId,
-      content
+      content,
+      meta: safetyCheck.flagged
+        ? { safetyFlagged: true, matchedCategories: safetyCheck.matchedCategories }
+        : null
     });
+
+    if (safetyCheck.flagged) {
+      await ledgerStore.appendAuditLog({
+        action: 'off_platform_solicitation_detected',
+        actorId: senderId,
+        actorRole: 'user',
+        details: {
+          source: 'direct_message',
+          recipientId,
+          matchedCategories: safetyCheck.matchedCategories
+        }
+      });
+    }
 
     res.status(201).json({
       success: true,
-      message: newMessage
+      message: newMessage,
+      ...(safetyCheck.flagged ? { safetyWarning: safetyCheck.reminder } : {})
     });
   } catch (error) {
     console.error('Send message error:', error);

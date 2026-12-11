@@ -3,6 +3,11 @@ const { supabaseAdmin } = require('../config/supabase');
 const escrowProvider = require('../services/escrowProvider');
 const ledgerStore = require('../utils/ledgerStore');
 
+const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
+const { _helpers: msgHelpers } = require('./messageController');
+
+const COMMISSIONS_KEY = 'commissions/all.json';
+
 function parsePositiveNgn(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return null;
@@ -10,14 +15,88 @@ function parsePositiveNgn(val) {
 }
 
 async function getOrderAndParticipants(orderId) {
+  const cleanId = String(orderId || '').trim();
+  if (!cleanId) return null;
+
+  const store = await readJson(COMMISSIONS_KEY, { items: [] });
+  const storedOrder = (Array.isArray(store?.items) ? store.items : []).find(c => String(c.id) === cleanId);
+  if (storedOrder) {
+    if (!storedOrder.artist_user_id && storedOrder.artist_id) {
+      const { data: artist } = await supabaseAdmin
+        .from('artists')
+        .select('user_id, account_name')
+        .eq('id', storedOrder.artist_id)
+        .single();
+      if (artist) {
+        return {
+          ...storedOrder,
+          artist_user_id: artist.user_id,
+          artist_name: storedOrder.artist_name || artist.account_name || 'Artist'
+        };
+      }
+    }
+    return storedOrder;
+  }
+
   const { data: commission, error } = await supabaseAdmin
     .from('commissions')
     .select('*')
-    .eq('id', orderId)
+    .eq('id', cleanId)
     .single();
 
   if (error || !commission) return null;
+
+  if (!commission.artist_user_id && commission.artist_id) {
+    const { data: artist } = await supabaseAdmin
+      .from('artists')
+      .select('user_id, account_name')
+      .eq('id', commission.artist_id)
+      .single();
+    if (artist) {
+      commission.artist_user_id = artist.user_id;
+      if (!commission.artist_name) commission.artist_name = artist.account_name || 'Artist';
+    }
+  }
   return commission;
+}
+
+async function syncCommissionRecord(orderId, appStorePatch = {}, dbPatch = {}) {
+  const cleanId = String(orderId || '').trim();
+  if (!cleanId) return;
+
+  try {
+    const store = await readJson(COMMISSIONS_KEY, { items: [] });
+    const items = Array.isArray(store?.items) ? [...store.items] : [];
+    const idx = items.findIndex(c => String(c.id) === cleanId);
+    if (idx !== -1) {
+      items[idx] = {
+        ...items[idx],
+        ...appStorePatch,
+        updated_at: new Date().toISOString()
+      };
+      await writeJson(COMMISSIONS_KEY, { items });
+    }
+  } catch (_err) {}
+
+  try {
+    if (Object.keys(dbPatch).length > 0) {
+      await supabaseAdmin
+        .from('commissions')
+        .update(dbPatch)
+        .eq('id', cleanId);
+    }
+  } catch (_err) {}
+}
+
+async function pushOrderNotification(userId, entry) {
+  if (!userId) return;
+  try {
+    const notifKey = `notifications/${sanitizeKey(userId)}.json`;
+    const cur = await readJson(notifKey, { items: [] });
+    const items = Array.isArray(cur?.items) ? [...cur.items] : [];
+    items.unshift(entry);
+    await writeJson(notifKey, { ...(cur || {}), items: items.slice(0, 120) });
+  } catch (_err) {}
 }
 
 async function getArtistForUser(userId) {
@@ -91,12 +170,22 @@ exports.sendQuotation = async (req, res) => {
       }
     }));
 
-    if (commission.status === 'pending') {
-      await supabaseAdmin
-        .from('commissions')
-        .update({ status: 'accepted' })
-        .eq('id', orderId);
-    }
+    await syncCommissionRecord(
+      orderId,
+      {
+        status: commission.status === 'pending' ? 'accepted' : commission.status,
+        agreed_price: parsedAmount,
+        total_amount: parsedAmount,
+        part_payment_amount: 0,
+        part_payment_due: false,
+        balance_amount: parsedAmount,
+        artist_response_message: cleanScope
+      },
+      {
+        ...(commission.status === 'pending' ? { status: 'accepted' } : {}),
+        agreed_price: parsedAmount
+      }
+    );
 
     await ledgerStore.appendAuditLog({
       action: 'quotation_sent',
@@ -109,6 +198,28 @@ exports.sendQuotation = async (req, res) => {
       amountNgn: parsedAmount,
       details: { turnaround: cleanTurnaround }
     });
+
+    await pushOrderNotification(commission.client_id, {
+      id: `quote_${orderId}_${Date.now()}`,
+      type: 'commission_quote',
+      title: `Official Quotation Received: ₦${parsedAmount.toLocaleString()}`,
+      body: `${commission.artist_name} sent a quotation of ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}). Open Orders to accept and pay full price upfront into escrow.`,
+      commissionId: orderId,
+      amountNgn: parsedAmount,
+      created_at: new Date().toISOString()
+    });
+
+    await msgHelpers.appendDirectMessage({
+      senderId: req.user.id,
+      recipientId: commission.client_id,
+      content: `Official Quotation Sent: ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}).${cleanScope ? ` Scope: ${cleanScope}` : ''} Open your Orders page to accept this quotation and pay the full agreed price upfront into escrow.`,
+      meta: {
+        type: 'commission_quote',
+        commissionId: orderId,
+        quotationRef,
+        amountNgn: parsedAmount
+      }
+    }).catch(() => {});
 
     await supabaseAdmin.from('messages').insert({
       recipient_id: commission.client_id,
@@ -482,10 +593,11 @@ exports.handleEscrowWebhook = async (req, res) => {
         paymentConfirmedAt: new Date().toISOString()
       }));
 
-      await supabaseAdmin
-        .from('commissions')
-        .update({ status: 'in-progress' })
-        .eq('id', targetPayment.orderId);
+      await syncCommissionRecord(
+        targetPayment.orderId,
+        { status: 'in-progress', payment_status: 'paid' },
+        { status: 'in-progress', payment_status: 'paid' }
+      );
 
       // Immediately credit Artist Wallet Pending Earnings (never withdrawable until release confirmed)
       await ledgerStore.mutateArtistWallet(
@@ -846,10 +958,11 @@ exports.markOrderDelivered = async (req, res) => {
       }
     }));
 
-    await supabaseAdmin
-      .from('commissions')
-      .update({ status: 'completed' })
-      .eq('id', orderId);
+    await syncCommissionRecord(
+      orderId,
+      { status: 'completed' },
+      { status: 'completed', completed_at: new Date().toISOString() }
+    );
 
     await ledgerStore.appendAuditLog({
       action: 'order_marked_delivered',
@@ -859,6 +972,13 @@ exports.markOrderDelivered = async (req, res) => {
       artistId: commission.artist_id,
       clientId: commission.client_id
     });
+
+    await msgHelpers.appendDirectMessage({
+      senderId: req.user.id,
+      recipientId: commission.client_id,
+      content: `${commission.artist_name} marked your order as Completed & Delivered. Please inspect the work and confirm satisfaction on your Orders page to initiate escrow release.`,
+      meta: { type: 'commission_delivery', commissionId: orderId }
+    }).catch(() => {});
 
     await supabaseAdmin.from('messages').insert({
       recipient_id: commission.client_id,
@@ -1234,7 +1354,8 @@ exports.verifyBankAccount = async (req, res) => {
 
     const verifyRes = await escrowProvider.verifyBankAccount(wallet.bankAccount);
     if (!verifyRes.ok) {
-      return res.status(verifyRes.configured ? 400 : 503).json({
+      const codeStatus = !verifyRes.configured ? 503 : (verifyRes.code === 'PROVIDER_NETWORK_ERROR' ? 502 : 400);
+      return res.status(codeStatus).json({
         success: false,
         configured: Boolean(verifyRes.configured),
         code: verifyRes.code,
@@ -1412,7 +1533,8 @@ exports.getAdminFinancialOverview = async (req, res) => {
       disputes,
       auditLogs,
       orderLedgersMap,
-      { data: commissions }
+      storeCommissions,
+      { data: dbCommissions }
     ] = await Promise.all([
       ledgerStore.getSettings(),
       ledgerStore.getAllPayments(),
@@ -1422,10 +1544,19 @@ exports.getAdminFinancialOverview = async (req, res) => {
       ledgerStore.getAllDisputes(),
       ledgerStore.getAuditLogs(200),
       ledgerStore.getAllOrderLedgers(),
+      readJson(COMMISSIONS_KEY, { items: [] }),
       supabaseAdmin.from('commissions').select('*').order('created_at', { ascending: false })
     ]);
 
     const wallets = Object.values(walletsMap || {});
+    const mergedOrderMap = new Map();
+    for (const c of (dbCommissions || [])) mergedOrderMap.set(String(c.id), c);
+    for (const c of (Array.isArray(storeCommissions?.items) ? storeCommissions.items : [])) {
+      mergedOrderMap.set(String(c.id), { ...(mergedOrderMap.get(String(c.id)) || {}), ...c });
+    }
+    const commissions = Array.from(mergedOrderMap.values()).sort(
+      (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    );
 
     const summary = {
       totalGrossPaymentsNgn: payments
@@ -1447,7 +1578,7 @@ exports.getAdminFinancialOverview = async (req, res) => {
       pendingWithdrawalsCount: withdrawals.filter(w => w.status === 'Pending' || w.status === 'Processing').length
     };
 
-    const enrichedOrders = (commissions || []).map(c => ({
+    const enrichedOrders = commissions.map(c => ({
       ...c,
       financial: orderLedgersMap[String(c.id)] || null
     }));

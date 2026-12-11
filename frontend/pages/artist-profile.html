@@ -19,6 +19,7 @@
             <!-- Links shown on Artist's own studio -->
             <nav class="atelier-topnav-links" id="studio-top-links" aria-label="Artist navigation" style="display: none;">
                 <a href="artist-profile.html" class="atelier-topnav-link active">Artist Page</a>
+                <a href="#artist-wallet-section" class="atelier-topnav-link" id="studio-wallet-nav-link">Earnings Wallet</a>
                 <a href="messages.html" class="atelier-topnav-link">Messages</a>
                 <a href="account.html" class="atelier-topnav-link">Account</a>
             </nav>
@@ -86,13 +87,105 @@
             </div>
         </section>
 
-        <!-- Incoming Commission Requests (Artist Studio View Only) -->
+        <!-- Incoming Commission Requests & Escrow Orders (Artist Studio View Only) -->
         <section class="portfolio-section" id="artist-commissions-section" style="display: none;">
             <div class="section-row-header">
-                <h2 class="section-heading">Commission Requests</h2>
+                <h2 class="section-heading">Commission Requests &amp; Escrow Orders</h2>
                 <span class="atelier-section-meta" id="artist-commissions-count">0 requests</span>
             </div>
+            <div id="studio-commissions-safety-notice" style="margin-bottom: 1rem;"></div>
             <div id="artist-commissions-list" class="orders-list" style="padding: 0;"></div>
+        </section>
+
+        <!-- Approved Artist Internal Earnings Wallet & Withdrawals -->
+        <section class="portfolio-section" id="artist-wallet-section" style="display: none;">
+            <div class="section-row-header">
+                <h2 class="section-heading">Earnings Wallet &amp; Withdrawals</h2>
+                <span class="atelier-section-meta" id="wallet-commission-rate-badge">Commission: 10% on confirmed release</span>
+            </div>
+
+            <div id="wallet-provider-notice" class="safety-banner-card" style="margin-bottom: 1rem;">
+                Loading escrow &amp; payout provider status...
+            </div>
+
+            <div class="wallet-summary-grid">
+                <div class="wallet-metric-card">
+                    <div class="wallet-metric-label">Pending Earnings</div>
+                    <div class="wallet-metric-value" id="wallet-pending-val">₦0</div>
+                    <div class="wallet-metric-sub">Held in escrow until delivery &amp; release (not withdrawable)</div>
+                </div>
+                <div class="wallet-metric-card">
+                    <div class="wallet-metric-label">Available Balance</div>
+                    <div class="wallet-metric-value" id="wallet-available-val" style="color: #15803D;">₦0</div>
+                    <div class="wallet-metric-sub">Cleared net earnings ready to withdraw</div>
+                </div>
+                <div class="wallet-metric-card">
+                    <div class="wallet-metric-label">Total Earnings</div>
+                    <div class="wallet-metric-value" id="wallet-total-val">₦0</div>
+                    <div class="wallet-metric-sub">Net accumulated earnings after Artreva commission</div>
+                </div>
+                <div class="wallet-metric-card">
+                    <div class="wallet-metric-label">Total Withdrawn</div>
+                    <div class="wallet-metric-value" id="wallet-withdrawn-val">₦0</div>
+                    <div class="wallet-metric-sub" id="wallet-pending-payout-sub">In payout queue: ₦0</div>
+                </div>
+            </div>
+
+            <div class="wallet-panel-grid">
+                <!-- Bank Account Details & Verification -->
+                <div class="wallet-panel-card">
+                    <h3>Payout Bank Account</h3>
+                    <span id="wallet-bank-status-badge" class="wallet-bank-status unverified">Unverified</span>
+                    <p id="wallet-bank-status-note" style="font-size:0.84rem;color:var(--text-gray);margin-bottom:0.85rem;">
+                        Save and verify your Nigerian bank account before requesting withdrawals.
+                    </p>
+                    <form id="wallet-bank-form">
+                        <div class="form-group" style="margin-bottom:0.75rem;">
+                            <label for="wallet-bank-name">Bank Name</label>
+                            <input type="text" id="wallet-bank-name" class="form-input" placeholder="e.g. GTBank, Access Bank, Zenith Bank" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0.75rem;">
+                            <label for="wallet-account-number">10-Digit Account Number</label>
+                            <input type="text" id="wallet-account-number" class="form-input" maxlength="10" pattern="\d{10}" placeholder="0123456789" required>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0.85rem;">
+                            <label for="wallet-account-name">Account Holder Name</label>
+                            <input type="text" id="wallet-account-name" class="form-input" placeholder="Matches bank account name" required>
+                        </div>
+                        <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+                            <button type="submit" class="btn-card-primary" id="save-bank-btn">Save Bank Details</button>
+                            <button type="button" class="btn-card-secondary" id="verify-bank-btn">Verify Bank Account</button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Withdraw Funds from Available Balance -->
+                <div class="wallet-panel-card">
+                    <h3>Request Withdrawal</h3>
+                    <p style="font-size:0.84rem;color:var(--text-gray);margin-bottom:0.85rem;">
+                        Withdrawals come strictly from your <strong>Available Balance</strong>. Pending Earnings cannot be withdrawn until the customer confirms delivery and the escrow provider confirms release.
+                    </p>
+                    <form id="wallet-withdraw-form" style="margin-bottom:1.1rem;">
+                        <div class="form-group" style="margin-bottom:0.85rem;">
+                            <label for="wallet-withdraw-amount">Withdrawal Amount (₦)</label>
+                            <input type="number" id="wallet-withdraw-amount" class="form-input" min="1000" step="100" placeholder="Minimum ₦1,000" required>
+                        </div>
+                        <button type="submit" class="btn-card-primary" id="request-withdraw-btn">Request Withdrawal</button>
+                    </form>
+
+                    <h4 style="font-size:0.92rem;color:var(--navy);margin-bottom:0.5rem;">Withdrawal History</h4>
+                    <div id="wallet-withdrawals-list" class="wallet-table-wrap">
+                        <p style="font-size:0.84rem;color:var(--text-gray);">No withdrawals requested yet.</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="wallet-panel-card">
+                <h3>Wallet Transaction History</h3>
+                <div id="wallet-transactions-list" class="wallet-table-wrap">
+                    <p style="font-size:0.84rem;color:var(--text-gray);">No wallet transactions recorded yet.</p>
+                </div>
+            </div>
         </section>
 
         <!-- Portfolio Grid -->
@@ -119,6 +212,7 @@
         <div class="fixed-bottom-btn dual-action-bar" id="public-artist-actions" style="display: none;">
             <a href="messages.html" class="btn btn-secondary-outline" id="message-artist-btn">Message artist</a>
             <a href="request-commission.html" class="btn btn-primary" id="request-commission-btn">Request commission</a>
+            <button type="button" class="btn btn-secondary-outline" id="report-artist-btn" style="border-color: #FCA5A5; color: #991B1B; flex: 0 0 auto;">Report</button>
         </div>
 
         <!-- Bottom Navigation when viewing own artist studio (Mobile Thumb Dock) -->
@@ -272,32 +366,83 @@
         </div>
     </div>
 
-    <!-- Review Reference & Approve Commission Modal -->
-    <div id="approveCommissionModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Review commission request and approve">
+    <!-- Send Official Quotation Modal -->
+    <div id="quoteCommissionModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Send official artwork quotation">
         <div class="artreva-modal-card">
             <div class="artreva-modal-header">
-                <h3>Review &amp; Approve Commission</h3>
-                <button type="button" class="artreva-modal-close" id="close-approve-comm-modal">&times;</button>
+                <h3>Send Official Artwork Quotation</h3>
+                <button type="button" class="artreva-modal-close" id="close-quote-comm-modal">&times;</button>
             </div>
-            <form id="approve-commission-form" class="artreva-modal-body">
-                <div id="approve-comm-summary" style="margin-bottom: 1rem;"></div>
+            <form id="quote-commission-form" class="artreva-modal-body">
+                <div id="quote-comm-summary" style="margin-bottom: 1rem;"></div>
                 <div class="form-group" style="margin-bottom: 1rem;">
-                    <label for="approve-agreed-price">Agreed Total Price (₦)</label>
-                    <input type="number" id="approve-agreed-price" class="form-input" min="100" step="100" required>
-                    <div id="approve-part-calc-preview" style="margin-top:0.55rem;padding:0.7rem 0.9rem;border-radius:8px;background:#FFFBEB;border:1px solid #FDE68A;font-size:0.86rem;color:#92400E;"></div>
+                    <label for="quote-agreed-price">Total Artwork Price (₦)</label>
+                    <input type="number" id="quote-agreed-price" class="form-input" min="1000" step="100" required>
+                    <div id="quote-escrow-preview" style="margin-top:0.55rem;padding:0.7rem 0.9rem;border-radius:8px;background:#EFF6FF;border:1px solid #BFDBFE;font-size:0.85rem;color:#1E3A8A;"></div>
                 </div>
                 <div class="form-group" style="margin-bottom: 1rem;">
-                    <label for="approve-artist-note">Message to Client (optional)</label>
-                    <textarea id="approve-artist-note" rows="2" class="form-input" placeholder="e.g. Reference looks clear! I can start as soon as part payment is made."></textarea>
+                    <label for="quote-turnaround">Estimated Delivery Turnaround</label>
+                    <input type="text" id="quote-turnaround" class="form-input" value="1-2 weeks" placeholder="e.g. 1-2 weeks" maxlength="120" required>
+                </div>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="quote-scope-notes">Scope &amp; Framing Notes (optional)</label>
+                    <textarea id="quote-scope-notes" rows="2" class="form-input" placeholder="Detail paper/canvas medium, framing, or delivery terms..."></textarea>
                 </div>
                 <div class="artreva-modal-footer">
-                    <button type="button" class="btn-card-secondary" id="cancel-approve-comm-modal">Cancel</button>
-                    <button type="submit" class="btn-card-primary" id="confirm-approve-comm-btn">Approve Commission</button>
+                    <button type="button" class="btn-card-secondary" id="cancel-quote-comm-modal">Cancel</button>
+                    <button type="submit" class="btn-card-primary" id="confirm-quote-comm-btn">Send Official Quotation</button>
                 </div>
             </form>
         </div>
     </div>
 
-    <script src="../scripts/artist-profile.js?v=5"></script>
+    <!-- Mark Order Completed & Delivered Modal -->
+    <div id="deliverOrderModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Mark order completed and delivered">
+        <div class="artreva-modal-card">
+            <div class="artreva-modal-header">
+                <h3>Mark Order Completed &amp; Delivered</h3>
+                <button type="button" class="artreva-modal-close" id="close-deliver-modal">&times;</button>
+            </div>
+            <form id="deliver-order-form" class="artreva-modal-body">
+                <p id="deliver-order-summary" style="font-size:0.9rem;color:#2B2D42;margin-bottom:0.85rem;font-weight:600;"></p>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="deliver-note">Delivery Confirmation Details</label>
+                    <textarea id="deliver-note" rows="3" class="form-input" placeholder="Describe courier/waybill tracking, handoff date, or completion details..." required></textarea>
+                </div>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="deliver-proof-url">Delivery Photo / Tracking Link (optional)</label>
+                    <input type="url" id="deliver-proof-url" class="form-input" placeholder="https://...">
+                </div>
+                <div class="artreva-modal-footer">
+                    <button type="button" class="btn-card-secondary" id="cancel-deliver-modal">Cancel</button>
+                    <button type="submit" class="btn-card-primary" style="background:#15803D;" id="confirm-deliver-btn">Confirm Delivery</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Artist Open Dispute Modal -->
+    <div id="artistDisputeModal" class="artreva-modal-overlay" style="display: none;" role="dialog" aria-modal="true" aria-label="Raise order dispute">
+        <div class="artreva-modal-card" style="max-width:480px;">
+            <div class="artreva-modal-header">
+                <h3>Open Order Dispute</h3>
+                <button type="button" class="artreva-modal-close" id="close-artist-dispute-modal">&times;</button>
+            </div>
+            <form id="artist-dispute-form" class="artreva-modal-body">
+                <p id="artist-dispute-summary" style="font-size:0.9rem;color:#2B2D42;margin-bottom:0.85rem;font-weight:600;"></p>
+                <div class="form-group" style="margin-bottom: 1rem;">
+                    <label for="artist-dispute-reason">Dispute Reason</label>
+                    <textarea id="artist-dispute-reason" rows="4" class="form-input" minlength="10" maxlength="1500" placeholder="Describe the issue (minimum 10 characters)..." required></textarea>
+                </div>
+                <div class="artreva-modal-footer">
+                    <button type="button" class="btn-card-secondary" id="cancel-artist-dispute-modal">Cancel</button>
+                    <button type="submit" class="btn-card-primary" style="background:#DC2626;" id="submit-artist-dispute-btn">Submit Dispute</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="../scripts/safety-helper.js?v=1"></script>
+    <script src="../scripts/artist-profile.js?v=6"></script>
 </body>
 </html>

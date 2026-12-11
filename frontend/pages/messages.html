@@ -34,6 +34,7 @@
 
         <!-- Two-Way Messaging Workspace -->
         <section class="messages-section" style="padding-top: 0.25rem; padding-bottom: 6.5rem;">
+            <div id="messages-safety-notice" style="margin-bottom: 1rem;"></div>
             <div class="messages-workspace" id="messages-workspace">
                 <!-- Left Pane: Conversations List -->
                 <aside class="conversations-pane">
@@ -58,7 +59,10 @@
                                 <div class="chat-partner-sub" id="chat-partner-sub"></div>
                             </div>
                         </div>
-                        <a href="#" id="chat-partner-profile-link" class="btn-card-secondary" style="display: none;">View profile</a>
+                        <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+                            <a href="#" id="chat-partner-profile-link" class="btn-card-secondary" style="display: none;">View profile</a>
+                            <button type="button" id="chat-report-btn" class="btn-card-secondary" style="border-color: #FCA5A5; color: #991B1B;">Report</button>
+                        </div>
                     </div>
 
                     <div class="chat-thread-messages" id="chat-thread-messages">
@@ -68,6 +72,8 @@
                             <button type="button" id="empty-start-chat-btn" class="btn-new-message">Start a conversation</button>
                         </div>
                     </div>
+
+                    <div id="chat-offplatform-warning" class="offplatform-alert-box" style="display: none; margin: 0.5rem 1.15rem 0;"></div>
 
                     <form class="chat-composer" id="chat-composer" style="display: none;">
                         <input type="text" id="chat-message-input" placeholder="Write your message..." maxlength="2000" autocomplete="off" required>
@@ -128,7 +134,8 @@
         </div>
     </div>
 
-    <script src="../scripts/artist-approval-prompt.js?v=2"></script>
-    <script src="../scripts/messages.js?v=2"></script>
+    <script src="../scripts/safety-helper.js?v=1"></script>
+    <script src="../scripts/artist-approval-prompt.js?v=3"></script>
+    <script src="../scripts/messages.js?v=3"></script>
 </body>
 </html>

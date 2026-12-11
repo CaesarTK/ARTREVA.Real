@@ -653,6 +653,65 @@ exports.getMyArtistProfile = async (req, res) => {
   }
 };
 
+// @desc    Get full Artist Studio bundle (artist profile, works, commissions with escrow ledgers, messages)
+// @route   GET /api/artists/studio/me
+// @access  Private (Artist)
+exports.getMyArtistStudio = async (req, res) => {
+  try {
+    const { data: artist, error } = await supabaseAdmin
+      .from('artists')
+      .select(`
+        *,
+        portfolio_files(*)
+      `)
+      .eq('user_id', req.user.id)
+      .single();
+
+    if (error || !artist) {
+      return res.status(404).json({
+        success: false,
+        message: 'Artist profile not found'
+      });
+    }
+
+    const ledgerStore = require('../utils/ledgerStore');
+    const [[enriched], commissionsStore, orderLedgers, { data: dbMessages }] = await Promise.all([
+      enrichArtists([artist]),
+      readJson('commissions/all.json', { items: [] }),
+      ledgerStore.getAllOrderLedgers(),
+      supabaseAdmin
+        .from('messages')
+        .select('*')
+        .eq('recipient_id', req.user.id)
+        .order('created_at', { ascending: false })
+        .limit(50)
+    ]);
+
+    const commissions = (Array.isArray(commissionsStore?.items) ? commissionsStore.items : [])
+      .filter(c => c.artist_user_id === req.user.id || c.artist_id === artist.id)
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+      .map(c => ({
+        ...c,
+        financial: orderLedgers[String(c.id)] || null
+      }));
+
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json({
+      success: true,
+      artist: enriched,
+      artworks: enriched.portfolio_files || [],
+      commissions,
+      messages: dbMessages || []
+    });
+  } catch (error) {
+    console.error('Get artist studio error:', error);
+    res.status(500).json({
+      success: false,
+      message: 'Error fetching artist studio data'
+    });
+  }
+};
+
 // @desc    Get artist by ID
 // @route   GET /api/artists/:id
 // @access  Public

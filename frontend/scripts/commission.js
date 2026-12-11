@@ -1,10 +1,15 @@
-// Commission Request JavaScript (Approval-first: part payment does not apply until artist approves)
+// Commission Request JavaScript (Quotation-first + 100% Full Upfront Escrow Protection)
 document.addEventListener('DOMContentLoaded', async () => {
     const rawToken = localStorage.getItem('token');
     const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
     if (!token) {
         window.location.href = `signin.html?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`;
         return;
+    }
+
+    const safetyNoticeEl = document.getElementById('commission-safety-notice');
+    if (safetyNoticeEl && window.ArtrevaSafety) {
+        safetyNoticeEl.innerHTML = window.ArtrevaSafety.renderSafetyNoticeMarkup(false);
     }
 
     const params = new URLSearchParams(window.location.search);
@@ -41,6 +46,23 @@ document.addEventListener('DOMContentLoaded', async () => {
     const notesInput = document.getElementById('notes');
     const estRow = document.getElementById('estimated-budget-row');
     const estAmount = document.getElementById('estimated-budget-amount');
+    const offPlatformWarnEl = document.getElementById('commission-offplatform-warning');
+
+    const checkOffPlatformInputs = () => {
+        if (!offPlatformWarnEl || !window.ArtrevaSafety) return;
+        const combined = `${notesInput?.value || ''} ${budgetInput?.value || ''}`;
+        const result = window.ArtrevaSafety.detectOffPlatformSolicitation(combined);
+        if (result.flagged) {
+            offPlatformWarnEl.textContent = result.reminder;
+            offPlatformWarnEl.style.display = 'block';
+        } else {
+            offPlatformWarnEl.style.display = 'none';
+            offPlatformWarnEl.textContent = '';
+        }
+    };
+
+    if (notesInput) notesInput.addEventListener('input', checkOffPlatformInputs);
+    if (budgetInput) budgetInput.addEventListener('input', checkOffPlatformInputs);
 
     if (sizeSelect && customSizeGroup && customSizeInput) {
         sizeSelect.addEventListener('change', () => {
@@ -101,34 +123,58 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
 
+        if (window.ArtrevaSafety) {
+            const ackOk = await window.ArtrevaSafety.ensurePolicyAcknowledged(token);
+            if (!ackOk) {
+                showBanner('Please acknowledge Artreva\'s safety policy before submitting a commission request.', true);
+                return;
+            }
+        }
+
         const submitBtn = commissionForm.querySelector('button[type="submit"]');
         if (submitBtn) {
             submitBtn.disabled = true;
             submitBtn.textContent = 'Sending request...';
         }
 
-        const formData = new FormData();
-        formData.append('artistId', artistId);
-        formData.append('size', sizeSelect.value);
-        if (sizeSelect.value === 'custom' && customSizeInput?.value) {
-            formData.append('customSize', customSizeInput.value.trim());
-        }
-        formData.append('budget', budgetInput.value.trim());
-        formData.append('deadline', deadlineInput.value);
-        if (notesInput?.value) {
-            formData.append('notes', notesInput.value.trim());
-        }
-        if (referencePhotoInput?.files?.[0]) {
-            formData.append('referencePhoto', referencePhotoInput.files[0]);
-        }
+        const buildFormData = () => {
+            const formData = new FormData();
+            formData.append('artistId', artistId);
+            formData.append('size', sizeSelect.value);
+            if (sizeSelect.value === 'custom' && customSizeInput?.value) {
+                formData.append('customSize', customSizeInput.value.trim());
+            }
+            formData.append('budget', budgetInput.value.trim());
+            formData.append('deadline', deadlineInput.value);
+            if (notesInput?.value) {
+                formData.append('notes', notesInput.value.trim());
+            }
+            if (referencePhotoInput?.files?.[0]) {
+                formData.append('referencePhoto', referencePhotoInput.files[0]);
+            }
+            return formData;
+        };
 
         try {
-            const res = await fetch('/api/commissions', {
+            let res = await fetch('/api/commissions', {
                 method: 'POST',
                 headers: { 'Authorization': `Bearer ${token}` },
-                body: formData
+                body: buildFormData()
             });
-            const data = await res.json();
+            let data = await res.json();
+
+            if (res.status === 403 && data.code === 'SAFETY_POLICY_ACK_REQUIRED' && window.ArtrevaSafety) {
+                const ackOk = await window.ArtrevaSafety.ensurePolicyAcknowledged(token);
+                if (ackOk) {
+                    res = await fetch('/api/commissions', {
+                        method: 'POST',
+                        headers: { 'Authorization': `Bearer ${token}` },
+                        body: buildFormData()
+                    });
+                    data = await res.json();
+                }
+            }
+
             if (!res.ok || !data.success) {
                 showBanner(data.message || 'Unable to submit commission request.', true);
                 if (submitBtn) {
@@ -136,6 +182,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     submitBtn.textContent = 'Send request';
                 }
                 return;
+            }
+
+            const successTextEl = document.getElementById('commission-success-text');
+            if (successTextEl && data.safetyWarning) {
+                successTextEl.textContent = data.safetyWarning;
             }
 
             const modal = document.getElementById('commissionSuccessModal');

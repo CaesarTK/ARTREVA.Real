@@ -301,45 +301,63 @@
             }
         } catch (_err) {}
 
-        // Also check for approved commissions awaiting part payment (approval-first flow)
+        // Also check for commissions needing customer quotation acceptance, full escrow payment, or delivery confirmation
         try {
-            const commRes = await fetch('/api/commissions/my?status=accepted&_t=' + Date.now(), {
+            const commRes = await fetch('/api/commissions/my?_t=' + Date.now(), {
                 cache: 'no-store',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
             if (commRes.ok) {
                 const commData = await commRes.json();
-                const unpaidApproved = (commData.success && Array.isArray(commData.commissions))
-                    ? commData.commissions.filter(c => c.status === 'accepted' && c.payment_status === 'unpaid')
+                const actionNeeded = (commData.success && Array.isArray(commData.commissions))
+                    ? commData.commissions.filter(c => {
+                        const fin = c.financial || {};
+                        const quoteReady = fin.quotation && fin.paymentStatus !== 'confirmed';
+                        const deliveryReady = fin.paymentStatus === 'confirmed' && fin.delivery?.deliveredAt && !fin.customerConfirmedAt && fin.disputeStatus !== 'open';
+                        return quoteReady || deliveryReady;
+                    })
                     : [];
 
-                if (unpaidApproved.length > 0) {
+                if (actionNeeded.length > 0) {
                     const orderLinks = document.querySelectorAll('.bottom-nav a[href="orders.html"]');
                     orderLinks.forEach(link => {
                         if (link.querySelector('.nav-notif-dot')) return;
                         link.style.position = 'relative';
                         const dot = document.createElement('span');
                         dot.className = 'nav-notif-dot';
-                        dot.textContent = String(unpaidApproved.length);
+                        dot.textContent = String(actionNeeded.length);
                         link.appendChild(dot);
                     });
 
-                    const first = unpaidApproved[0];
+                    const first = actionNeeded[0];
+                    const fin = first.financial || {};
                     const container = document.querySelector('.dashboard-container');
                     if (container && !document.getElementById('client-commission-approved-bar')) {
-                        const partAmt = Number(first.part_payment_amount || Math.round((first.agreed_price || first.total_amount || 0) * 0.3));
+                        const agreedAmt = Number(fin.agreedPriceNgn || fin.quotation?.amountNgn || first.agreed_price || first.total_amount || 0);
+                        const isDelivery = fin.paymentStatus === 'confirmed' && fin.delivery?.deliveredAt && !fin.customerConfirmedAt;
+                        const isAccepted = fin.quotation?.status === 'accepted';
                         const bar = document.createElement('div');
                         bar.id = 'client-commission-approved-bar';
                         bar.className = 'top-pop-banner top-pop-approved';
-                        bar.innerHTML = `
-                            <div class="top-pop-text">
-                                <strong>Your commissioned work has been approved</strong>
-                                <span>Make part payment of ₦${partAmt.toLocaleString()} for work to commence.</span>
-                            </div>
-                            <div class="top-pop-actions">
-                                <a href="orders.html?pay=${encodeURIComponent(first.id)}" class="top-pop-btn-apply" style="background:#16A34A;color:#fff;text-decoration:none;">Make Part Payment</a>
-                            </div>
-                        `;
+                        bar.innerHTML = isDelivery
+                            ? `
+                                <div class="top-pop-text">
+                                    <strong>Artwork Completed &amp; Delivered</strong>
+                                    <span>Confirm receipt and satisfaction on Orders to initiate escrow release.</span>
+                                </div>
+                                <div class="top-pop-actions">
+                                    <a href="orders.html?order=${encodeURIComponent(first.id)}" class="top-pop-btn-apply" style="background:#16A34A;color:#fff;text-decoration:none;">Confirm Satisfaction</a>
+                                </div>
+                            `
+                            : `
+                                <div class="top-pop-text">
+                                    <strong>${isAccepted ? 'Quotation Accepted — Full Escrow Payment Due' : 'Official Artist Quotation Ready'}</strong>
+                                    <span>Agreed price: ₦${agreedAmt.toLocaleString()}. Full upfront escrow payment required before work starts.</span>
+                                </div>
+                                <div class="top-pop-actions">
+                                    <a href="orders.html?order=${encodeURIComponent(first.id)}" class="top-pop-btn-apply" style="background:#16A34A;color:#fff;text-decoration:none;">${isAccepted ? 'Pay Full Price' : 'Review Quotation'}</a>
+                                </div>
+                            `;
                         container.insertBefore(bar, container.firstChild);
                     }
                 }

@@ -21,6 +21,8 @@ const adminRoutes = require('./routes/adminRoutes');
 const galleryRoutes = require('./routes/galleryRoutes');
 const messageRoutes = require('./routes/messageRoutes');
 const commissionRoutes = require('./routes/commissionRoutes');
+const financeRoutes = require('./routes/financeRoutes');
+const safetyRoutes = require('./routes/safetyRoutes');
 
 // Initialize Express app
 const app = express();
@@ -58,8 +60,12 @@ const authLimiter = rateLimit({
     message: 'Too many authentication attempts, please try again later.'
 });
 
-// Body parser
-app.use(express.json());
+// Body parser (preserve rawBody for payment-provider HMAC webhook verification)
+app.use(express.json({
+    verify: (req, _res, buf) => {
+        req.rawBody = buf;
+    }
+}));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
@@ -78,6 +84,8 @@ app.use('/api/admin', adminRoutes);
 app.use('/api/gallery', galleryRoutes);
 app.use('/api/messages', messageRoutes);
 app.use('/api/commissions', commissionRoutes);
+app.use('/api', financeRoutes);
+app.use('/api', safetyRoutes);
 
 // Health check route
 app.get('/api/health', async (req, res) => {

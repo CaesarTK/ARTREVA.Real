@@ -311,7 +311,7 @@ async function loadAnnouncements() {
                 cache: 'no-store'
             }),
             currentUser.role !== 'artist'
-                ? fetch(`${API_URL}/commissions/my?status=accepted&_t=${Date.now()}`, {
+                ? fetch(`${API_URL}/commissions/my?_t=${Date.now()}`, {
                     headers: { 'Authorization': `Bearer ${token}` },
                     cache: 'no-store'
                 }).catch(() => null)
@@ -321,33 +321,55 @@ async function loadAnnouncements() {
         const data = await safeParseJson(msgRes);
         const announcements = (data.success && Array.isArray(data.announcements)) ? data.announcements : [];
 
-        let unpaidCommissions = [];
+        let actionCommissions = [];
         if (commRes && commRes.ok) {
             const cData = await safeParseJson(commRes);
             if (cData.success && Array.isArray(cData.commissions)) {
-                unpaidCommissions = cData.commissions.filter(c => c.status === 'accepted' && c.payment_status === 'unpaid');
+                actionCommissions = cData.commissions.filter(c => {
+                    const fin = c.financial || {};
+                    const hasPendingQuote = fin.quotation && fin.paymentStatus !== 'confirmed';
+                    const needsDeliveryConfirm = fin.paymentStatus === 'confirmed' && fin.delivery?.deliveredAt && !fin.customerConfirmedAt && fin.disputeStatus !== 'open';
+                    return hasPendingQuote || needsDeliveryConfirm;
+                });
             }
         }
 
-        if (announcements.length === 0 && unpaidCommissions.length === 0) {
+        if (announcements.length === 0 && actionCommissions.length === 0) {
             strip.style.display = 'none';
             strip.innerHTML = '';
             return;
         }
 
-        const commCardsHtml = unpaidCommissions.map(c => {
-            const partAmt = Number(c.part_payment_amount || Math.round((c.agreed_price || c.total_amount || 0) * 0.3));
-            const totalAmt = Number(c.agreed_price || c.total_amount || 0);
+        const commCardsHtml = actionCommissions.map(c => {
+            const fin = c.financial || {};
+            const totalAmt = Number(fin.agreedPriceNgn || fin.quotation?.amountNgn || c.agreed_price || c.total_amount || 0);
+            const isDeliveryConfirm = fin.paymentStatus === 'confirmed' && fin.delivery?.deliveredAt && !fin.customerConfirmedAt;
+            if (isDeliveryConfirm) {
+                return `
+                    <div class="user-announcement-card commission-approved-notice">
+                        <div class="user-announcement-head">
+                            <span class="user-announcement-badge commission-notice">Artwork Delivered</span>
+                            <span class="user-announcement-date">${escapeHtml(c.artist_name || 'Artist')} · ${escapeHtml(c.size)}</span>
+                        </div>
+                        <strong class="user-announcement-title">Your artwork is marked Completed &amp; Delivered</strong>
+                        <p class="user-announcement-body">Inspect the delivery and confirm satisfaction on Orders to initiate escrow release.</p>
+                        <div style="margin-top:0.35rem;">
+                            <a href="orders.html?order=${encodeURIComponent(c.id)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.84rem;padding:0.45rem 0.9rem;">Review &amp; Confirm Satisfaction</a>
+                        </div>
+                    </div>
+                `;
+            }
+            const quoteAccepted = fin.quotation?.status === 'accepted';
             return `
                 <div class="user-announcement-card commission-approved-notice">
                     <div class="user-announcement-head">
-                        <span class="user-announcement-badge commission-notice">Commission Approved</span>
+                        <span class="user-announcement-badge commission-notice">${quoteAccepted ? 'Awaiting Full Escrow Payment' : 'Official Quotation Received'}</span>
                         <span class="user-announcement-date">${escapeHtml(c.artist_name || 'Artist')} · ${escapeHtml(c.size)}</span>
                     </div>
-                    <strong class="user-announcement-title">Your commissioned work has been approved</strong>
-                    <p class="user-announcement-body">Make part payment of <strong>₦${partAmt.toLocaleString()}</strong>${totalAmt > 0 ? ` (30% of ₦${totalAmt.toLocaleString()})` : ''} for work to commence.</p>
+                    <strong class="user-announcement-title">${quoteAccepted ? 'Quotation Accepted — Pay Full Agreed Price' : 'You received an official artist quotation'}</strong>
+                    <p class="user-announcement-body">Agreed total: <strong>₦${totalAmt.toLocaleString()}</strong>. Full upfront escrow payment is required before work begins (no partial payments).</p>
                     <div style="margin-top:0.35rem;">
-                        <a href="orders.html?pay=${encodeURIComponent(c.id)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.84rem;padding:0.45rem 0.9rem;">Make Part Payment (₦${partAmt.toLocaleString()})</a>
+                        <a href="orders.html?order=${encodeURIComponent(c.id)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.84rem;padding:0.45rem 0.9rem;">${quoteAccepted ? `Pay ₦${totalAmt.toLocaleString()} into Escrow` : 'Review & Accept Quotation'}</a>
                     </div>
                 </div>
             `;
@@ -677,17 +699,27 @@ function renderMessages(messages, scrollToBottom) {
                     <div style="font-size:0.8rem;opacity:0.9;">Size: ${escapeHtml(meta.size || '')} · Budget: ${escapeHtml(meta.budget || '')}</div>
                 </div>
             `;
-        } else if (meta?.type === 'commission_approved') {
-            const partAmt = Number(meta.partPaymentAmount || 0);
-            const totalAmt = Number(meta.totalAmount || 0);
+        } else if (meta?.type === 'commission_quote' || meta?.type === 'commission_approved') {
+            const totalAmt = Number(meta.amountNgn || meta.totalAmount || 0);
             const payCta = (!isMine && meta.commissionId)
-                ? `<div style="margin-top:0.55rem;"><a href="orders.html?pay=${encodeURIComponent(meta.commissionId)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.82rem;padding:0.4rem 0.85rem;">Make Part Payment (₦${partAmt.toLocaleString()})</a></div>`
+                ? `<div style="margin-top:0.55rem;"><a href="orders.html?order=${encodeURIComponent(meta.commissionId)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.82rem;padding:0.4rem 0.85rem;">Accept &amp; Pay Full Price (₦${totalAmt.toLocaleString()})</a></div>`
                 : '';
             extraHtml = `
                 <div class="chat-comm-card approved">
-                    <div style="font-weight:700;margin-bottom:0.2rem;">Your commissioned work has been approved</div>
-                    <div style="font-size:0.86rem;">Make part payment of <strong>₦${partAmt.toLocaleString()}</strong>${totalAmt > 0 ? ` (of ₦${totalAmt.toLocaleString()})` : ''} for work to commence.</div>
+                    <div style="font-weight:700;margin-bottom:0.2rem;">Official Artreva Quotation</div>
+                    <div style="font-size:0.86rem;">Full agreed price: <strong>₦${totalAmt.toLocaleString()}</strong> (escrow-protected; partial payments not allowed).</div>
                     ${payCta}
+                </div>
+            `;
+        } else if (meta?.type === 'commission_delivery') {
+            const confirmCta = (!isMine && meta.commissionId)
+                ? `<div style="margin-top:0.55rem;"><a href="orders.html?order=${encodeURIComponent(meta.commissionId)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.82rem;padding:0.4rem 0.85rem;">Confirm Receipt &amp; Satisfaction</a></div>`
+                : '';
+            extraHtml = `
+                <div class="chat-comm-card approved">
+                    <div style="font-weight:700;margin-bottom:0.2rem;">Artwork Completed &amp; Delivered</div>
+                    <div style="font-size:0.86rem;">Confirm receipt and satisfaction on your Orders page to initiate escrow release.</div>
+                    ${confirmCta}
                 </div>
             `;
         }

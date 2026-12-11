@@ -1,6 +1,11 @@
 const path = require('path');
 const crypto = require('crypto');
 const { supabase, supabaseAdmin, isSupabaseConfigured } = require('../config/supabase');
+const {
+  POLICY_VERSION,
+  hasUserAcknowledgedSafety,
+  saveUserSafetyAcknowledgement
+} = require('./safetyController');
 
 const SUGGESTED_AVATARS = new Set([
   '/assets/avatars/avatar-1.jpg',
@@ -14,7 +19,7 @@ const SUGGESTED_AVATARS = new Set([
 // @access  Public
 exports.signup = async (req, res) => {
   try {
-    const { fullName, email, password, confirmPassword } = req.body;
+    const { fullName, email, password, confirmPassword, safetyPolicyAccepted } = req.body;
     const cleanName = String(fullName || '').trim();
     const normalizedEmail = String(email || '').trim().toLowerCase();
 
@@ -23,6 +28,13 @@ exports.signup = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Please provide all required fields'
+      });
+    }
+
+    if (safetyPolicyAccepted === false) {
+      return res.status(400).json({
+        success: false,
+        message: 'You must acknowledge the Artreva Off-Platform Communication & Transaction Policy to create an account'
       });
     }
 
@@ -72,6 +84,12 @@ exports.signup = async (req, res) => {
         role: 'client'
       }, { onConflict: 'id' });
 
+    let safetyAcknowledged = false;
+    if (safetyPolicyAccepted === true) {
+      await saveUserSafetyAcknowledgement(userId, 'signup', { full_name: cleanName });
+      safetyAcknowledged = true;
+    }
+
     // Sign in immediately to return a valid session token
     const { data: signInData } = await supabase.auth.signInWithPassword({
       email: normalizedEmail,
@@ -88,6 +106,8 @@ exports.signup = async (req, res) => {
         email: createdData.user.email || normalizedEmail,
         role: 'client',
         avatarUrl: '',
+        safetyAcknowledged,
+        safetyPolicyVersion: POLICY_VERSION,
         isEmailVerified: true
       }
     });
@@ -157,12 +177,15 @@ exports.signin = async (req, res) => {
       });
     }
 
-    // Get user profile to check role
-    const { data: profile } = await supabaseAdmin
-      .from('user_profiles')
-      .select('role, full_name')
-      .eq('id', data.user.id)
-      .single();
+    // Get user profile & safety acknowledgement status
+    const [{ data: profile }, safetyStatus] = await Promise.all([
+      supabaseAdmin
+        .from('user_profiles')
+        .select('role, full_name')
+        .eq('id', data.user.id)
+        .single(),
+      hasUserAcknowledgedSafety(data.user)
+    ]);
 
     res.status(200).json({
       success: true,
@@ -175,6 +198,8 @@ exports.signin = async (req, res) => {
         avatarUrl: data.user.user_metadata?.avatar_url || '',
         artistActivated: profile?.role === 'artist' || Boolean(data.user.user_metadata?.artist_activated),
         artistApprovalStatus: data.user.user_metadata?.artist_approval_status || '',
+        safetyAcknowledged: safetyStatus.acknowledged,
+        safetyPolicyVersion: safetyStatus.policyVersion,
         isEmailVerified: Boolean(data.user.email_confirmed_at)
       }
     });
@@ -273,12 +298,15 @@ exports.getMe = async (req, res) => {
   try {
     const user = req.user;
 
-    // Get user profile
-    const { data: profile } = await supabaseAdmin
-      .from('user_profiles')
-      .select('role, full_name')
-      .eq('id', user.id)
-      .single();
+    // Get user profile & safety status
+    const [{ data: profile }, safetyStatus] = await Promise.all([
+      supabaseAdmin
+        .from('user_profiles')
+        .select('role, full_name')
+        .eq('id', user.id)
+        .single(),
+      hasUserAcknowledgedSafety(user)
+    ]);
 
     res.status(200).json({
       success: true,
@@ -290,6 +318,8 @@ exports.getMe = async (req, res) => {
         avatarUrl: user.user_metadata?.avatar_url || '',
         artistActivated: profile?.role === 'artist' || Boolean(user.user_metadata?.artist_activated),
         artistApprovalStatus: user.user_metadata?.artist_approval_status || '',
+        safetyAcknowledged: safetyStatus.acknowledged,
+        safetyPolicyVersion: safetyStatus.policyVersion,
         isEmailVerified: user.email_confirmed_at ? true : false,
         createdAt: user.created_at
       }
