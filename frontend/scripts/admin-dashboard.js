@@ -31,8 +31,13 @@ document.addEventListener('DOMContentLoaded', () => {
         return;
     }
 
-    // Set admin name in greeting
+    // Set admin name in greeting & header profile
     const adminName = storedAdmin.fullName || (adminEmail ? adminEmail.split('@')[0] : 'Admin');
+    const adminProfileAvatar = document.querySelector('.admin-profile .admin-avatar');
+    const adminProfileName = document.querySelector('.admin-profile span');
+    if (adminProfileAvatar) adminProfileAvatar.textContent = adminName.charAt(0).toUpperCase();
+    if (adminProfileName) adminProfileName.textContent = adminName;
+
     const greetingTitle = document.querySelector('.greeting-title');
     if (greetingTitle) {
         const hour = new Date().getHours();
@@ -41,6 +46,17 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (hour < 18) greeting = 'Good afternoon';
 
         greetingTitle.textContent = `${greeting}, ${adminName.charAt(0).toUpperCase() + adminName.slice(1)}`;
+    }
+
+    const topSearchInput = document.querySelector('.search-box input[type="search"]');
+    if (topSearchInput) {
+        topSearchInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                const q = topSearchInput.value.trim();
+                window.location.href = q ? `admin-artists.html?search=${encodeURIComponent(q)}` : 'admin-artists.html';
+            }
+        });
     }
 
     loadDashboardOverview();
@@ -134,7 +150,29 @@ document.addEventListener('DOMContentLoaded', () => {
             window.location.href = 'admin-artists.html';
         });
     }
+
+    const messagesItem = document.querySelectorAll('.attention-item')[2];
+    if (messagesItem) {
+        messagesItem.addEventListener('click', (e) => {
+            e.preventDefault();
+            window.location.href = 'admin-messages.html';
+        });
+    }
 });
+
+function showDashboardBanner(message) {
+    const container = document.querySelector('.dashboard-content');
+    if (!container) return;
+    let banner = document.getElementById('admin-dashboard-banner');
+    if (!banner) {
+        banner = document.createElement('div');
+        banner.id = 'admin-dashboard-banner';
+        banner.style.cssText = 'margin-bottom:1rem;padding:0.8rem 1rem;border-radius:10px;background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;font-size:0.9rem;font-weight:500;';
+        container.insertBefore(banner, container.firstChild);
+    }
+    banner.textContent = message;
+    banner.style.display = 'block';
+}
 
 async function loadDashboardOverview() {
     const adminToken = getAdminToken();
@@ -163,44 +201,57 @@ async function loadDashboardOverview() {
         const statsData = await statsRes.json().catch(() => ({}));
         const appsData = await appsRes.json().catch(() => ({}));
 
+        if (!statsRes.ok && !appsRes.ok) {
+            showDashboardBanner(statsData.message || appsData.message || 'Unable to load dashboard overview.');
+            return;
+        }
+
+        const stats = statsData.stats || {};
         const applications = appsData.success && Array.isArray(appsData.applications) ? appsData.applications : [];
-        const approvedCount = applications.filter(a => a.application_status === 'approved').length;
-        const pendingCount = statsData.stats?.pendingApplications ?? applications.filter(a => a.application_status === 'pending').length;
-        const rejectedCount = applications.filter(a => a.application_status === 'rejected').length;
-        const totalArtistsCount = statsData.stats?.totalArtists ?? approvedCount;
+        const approvedCount = stats.approvedArtists ?? stats.totalArtists ?? applications.filter(a => a.application_status === 'approved').length;
+        const pendingCount = stats.pendingApplications ?? applications.filter(a => a.application_status === 'pending').length;
+        const rejectedCount = stats.rejectedApplications ?? applications.filter(a => a.application_status === 'rejected').length;
+        const totalApplicationsCount = stats.totalApplications ?? appsData.totalApplications ?? applications.length;
 
         // Update 4 stat cards
         const statValues = document.querySelectorAll('.stats-grid .stat-value');
         if (statValues.length >= 4) {
-            statValues[0].textContent = String(applications.length || totalArtistsCount);
+            statValues[0].textContent = String(totalApplicationsCount);
             statValues[1].textContent = String(approvedCount);
             statValues[2].textContent = String(pendingCount);
             statValues[3].textContent = String(rejectedCount);
         }
 
-        // Update "pending applications" count in Needs attention
-        const pendingBadge = document.querySelectorAll('.attention-item .attention-content strong')[1];
-        if (pendingBadge) {
-            pendingBadge.textContent = String(pendingCount);
+        // Update "Needs attention" counters
+        const attentionStrong = document.querySelectorAll('.attention-item .attention-content strong');
+        if (attentionStrong[0] && typeof stats.openReportsCount === 'number') {
+            attentionStrong[0].textContent = String(stats.openReportsCount);
+        }
+        if (attentionStrong[1]) {
+            attentionStrong[1].textContent = String(pendingCount);
+        }
+        if (attentionStrong[2] && typeof stats.unreadMessages === 'number') {
+            attentionStrong[2].textContent = String(stats.unreadMessages);
         }
 
-        // Update "artist/safety reports" count in Needs attention
-        try {
-            const safRes = await fetch(`${API_URL}/admin/safety/reports?_t=${Date.now()}`, {
-                headers: { 'Authorization': `Bearer ${adminToken}` },
-                cache: 'no-store'
-            });
-            if (safRes.ok) {
-                const safData = await safRes.json().catch(() => ({}));
-                const openReports = Array.isArray(safData.reports)
-                    ? safData.reports.filter(r => r.status === 'pending_review' || r.status === 'investigating').length
-                    : 0;
-                const reportsBadge = document.querySelectorAll('.attention-item .attention-content strong')[0];
-                if (reportsBadge) {
-                    reportsBadge.textContent = String(openReports);
+        // Refresh "artist/safety reports" count directly if stats didn't include it
+        if (typeof stats.openReportsCount !== 'number') {
+            try {
+                const safRes = await fetch(`${API_URL}/admin/safety/reports?_t=${Date.now()}`, {
+                    headers: { 'Authorization': `Bearer ${adminToken}` },
+                    cache: 'no-store'
+                });
+                if (safRes.ok) {
+                    const safData = await safRes.json().catch(() => ({}));
+                    const openReports = Array.isArray(safData.reports)
+                        ? safData.reports.filter(r => r.status === 'pending_review' || r.status === 'investigating').length
+                        : 0;
+                    if (attentionStrong[0]) {
+                        attentionStrong[0].textContent = String(openReports);
+                    }
                 }
-            }
-        } catch (_e) {}
+            } catch (_e) {}
+        }
 
         // Populate Recent activity
         const activityList = document.querySelector('.activity-list');
@@ -224,6 +275,7 @@ async function loadDashboardOverview() {
         }
     } catch (error) {
         console.error('Error loading dashboard stats:', error);
+        showDashboardBanner('Unable to load dashboard statistics right now.');
     }
 }
 

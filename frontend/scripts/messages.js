@@ -352,7 +352,7 @@ async function loadAnnouncements() {
                             <span class="user-announcement-date">${escapeHtml(c.artist_name || 'Artist')} · ${escapeHtml(c.size)}</span>
                         </div>
                         <strong class="user-announcement-title">Your artwork is marked Completed &amp; Delivered</strong>
-                        <p class="user-announcement-body">Inspect the delivery and confirm satisfaction on Orders to initiate escrow release.</p>
+                        <p class="user-announcement-body">Inspect the delivery and confirm satisfaction on Orders to complete the order and unlock artist payout.</p>
                         <div style="margin-top:0.35rem;">
                             <a href="orders.html?order=${encodeURIComponent(c.id)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.84rem;padding:0.45rem 0.9rem;">Review &amp; Confirm Satisfaction</a>
                         </div>
@@ -363,13 +363,13 @@ async function loadAnnouncements() {
             return `
                 <div class="user-announcement-card commission-approved-notice">
                     <div class="user-announcement-head">
-                        <span class="user-announcement-badge commission-notice">${quoteAccepted ? 'Awaiting Full Escrow Payment' : 'Official Quotation Received'}</span>
+                        <span class="user-announcement-badge commission-notice">${quoteAccepted ? 'Awaiting Paystack Payment' : 'Official Quotation Received'}</span>
                         <span class="user-announcement-date">${escapeHtml(c.artist_name || 'Artist')} · ${escapeHtml(c.size)}</span>
                     </div>
                     <strong class="user-announcement-title">${quoteAccepted ? 'Quotation Accepted — Pay Full Agreed Price' : 'You received an official artist quotation'}</strong>
-                    <p class="user-announcement-body">Agreed total: <strong>₦${totalAmt.toLocaleString()}</strong>. Full upfront escrow payment is required before work begins (no partial payments).</p>
+                    <p class="user-announcement-body">Agreed total: <strong>₦${totalAmt.toLocaleString()}</strong>. Full upfront payment via Paystack Checkout is required before work begins (no partial payments).</p>
                     <div style="margin-top:0.35rem;">
-                        <a href="orders.html?order=${encodeURIComponent(c.id)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.84rem;padding:0.45rem 0.9rem;">${quoteAccepted ? `Pay ₦${totalAmt.toLocaleString()} into Escrow` : 'Review & Accept Quotation'}</a>
+                        <a href="orders.html?order=${encodeURIComponent(c.id)}" class="btn-card-primary" style="display:inline-flex;text-decoration:none;font-size:0.84rem;padding:0.45rem 0.9rem;">${quoteAccepted ? `Pay ₦${totalAmt.toLocaleString()} via Paystack` : 'Review & Accept Quotation'}</a>
                     </div>
                 </div>
             `;
@@ -707,7 +707,7 @@ function renderMessages(messages, scrollToBottom) {
             extraHtml = `
                 <div class="chat-comm-card approved">
                     <div style="font-weight:700;margin-bottom:0.2rem;">Official Artreva Quotation</div>
-                    <div style="font-size:0.86rem;">Full agreed price: <strong>₦${totalAmt.toLocaleString()}</strong> (escrow-protected; partial payments not allowed).</div>
+                    <div style="font-size:0.86rem;">Full agreed price: <strong>₦${totalAmt.toLocaleString()}</strong> (paid via Paystack Checkout; partial payments not allowed).</div>
                     ${payCta}
                 </div>
             `;
@@ -718,7 +718,7 @@ function renderMessages(messages, scrollToBottom) {
             extraHtml = `
                 <div class="chat-comm-card approved">
                     <div style="font-weight:700;margin-bottom:0.2rem;">Artwork Completed &amp; Delivered</div>
-                    <div style="font-size:0.86rem;">Confirm receipt and satisfaction on your Orders page to initiate escrow release.</div>
+                    <div style="font-size:0.86rem;">Confirm receipt and satisfaction on your Orders page to complete the order and credit artist earnings.</div>
                     ${confirmCta}
                 </div>
             `;

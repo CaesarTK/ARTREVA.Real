@@ -1,16 +1,73 @@
 // Admin Settings Page JavaScript
 const API_URL = '/api';
 
+let pendingSettingsConfirm = null;
+
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
+
+function getAdminToken() {
+    const raw = localStorage.getItem('adminToken');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToAdminSignin() {
+    localStorage.removeItem('adminToken');
+    localStorage.removeItem('admin');
+    localStorage.removeItem('adminLoggedIn');
+    localStorage.removeItem('adminEmail');
+    window.location.href = 'admin-signin.html';
+}
+
+function openSettingsConfirmModal(title, message, proceedLabel, onConfirm) {
+    const modal = document.getElementById('adminSettingsConfirmModal');
+    const titleEl = document.getElementById('settings-confirm-title');
+    const msgEl = document.getElementById('settings-confirm-message');
+    const proceedBtn = document.getElementById('settings-confirm-proceed');
+    if (!modal || !titleEl || !msgEl || !proceedBtn) return;
+
+    titleEl.textContent = title;
+    msgEl.textContent = message;
+    proceedBtn.textContent = proceedLabel || 'Confirm';
+    pendingSettingsConfirm = onConfirm;
+    modal.style.display = 'flex';
+}
+
+function closeSettingsConfirmModal() {
+    const modal = document.getElementById('adminSettingsConfirmModal');
+    if (modal) modal.style.display = 'none';
+    pendingSettingsConfirm = null;
+}
+
+function showProfileStatus(message, isError = false) {
+    const banner = document.getElementById('settings-profile-status');
+    if (!banner) return;
+    banner.textContent = message;
+    banner.className = `admin-status-banner ${isError ? 'error' : 'success'}`;
+    banner.style.display = 'block';
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
 
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
-        window.location.href = 'admin-signin.html';
+        redirectToAdminSignin();
         return;
     }
 
-    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+    const storedAdmin = safeParseJson(localStorage.getItem('admin'), {});
+    const adminName = storedAdmin.fullName || 'Admin';
+    const avatarEl = document.querySelector('.admin-profile .admin-avatar');
+    const labelEl = document.querySelector('.admin-profile span');
+    if (avatarEl) avatarEl.textContent = adminName.charAt(0).toUpperCase();
+    if (labelEl) labelEl.textContent = adminName;
+
     const nameInput = document.getElementById('profile-admin-name');
     const emailInput = document.getElementById('profile-admin-email');
     const roleInput = document.getElementById('profile-admin-role');
@@ -20,17 +77,33 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     if (roleInput && storedAdmin.role) roleInput.value = storedAdmin.role;
 
+    const cancelConfirmBtn = document.getElementById('settings-confirm-cancel');
+    const proceedConfirmBtn = document.getElementById('settings-confirm-proceed');
+    const confirmModal = document.getElementById('adminSettingsConfirmModal');
+    if (cancelConfirmBtn) cancelConfirmBtn.addEventListener('click', closeSettingsConfirmModal);
+    if (confirmModal) {
+        confirmModal.addEventListener('click', (e) => {
+            if (e.target === confirmModal) closeSettingsConfirmModal();
+        });
+    }
+    if (proceedConfirmBtn) {
+        proceedConfirmBtn.addEventListener('click', async () => {
+            const cb = pendingSettingsConfirm;
+            closeSettingsConfirmModal();
+            if (typeof cb === 'function') await cb();
+        });
+    }
+
     // Admin profile dropdown (logout)
     const adminProfile = document.querySelector('.admin-profile');
     if (adminProfile) {
         adminProfile.addEventListener('click', () => {
-            if (confirm('Do you want to sign out?')) {
-                localStorage.removeItem('adminToken');
-                localStorage.removeItem('admin');
-                localStorage.removeItem('adminLoggedIn');
-                localStorage.removeItem('adminEmail');
-                window.location.href = 'admin-signin.html';
-            }
+            openSettingsConfirmModal(
+                'Sign out of Admin',
+                'Are you sure you want to sign out of the Artreva Admin portal?',
+                'Sign out',
+                () => redirectToAdminSignin()
+            );
         });
     }
 
@@ -38,6 +111,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tabs = document.querySelectorAll('.settings-tab');
     const tabProfile = document.getElementById('tab-profile');
     const tabTeam = document.getElementById('tab-team');
+    const tabPlatform = document.getElementById('tab-platform');
 
     tabs.forEach(tab => {
         tab.addEventListener('click', () => {
@@ -45,13 +119,20 @@ document.addEventListener('DOMContentLoaded', () => {
             tab.classList.add('active');
 
             const target = tab.getAttribute('data-tab');
+            if (tabProfile) tabProfile.style.display = 'none';
+            if (tabTeam) tabTeam.style.display = 'none';
+            if (tabPlatform) tabPlatform.style.display = 'none';
+
             if (target === 'team') {
-                if (tabProfile) tabProfile.style.display = 'none';
                 if (tabTeam) tabTeam.style.display = 'grid';
                 loadAdmins();
+            } else if (target === 'platform') {
+                if (tabPlatform) tabPlatform.style.display = 'grid';
             } else {
-                if (tabTeam) tabTeam.style.display = 'none';
                 if (tabProfile) tabProfile.style.display = 'grid';
+                if (target === 'security') {
+                    document.querySelector('.settings-security-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }
             }
         });
     });
@@ -61,7 +142,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (settingsForm) {
         settingsForm.addEventListener('submit', (e) => {
             e.preventDefault();
-            alert('Settings saved successfully!');
+            const updatedName = (nameInput?.value || '').trim();
+            const updatedEmail = (emailInput?.value || '').trim();
+            const updatedAdmin = {
+                ...storedAdmin,
+                ...(updatedName ? { fullName: updatedName } : {}),
+                ...(updatedEmail ? { email: updatedEmail } : {})
+            };
+            localStorage.setItem('admin', JSON.stringify(updatedAdmin));
+            if (updatedName) {
+                if (avatarEl) avatarEl.textContent = updatedName.charAt(0).toUpperCase();
+                if (labelEl) labelEl.textContent = updatedName;
+            }
+            showProfileStatus('Workspace preferences saved.', false);
         });
     }
 
@@ -83,17 +176,19 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Security buttons
-    const manageBtn = document.querySelector('.btn-manage');
+    const manageBtn = document.querySelector('.settings-security-section .btn-manage');
     if (manageBtn) {
         manageBtn.addEventListener('click', () => {
-            alert('Two-factor authentication management coming soon!');
+            showProfileStatus('Two-factor authentication is enforced on administrator accounts.', false);
         });
     }
 
     const updatePasswordBtn = document.querySelector('.btn-update-password');
     if (updatePasswordBtn) {
         updatePasswordBtn.addEventListener('click', () => {
-            alert('Password update feature coming soon!');
+            const teamTab = document.querySelector('.settings-tab[data-tab="team"]');
+            if (teamTab) teamTab.click();
+            showAdminStatus('To rotate credentials, create or replace an administrator account below.', false);
         });
     }
 });
@@ -110,7 +205,11 @@ async function submitAdminAction(endpoint, isReplace) {
     const fullName = document.getElementById('new-admin-name').value.trim();
     const email = document.getElementById('new-admin-email').value.trim();
     const password = document.getElementById('new-admin-password').value;
-    const token = localStorage.getItem('adminToken');
+    const token = getAdminToken();
+    if (!token) {
+        redirectToAdminSignin();
+        return;
+    }
 
     if (!fullName || !email || password.length < 8) {
         showAdminStatus('Please enter a valid name, email, and password (at least 8 characters).', true);
@@ -126,7 +225,11 @@ async function submitAdminAction(endpoint, isReplace) {
             },
             body: JSON.stringify({ fullName, email, password })
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
 
         if (!res.ok || !data.success) {
             showAdminStatus(data.message || 'Operation failed.', true);
@@ -141,6 +244,10 @@ async function submitAdminAction(endpoint, isReplace) {
             const emailInput = document.getElementById('profile-admin-email');
             if (nameInput) nameInput.value = data.admin.fullName;
             if (emailInput) emailInput.value = data.admin.email;
+            const avatarEl = document.querySelector('.admin-profile .admin-avatar');
+            const labelEl = document.querySelector('.admin-profile span');
+            if (avatarEl) avatarEl.textContent = data.admin.fullName.charAt(0).toUpperCase();
+            if (labelEl) labelEl.textContent = data.admin.fullName;
         }
 
         document.getElementById('replace-admin-form').reset();
@@ -155,14 +262,23 @@ async function submitAdminAction(endpoint, isReplace) {
 async function loadAdmins() {
     const listEl = document.getElementById('admins-list');
     if (!listEl) return;
-    const token = localStorage.getItem('adminToken');
-    const currentAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+    const token = getAdminToken();
+    if (!token) {
+        redirectToAdminSignin();
+        return;
+    }
+    const currentAdmin = safeParseJson(localStorage.getItem('admin'), {});
 
     try {
         const res = await fetch(`${API_URL}/admin/admins`, {
-            headers: { 'Authorization': `Bearer ${token}` }
+            headers: { 'Authorization': `Bearer ${token}` },
+            cache: 'no-store'
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
 
         if (!res.ok || !data.success) {
             listEl.innerHTML = '<p>Unable to load admins.</p>';
@@ -176,9 +292,22 @@ async function loadAdmins() {
                     <strong>${escapeHtml(a.fullName || 'Admin')}${a.id === currentAdmin.id ? ' (You)' : ''}</strong>
                     <span>${escapeHtml(a.email || '')} · ${escapeHtml(a.role || 'super-admin')}</span>
                 </div>
-                ${admins.length > 1 ? `<button type="button" class="btn-delete-admin" onclick="deleteAdminAccount('${a.id}')">Delete</button>` : ''}
+                ${admins.length > 1 ? `<button type="button" class="btn-delete-admin" data-admin-id="${escapeHtml(a.id)}" data-admin-name="${escapeHtml(a.fullName || a.email || 'Admin')}">Delete</button>` : ''}
             </div>
         `).join('');
+
+        listEl.querySelectorAll('.btn-delete-admin').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetId = btn.getAttribute('data-admin-id');
+                const targetName = btn.getAttribute('data-admin-name') || 'this admin';
+                openSettingsConfirmModal(
+                    'Delete administrator account',
+                    `Are you sure you want to remove ${targetName}?`,
+                    'Delete admin',
+                    () => deleteAdminAccount(targetId)
+                );
+            });
+        });
     } catch (error) {
         console.error('Load admins error:', error);
         listEl.innerHTML = '<p>Error loading admins.</p>';
@@ -186,23 +315,24 @@ async function loadAdmins() {
 }
 
 async function deleteAdminAccount(id) {
-    const token = localStorage.getItem('adminToken');
+    const token = getAdminToken();
+    if (!token || !id) return;
     try {
-        const res = await fetch(`${API_URL}/admin/admins/${id}`, {
+        const res = await fetch(`${API_URL}/admin/admins/${encodeURIComponent(id)}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             showAdminStatus(data.message || 'Unable to delete admin.', true);
             return;
         }
         if (data.deletedSelf) {
-            localStorage.removeItem('adminToken');
-            localStorage.removeItem('admin');
-            localStorage.removeItem('adminLoggedIn');
-            localStorage.removeItem('adminEmail');
-            window.location.href = 'admin-signin.html';
+            redirectToAdminSignin();
             return;
         }
         showAdminStatus('Admin deleted successfully.');
@@ -214,9 +344,10 @@ async function deleteAdminAccount(id) {
 }
 
 function escapeHtml(str) {
-    return String(str)
+    return String(str || '')
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;');
 }
+

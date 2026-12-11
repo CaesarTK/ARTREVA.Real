@@ -6,12 +6,34 @@ let selectedAvatarChoice = '';
 let pendingAvatarFile = null;
 let infoConfirmCallback = null;
 
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
+
+function getCleanToken() {
+    const raw = localStorage.getItem('token');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToSignin(noticeMessage = '') {
+    try {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        if (noticeMessage) sessionStorage.setItem('authNotice', noticeMessage);
+    } catch (_e) {}
+    window.location.replace('signin.html');
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
-    const token = localStorage.getItem('token');
-    currentUser = JSON.parse(localStorage.getItem('user') || '{}');
+    const token = getCleanToken();
+    currentUser = safeParseJson(localStorage.getItem('user'), {});
 
     if (!token) {
-        window.location.href = 'signin.html';
+        redirectToSignin();
         return;
     }
 
@@ -23,18 +45,19 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 async function syncUserFromServer() {
-    const token = localStorage.getItem('token');
+    const token = getCleanToken();
+    if (!token) return;
     try {
         const res = await fetch(`${API_URL}/auth/me?_t=${Date.now()}`, {
             headers: { 'Authorization': `Bearer ${token}` },
             cache: 'no-store'
         });
-        if (res.status === 401) {
-            window.location.href = 'signin.html';
+        const data = await res.json().catch(() => ({}));
+        if (res.status === 401 || res.status === 403) {
+            redirectToSignin(data.message || 'Your session expired. Please sign in again.');
             return;
         }
-        const data = await res.json();
-        if (data.success && data.user) {
+        if (res.ok && data.success && data.user) {
             currentUser = { ...currentUser, ...data.user };
             localStorage.setItem('user', JSON.stringify(currentUser));
             renderUserHeader();
@@ -116,7 +139,7 @@ function bindActions() {
         helpBtn.addEventListener('click', () => {
             openInfoModal(
                 'Artreva Help Center',
-                'Browse verified artists from Explore, message any artist directly from Messages, and submit custom commission requests with reference images. Payments are held securely until you approve your artwork.'
+                'Browse verified artists from Explore, message any artist directly from Messages, and submit custom commission requests with reference images. Agreed commission prices are paid through Paystack Checkout and cleared after delivery confirmation.'
             );
         });
     }
@@ -214,9 +237,12 @@ function initEditProfileModal() {
     if (form) {
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const token = localStorage.getItem('token');
+            const token = getCleanToken();
             const saveBtn = document.getElementById('save-account-profile-btn');
-            if (!token) return;
+            if (!token) {
+                redirectToSignin('Please sign in again.');
+                return;
+            }
 
             if (saveBtn) {
                 saveBtn.disabled = true;
@@ -234,7 +260,11 @@ function initEditProfileModal() {
                         headers: { 'Authorization': `Bearer ${token}` },
                         body: fd
                     });
-                    const upData = await upRes.json();
+                    const upData = await upRes.json().catch(() => ({}));
+                    if (upRes.status === 401 || upRes.status === 403) {
+                        redirectToSignin(upData.message || 'Your session expired.');
+                        return;
+                    }
                     if (!upRes.ok || !upData.success) {
                         throw new Error(upData.message || 'Unable to upload profile image');
                     }
@@ -253,7 +283,11 @@ function initEditProfileModal() {
                         avatarUrl: finalAvatarUrl
                     })
                 });
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+                if (res.status === 401 || res.status === 403) {
+                    redirectToSignin(data.message || 'Your session expired.');
+                    return;
+                }
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Unable to update profile');
                 }

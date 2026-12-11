@@ -26,14 +26,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const remember = document.getElementById('remember').checked;
             const submitBtn = adminForm.querySelector('button[type="submit"]');
 
-            const errorBox = document.getElementById('admin-login-error');
+            let errorBox = document.getElementById('admin-login-error');
             const showError = (msg) => {
-                if (errorBox) {
-                    errorBox.textContent = msg;
-                    errorBox.style.display = 'block';
-                } else {
-                    alert(msg);
+                if (!errorBox) {
+                    errorBox = document.createElement('div');
+                    errorBox.id = 'admin-login-error';
+                    errorBox.style.cssText = 'margin-bottom:1rem;padding:0.75rem 1rem;border-radius:10px;background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;font-size:0.9rem;';
+                    adminForm.insertBefore(errorBox, adminForm.firstChild);
                 }
+                errorBox.textContent = msg;
+                errorBox.style.display = 'block';
             };
             if (errorBox) errorBox.style.display = 'none';
 

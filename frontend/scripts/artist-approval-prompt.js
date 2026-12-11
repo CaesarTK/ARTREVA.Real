@@ -255,11 +255,23 @@
             currentUser = JSON.parse(localStorage.getItem('user') || '{}');
         } catch (_e) {}
 
+        const path = window.location.pathname;
         try {
             const meRes = await fetch('/api/auth/me?_t=' + Date.now(), {
                 cache: 'no-store',
                 headers: { 'Authorization': `Bearer ${token}` }
             });
+            if (meRes.status === 401 || meRes.status === 403) {
+                const errData = await meRes.json().catch(() => ({}));
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                const isProtectedPage = path.endsWith('orders.html') || path.endsWith('messages.html') || path.endsWith('account.html');
+                if (isProtectedPage) {
+                    if (errData.message) sessionStorage.setItem('authNotice', errData.message);
+                    window.location.replace('signin.html');
+                }
+                return;
+            }
             if (meRes.ok) {
                 const meData = await meRes.json().catch(() => ({}));
                 if (meData.success && meData.user) {
@@ -269,7 +281,6 @@
             }
         } catch (_err) {}
 
-        const path = window.location.pathname;
         const noArtistRedirect = new URLSearchParams(window.location.search).get('noArtistRedirect') === '1';
         if (currentUser.role === 'artist') {
             if ((path.endsWith('client-dashboard.html') || path.endsWith('orders.html')) && !noArtistRedirect && currentUser.hasArtistProfile !== false) {
@@ -325,7 +336,7 @@
             }
         } catch (_err) {}
 
-        // Also check for commissions needing customer quotation acceptance, full escrow payment, or delivery confirmation
+        // Also check for commissions needing customer quotation acceptance, full Paystack payment, or delivery confirmation
         try {
             const commRes = await fetch('/api/commissions/my?_t=' + Date.now(), {
                 cache: 'no-store',
@@ -367,7 +378,7 @@
                             ? `
                                 <div class="top-pop-text">
                                     <strong>Artwork Completed &amp; Delivered</strong>
-                                    <span>Confirm receipt and satisfaction on Orders to initiate escrow release.</span>
+                                    <span>Confirm receipt and satisfaction on Orders to complete the order and unlock artist payout.</span>
                                 </div>
                                 <div class="top-pop-actions">
                                     <a href="orders.html?order=${encodeURIComponent(first.id)}" class="top-pop-btn-apply" style="background:#16A34A;color:#fff;text-decoration:none;">Confirm Satisfaction</a>
@@ -375,8 +386,8 @@
                             `
                             : `
                                 <div class="top-pop-text">
-                                    <strong>${isAccepted ? 'Quotation Accepted — Full Escrow Payment Due' : 'Official Artist Quotation Ready'}</strong>
-                                    <span>Agreed price: ₦${agreedAmt.toLocaleString()}. Full upfront escrow payment required before work starts.</span>
+                                    <strong>${isAccepted ? 'Quotation Accepted — Paystack Payment Due' : 'Official Artist Quotation Ready'}</strong>
+                                    <span>Agreed price: ₦${agreedAmt.toLocaleString()}. Full upfront payment via Paystack Checkout required before work starts.</span>
                                 </div>
                                 <div class="top-pop-actions">
                                     <a href="orders.html?order=${encodeURIComponent(first.id)}" class="top-pop-btn-apply" style="background:#16A34A;color:#fff;text-decoration:none;">${isAccepted ? 'Pay Full Price' : 'Review Quotation'}</a>

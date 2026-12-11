@@ -39,13 +39,16 @@ exports.protect = async (req, res, next) => {
     }
 
     // Also enforce status from user_profiles / artists for existing sessions
-    const [{ data: prof }, { data: art }] = await Promise.all([
+    const [{ data: prof }, { data: artRows }] = await Promise.all([
       supabaseAdmin.from('user_profiles').select('*').eq('id', user.id).single(),
-      supabaseAdmin.from('artists').select('*').eq('user_id', user.id).single()
+      supabaseAdmin.from('artists').select('*').eq('user_id', user.id).limit(10)
     ]);
+    const suspendedArtist = (artRows || []).find(
+      a => a.account_status === 'suspended' || a.account_status === 'deactivated'
+    );
     const secondaryStatus = prof?.status === 'suspended' || prof?.status === 'deactivated'
       ? prof.status
-      : (art?.account_status === 'suspended' || art?.account_status === 'deactivated' ? art.account_status : null);
+      : (suspendedArtist ? suspendedArtist.account_status : null);
 
     if (secondaryStatus) {
       return res.status(403).json({
@@ -132,18 +135,45 @@ exports.restrictTo = (...roles) => {
       // Get user profile to check role
       const { data: profile } = await supabaseAdmin
         .from('user_profiles')
-        .select('role')
+        .select('role, full_name')
         .eq('id', req.user.id)
         .single();
 
-      if (!profile || !roles.includes(profile.role)) {
-        return res.status(403).json({
-          success: false,
-          message: 'You do not have permission to perform this action.'
-        });
+      if (profile && roles.includes(profile.role)) {
+        return next();
       }
 
-      next();
+      // Recover seamlessly if user is an activated or approved artist whose user_profiles row was out of sync
+      if (roles.includes('artist')) {
+        const meta = req.user.user_metadata || {};
+        if (meta.artist_approval_status !== 'declined') {
+          const { data: artistRows } = await supabaseAdmin
+            .from('artists')
+            .select('id, application_status, is_available, account_name, created_at')
+            .eq('user_id', req.user.id)
+            .order('created_at', { ascending: false });
+
+          const rows = Array.isArray(artistRows) ? artistRows : [];
+          const approvedArtist = rows.find(a => a.application_status === 'approved');
+          const hasApprovedAccess =
+            meta.artist_activated === true ||
+            (approvedArtist && approvedArtist.is_available !== false && meta.artist_approval_status !== 'pending');
+
+          if (hasApprovedAccess) {
+            const fullName = profile?.full_name || meta.full_name || approvedArtist?.account_name || 'Artist';
+            await supabaseAdmin
+              .from('user_profiles')
+              .upsert({ id: req.user.id, full_name: fullName, role: 'artist' }, { onConflict: 'id' })
+              .catch(() => {});
+            return next();
+          }
+        }
+      }
+
+      return res.status(403).json({
+        success: false,
+        message: 'You do not have permission to perform this action.'
+      });
     } catch (error) {
       console.error('Role restriction error:', error);
       return res.status(403).json({

@@ -14,6 +14,40 @@ const SUGGESTED_AVATARS = new Set([
   '/assets/avatars/avatar-4.jpg'
 ]);
 
+async function findBestArtistForUser(userId) {
+  if (!userId) return null;
+  const { data: rows } = await supabaseAdmin
+    .from('artists')
+    .select('id, application_status, is_available, account_name, created_at')
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) return null;
+  return (
+    list.find(r => r.application_status === 'approved') ||
+    list.find(r => r.application_status === 'pending') ||
+    list[0]
+  );
+}
+
+function resolveUserArtistFlags(user, profile, artistRec) {
+  const meta = user?.user_metadata || {};
+  const isDeclined = meta.artist_approval_status === 'declined';
+  const isPendingPrompt = meta.artist_approval_status === 'pending';
+  const hasApprovedArtist = Boolean(artistRec && artistRec.application_status === 'approved');
+  const artistActivated = !isDeclined && (
+    profile?.role === 'artist' ||
+    Boolean(meta.artist_activated) ||
+    (hasApprovedArtist && artistRec.is_available !== false && !isPendingPrompt)
+  );
+  const role = artistActivated ? 'artist' : (profile?.role || 'client');
+  const approvalStatus = artistActivated
+    ? 'accepted'
+    : (meta.artist_approval_status || (hasApprovedArtist ? 'pending' : ''));
+  return { artistActivated, role, approvalStatus };
+}
+
 // @desc    Register user
 // @route   POST /api/auth/signup
 // @access  Public
@@ -178,32 +212,38 @@ exports.signin = async (req, res) => {
     }
 
     // Get user profile, artist record existence, & safety acknowledgement status
-    const [{ data: profile }, { data: artistRec }, safetyStatus] = await Promise.all([
+    const [{ data: profile }, artistRec, safetyStatus] = await Promise.all([
       supabaseAdmin
         .from('user_profiles')
         .select('role, full_name')
         .eq('id', data.user.id)
         .single(),
-      supabaseAdmin
-        .from('artists')
-        .select('id, application_status')
-        .eq('user_id', data.user.id)
-        .single(),
+      findBestArtistForUser(data.user.id),
       hasUserAcknowledgedSafety(data.user)
     ]);
+
+    const resolvedFlags = resolveUserArtistFlags(data.user, profile, artistRec);
+    const fullName = profile?.full_name || data.user.user_metadata?.full_name || artistRec?.account_name || 'User';
+
+    if (resolvedFlags.artistActivated && profile?.role !== 'artist') {
+      await supabaseAdmin
+        .from('user_profiles')
+        .upsert({ id: data.user.id, full_name: fullName, role: 'artist' }, { onConflict: 'id' })
+        .catch(() => {});
+    }
 
     res.status(200).json({
       success: true,
       token: data.session.access_token,
       user: {
         id: data.user.id,
-        fullName: profile?.full_name || data.user.user_metadata?.full_name || 'User',
+        fullName,
         email: data.user.email,
-        role: profile?.role || 'client',
+        role: resolvedFlags.role,
         avatarUrl: data.user.user_metadata?.avatar_url || '',
         hasArtistProfile: Boolean(artistRec?.id),
-        artistActivated: profile?.role === 'artist' || Boolean(data.user.user_metadata?.artist_activated),
-        artistApprovalStatus: data.user.user_metadata?.artist_approval_status || '',
+        artistActivated: resolvedFlags.artistActivated,
+        artistApprovalStatus: resolvedFlags.approvalStatus,
         safetyAcknowledged: safetyStatus.acknowledged,
         safetyPolicyVersion: safetyStatus.policyVersion,
         isEmailVerified: Boolean(data.user.email_confirmed_at)
@@ -305,31 +345,37 @@ exports.getMe = async (req, res) => {
     const user = req.user;
 
     // Get user profile, artist record existence, & safety status
-    const [{ data: profile }, { data: artistRec }, safetyStatus] = await Promise.all([
+    const [{ data: profile }, artistRec, safetyStatus] = await Promise.all([
       supabaseAdmin
         .from('user_profiles')
         .select('role, full_name')
         .eq('id', user.id)
         .single(),
-      supabaseAdmin
-        .from('artists')
-        .select('id, application_status')
-        .eq('user_id', user.id)
-        .single(),
+      findBestArtistForUser(user.id),
       hasUserAcknowledgedSafety(user)
     ]);
+
+    const resolvedFlags = resolveUserArtistFlags(user, profile, artistRec);
+    const fullName = profile?.full_name || user.user_metadata?.full_name || artistRec?.account_name || 'User';
+
+    if (resolvedFlags.artistActivated && profile?.role !== 'artist') {
+      await supabaseAdmin
+        .from('user_profiles')
+        .upsert({ id: user.id, full_name: fullName, role: 'artist' }, { onConflict: 'id' })
+        .catch(() => {});
+    }
 
     res.status(200).json({
       success: true,
       user: {
         id: user.id,
-        fullName: profile?.full_name || user.user_metadata?.full_name || 'User',
+        fullName,
         email: user.email,
-        role: profile?.role || 'client',
+        role: resolvedFlags.role,
         avatarUrl: user.user_metadata?.avatar_url || '',
         hasArtistProfile: Boolean(artistRec?.id),
-        artistActivated: profile?.role === 'artist' || Boolean(user.user_metadata?.artist_activated),
-        artistApprovalStatus: user.user_metadata?.artist_approval_status || '',
+        artistActivated: resolvedFlags.artistActivated,
+        artistApprovalStatus: resolvedFlags.approvalStatus,
         safetyAcknowledged: safetyStatus.acknowledged,
         safetyPolicyVersion: safetyStatus.policyVersion,
         isEmailVerified: user.email_confirmed_at ? true : false,

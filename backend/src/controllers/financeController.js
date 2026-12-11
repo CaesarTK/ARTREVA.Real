@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { supabaseAdmin } = require('../config/supabase');
-const escrowProvider = require('../services/escrowProvider');
+const paystackService = require('../services/paystackService');
 const ledgerStore = require('../utils/ledgerStore');
 
 const { readJson, writeJson, sanitizeKey } = require('../utils/appStore');
@@ -12,6 +12,15 @@ function parsePositiveNgn(val) {
   const num = Number(val);
   if (!Number.isFinite(num) || num <= 0) return null;
   return Math.round(num);
+}
+
+function getRequestOrigin(req) {
+  const configured = String(process.env.FRONTEND_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return configured;
+  const originHeader = String(req.headers.origin || '').trim().replace(/\/+$/, '');
+  if (/^https?:\/\/.+/i.test(originHeader)) return originHeader;
+  const host = req.get('host');
+  return host ? `${req.protocol || 'http'}://${host}` : '';
 }
 
 async function getOrderAndParticipants(orderId) {
@@ -106,6 +115,276 @@ async function getArtistForUser(userId) {
     .eq('user_id', userId)
     .single();
   return artist || null;
+}
+
+async function resolveClientEmail(req, commission) {
+  const direct = String(req.user?.email || commission?.client_email || '').trim();
+  if (direct && direct.includes('@')) return direct;
+  try {
+    const { data: profile } = await supabaseAdmin
+      .from('user_profiles')
+      .select('email')
+      .eq('id', req.user.id)
+      .single();
+    if (profile?.email) return String(profile.email).trim();
+  } catch (_err) {}
+  return '';
+}
+
+/**
+ * Shared idempotent confirmation handler called by both Paystack webhook
+ * (charge.success) and authenticated redirect verification (/payments/verify/:reference).
+ */
+async function confirmPaystackPayment(paymentRef, paystackTxData, source = 'paystack_webhook') {
+  return ledgerStore.withKeyLock(`pay_confirm_${paymentRef}`, async () => {
+    let targetPayment = null;
+    let alreadyConfirmed = false;
+
+    const txStatus = String(paystackTxData?.status || '').toLowerCase();
+    if (txStatus !== 'success') {
+      return {
+        ok: false,
+        code: 'PAYMENT_NOT_SUCCESSFUL',
+        message: `Paystack transaction status is "${txStatus || 'unknown'}", not success.`
+      };
+    }
+
+    const txCurrency = String(paystackTxData?.currency || 'NGN').toUpperCase();
+    if (txCurrency !== 'NGN') {
+      return {
+        ok: false,
+        code: 'CURRENCY_MISMATCH',
+        message: `Unexpected transaction currency: ${txCurrency}`
+      };
+    }
+
+    await ledgerStore.mutatePayments(async (payments) => {
+      const idx = payments.findIndex(p => p.reference === paymentRef);
+      if (idx === -1) return;
+      const p = payments[idx];
+      if (p.status === 'confirmed') {
+        alreadyConfirmed = true;
+        targetPayment = p;
+        return;
+      }
+
+      // Check if another payment reference for the same order already confirmed
+      const otherConfirmed = payments.find(
+        other => other.orderId === p.orderId && other.status === 'confirmed'
+      );
+      if (otherConfirmed) {
+        alreadyConfirmed = true;
+        targetPayment = otherConfirmed;
+        return;
+      }
+
+      // Paystack returns amounts in kobo (NGN * 100)
+      const expectedKobo = Math.round(Number(p.amountNgn) * 100);
+      const paidKobo = Math.round(Number(paystackTxData?.amount || 0));
+      if (!Number.isFinite(paidKobo) || paidKobo !== expectedKobo) {
+        throw new Error('AMOUNT_MISMATCH');
+      }
+
+      payments[idx] = {
+        ...p,
+        status: 'confirmed',
+        paymentStage: 'Customer payment received',
+        providerName: 'Paystack',
+        paystackTransactionId: paystackTxData?.id || null,
+        paystackChannel: paystackTxData?.channel || null,
+        confirmedVia: source,
+        confirmedAt: paystackTxData?.paid_at || new Date().toISOString()
+      };
+      targetPayment = payments[idx];
+    });
+
+    if (!targetPayment) {
+      return { ok: false, code: 'PAYMENT_NOT_FOUND', message: 'Payment record not found' };
+    }
+    if (alreadyConfirmed) {
+      return { ok: true, duplicate: true, payment: targetPayment };
+    }
+
+    await ledgerStore.mutateEscrows(async (settlements) => {
+      const idx = settlements.findIndex(
+        e => e.paymentReference === targetPayment.reference || e.orderId === targetPayment.orderId
+      );
+      if (idx !== -1) {
+        settlements[idx] = {
+          ...settlements[idx],
+          paymentReference: targetPayment.reference,
+          status: 'pending_earnings',
+          heldAt: new Date().toISOString()
+        };
+      }
+    });
+
+    await ledgerStore.upsertOrderLedger(targetPayment.orderId, (prev) => ({
+      ...prev,
+      paymentReference: targetPayment.reference,
+      paymentStatus: 'confirmed',
+      settlementStatus: 'pending_earnings',
+      escrowStatus: 'held',
+      orderStage: 'Payment Confirmed - Pending Artist Earnings',
+      paymentConfirmedAt: targetPayment.confirmedAt
+    }));
+
+    await syncCommissionRecord(
+      targetPayment.orderId,
+      { status: 'in-progress', payment_status: 'paid' },
+      { status: 'in-progress', payment_status: 'paid' }
+    );
+
+    // Credit Artist Wallet Pending Earnings (not withdrawable until delivery + customer confirmation)
+    await ledgerStore.mutateArtistWallet(
+      targetPayment.artistId,
+      (wallet) => {
+        const alreadyCredited = wallet.transactions.some(
+          t => (t.reference === targetPayment.reference || t.orderId === targetPayment.orderId) &&
+               (t.type === 'order_pending_earning' || t.type === 'escrow_pending_credit')
+        );
+        if (alreadyCredited) return wallet;
+
+        wallet.pendingEarnings += targetPayment.amountNgn;
+        wallet.transactions.unshift({
+          id: crypto.randomUUID(),
+          reference: targetPayment.reference,
+          orderId: targetPayment.orderId,
+          type: 'order_pending_earning',
+          label: `Pending Earnings — Paystack Payment (${targetPayment.clientName || 'Customer'})`,
+          grossAmountNgn: targetPayment.amountNgn,
+          commissionAmountNgn: 0,
+          netAmountNgn: targetPayment.amountNgn,
+          status: 'Pending',
+          createdAt: new Date().toISOString()
+        });
+        return wallet;
+      },
+      { artistUserId: targetPayment.artistUserId, artistName: targetPayment.artistName }
+    );
+
+    await ledgerStore.appendAuditLog({
+      action: 'paystack_payment_confirmed',
+      actorId: source,
+      actorRole: 'provider',
+      orderId: targetPayment.orderId,
+      artistId: targetPayment.artistId,
+      clientId: targetPayment.clientId,
+      reference: targetPayment.reference,
+      amountNgn: targetPayment.amountNgn,
+      details: {
+        paystackTransactionId: targetPayment.paystackTransactionId,
+        channel: targetPayment.paystackChannel,
+        stage: 'Pending artist earnings'
+      }
+    });
+
+    await pushOrderNotification(targetPayment.artistUserId, {
+      id: `pay_conf_art_${targetPayment.reference}`,
+      type: 'payment_confirmed',
+      title: `Payment Received: ₦${Number(targetPayment.amountNgn || 0).toLocaleString()}`,
+      body: `${targetPayment.clientName || 'Customer'} completed payment via Paystack. ₦${Number(targetPayment.amountNgn || 0).toLocaleString()} is in your Pending Earnings while you complete and deliver the artwork.`,
+      commissionId: targetPayment.orderId,
+      created_at: new Date().toISOString()
+    });
+
+    return { ok: true, duplicate: false, payment: targetPayment };
+  });
+}
+
+/**
+ * Shared idempotent transfer settlement helper called by Paystack transfer webhooks
+ * and explicit Paystack /transfer/verify/:reference syncs.
+ */
+async function settlePaystackTransfer(reference, nextStatus, eventData = {}, actorId = 'paystack_webhook') {
+  return ledgerStore.withKeyLock(`transfer_settle_${reference}`, async () => {
+    let updatedWithdrawal = null;
+    let transitionNeeded = false;
+
+    await ledgerStore.mutateWithdrawals(async (withdrawals) => {
+      const idx = withdrawals.findIndex(w => w.reference === reference);
+      if (idx === -1) return;
+      const w = withdrawals[idx];
+      if (w.status === 'Successful' || w.status === 'Failed') {
+        updatedWithdrawal = w;
+        return;
+      }
+      if (w.status !== nextStatus) {
+        transitionNeeded = true;
+      }
+      withdrawals[idx] = {
+        ...w,
+        status: nextStatus,
+        transferCode: eventData.transfer_code || w.transferCode || null,
+        paystackTransferId: eventData.id || w.paystackTransferId || null,
+        failureReason: nextStatus === 'Failed'
+          ? String(eventData.reason || eventData.complete_message || eventData.failure_reason || w.failureReason || 'Transfer failed on Paystack')
+          : '',
+        completedAt: (nextStatus === 'Successful' || nextStatus === 'Failed') ? new Date().toISOString() : null,
+        updatedAt: new Date().toISOString()
+      };
+      updatedWithdrawal = withdrawals[idx];
+    });
+
+    if (!updatedWithdrawal) {
+      return { ok: false, code: 'WITHDRAWAL_NOT_FOUND', message: 'Withdrawal record not found' };
+    }
+
+    if (transitionNeeded && (nextStatus === 'Successful' || nextStatus === 'Failed')) {
+      await ledgerStore.mutateArtistWallet(updatedWithdrawal.artistId, (wallet) => {
+        const alreadySettled = wallet.transactions.some(
+          t => t.reference === updatedWithdrawal.reference &&
+               (t.type === 'withdrawal_completed' || t.type === 'withdrawal_failed_refund')
+        );
+        if (alreadySettled) return wallet;
+
+        wallet.pendingWithdrawalBalance = Math.max(0, (wallet.pendingWithdrawalBalance || 0) - updatedWithdrawal.amountNgn);
+        if (nextStatus === 'Successful') {
+          wallet.totalWithdrawn += updatedWithdrawal.amountNgn;
+          wallet.transactions.unshift({
+            id: crypto.randomUUID(),
+            reference: updatedWithdrawal.reference,
+            type: 'withdrawal_completed',
+            label: `Withdrawal Completed (${updatedWithdrawal.bankAccount?.bankName || 'Bank'})`,
+            grossAmountNgn: updatedWithdrawal.amountNgn,
+            commissionAmountNgn: 0,
+            netAmountNgn: updatedWithdrawal.amountNgn,
+            status: 'Successful',
+            createdAt: new Date().toISOString()
+          });
+        } else {
+          wallet.availableBalance += updatedWithdrawal.amountNgn;
+          wallet.transactions.unshift({
+            id: crypto.randomUUID(),
+            reference: updatedWithdrawal.reference,
+            type: 'withdrawal_failed_refund',
+            label: 'Withdrawal Failed — Funds Returned to Available Balance',
+            grossAmountNgn: updatedWithdrawal.amountNgn,
+            commissionAmountNgn: 0,
+            netAmountNgn: updatedWithdrawal.amountNgn,
+            status: 'Failed',
+            createdAt: new Date().toISOString()
+          });
+        }
+        return wallet;
+      });
+
+      await ledgerStore.appendAuditLog({
+        action: nextStatus === 'Successful' ? 'withdrawal_completed' : 'withdrawal_failed',
+        actorId,
+        actorRole: actorId.startsWith('admin:') ? 'admin' : 'provider',
+        artistId: updatedWithdrawal.artistId,
+        reference: updatedWithdrawal.reference,
+        amountNgn: updatedWithdrawal.amountNgn,
+        details: {
+          transferCode: updatedWithdrawal.transferCode || null,
+          failureReason: updatedWithdrawal.failureReason || ''
+        }
+      });
+    }
+
+    return { ok: true, withdrawal: updatedWithdrawal, transitioned: transitionNeeded };
+  });
 }
 
 // ==================== QUOTATIONS (ARTIST -> CLIENT) ====================
@@ -203,7 +482,7 @@ exports.sendQuotation = async (req, res) => {
       id: `quote_${orderId}_${Date.now()}`,
       type: 'commission_quote',
       title: `Official Quotation Received: ₦${parsedAmount.toLocaleString()}`,
-      body: `${commission.artist_name} sent a quotation of ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}). Open Orders to accept and pay full price upfront into escrow.`,
+      body: `${commission.artist_name} sent a quotation of ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}). Open Orders to accept and pay via Paystack Checkout.`,
       commissionId: orderId,
       amountNgn: parsedAmount,
       created_at: new Date().toISOString()
@@ -212,7 +491,7 @@ exports.sendQuotation = async (req, res) => {
     await msgHelpers.appendDirectMessage({
       senderId: req.user.id,
       recipientId: commission.client_id,
-      content: `Official Quotation Sent: ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}).${cleanScope ? ` Scope: ${cleanScope}` : ''} Open your Orders page to accept this quotation and pay the full agreed price upfront into escrow.`,
+      content: `Official Quotation Sent: ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}).${cleanScope ? ` Scope: ${cleanScope}` : ''} Open your Orders page to accept this quotation and pay the full agreed price via Paystack Checkout.`,
       meta: {
         type: 'commission_quote',
         commissionId: orderId,
@@ -228,7 +507,7 @@ exports.sendQuotation = async (req, res) => {
       sender_name: commission.artist_name,
       type: 'commission_quote',
       title: `Quotation Sent: ₦${parsedAmount.toLocaleString()}`,
-      body: `${commission.artist_name} sent an official quotation of ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}). Open Orders to accept and complete full upfront escrow payment.`,
+      body: `${commission.artist_name} sent an official quotation of ₦${parsedAmount.toLocaleString()} (${cleanTurnaround}). Open Orders to accept and complete Paystack payment.`,
       metadata: {
         commissionId: orderId,
         quotationRef,
@@ -251,7 +530,7 @@ exports.sendQuotation = async (req, res) => {
   }
 };
 
-// @desc    Customer accepts the artist's quotation before making full upfront payment
+// @desc    Customer accepts the artist's quotation before making full upfront Paystack payment
 // @route   POST /api/commissions/:id/accept-quote
 // @access  Private (Client owning the order)
 exports.acceptQuotation = async (req, res) => {
@@ -283,7 +562,7 @@ exports.acceptQuotation = async (req, res) => {
     const updatedLedger = await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
       ...prev,
       agreedPriceNgn: prev.quotation.amountNgn,
-      orderStage: 'Quotation Accepted - Awaiting Full Upfront Payment',
+      orderStage: 'Quotation Accepted - Ready for Paystack Payment',
       quotation: {
         ...prev.quotation,
         status: 'accepted',
@@ -305,7 +584,7 @@ exports.acceptQuotation = async (req, res) => {
 
     res.status(200).json({
       success: true,
-      message: 'Quotation accepted. Proceed to pay the full agreed price upfront into escrow.',
+      message: 'Quotation accepted. Proceed to pay the full agreed price through Paystack Checkout.',
       orderLedger: updatedLedger
     });
   } catch (error) {
@@ -317,14 +596,14 @@ exports.acceptQuotation = async (req, res) => {
   }
 };
 
-// ==================== CUSTOMER FULL UPFRONT CHECKOUT ====================
+// ==================== CUSTOMER PAYSTACK CHECKOUT & VERIFICATION ====================
 
-// @desc    Initialize full upfront escrow payment after customer accepts quotation
+// @desc    Initialize full agreed price Paystack Checkout after customer accepts quotation
 // @route   POST /api/payments/checkout
 // @access  Private (Client owning the order)
-exports.initializeEscrowCheckout = async (req, res) => {
+exports.initializePaystackCheckout = async (req, res) => {
   try {
-    const { orderId, amountNgn, idempotencyKey } = req.body || {};
+    const { orderId, amountNgn } = req.body || {};
     if (!orderId) {
       return res.status(400).json({
         success: false,
@@ -352,49 +631,57 @@ exports.initializeEscrowCheckout = async (req, res) => {
     if (amountNgn !== undefined && amountNgn !== null && Number(amountNgn) !== agreedAmount) {
       return res.status(400).json({
         success: false,
-        message: `Partial or altered payments are not allowed. Full upfront payment required: ₦${agreedAmount.toLocaleString()}.`
+        message: `Partial or altered payments are not allowed. Full agreed payment required: ₦${agreedAmount.toLocaleString()}.`
       });
     }
 
     if (orderLedger.paymentStatus === 'confirmed') {
       return res.status(409).json({
         success: false,
-        message: 'Duplicate payment blocked: this order is already Payment Confirmed.'
+        message: 'Duplicate payment blocked: this order is already confirmed as paid.'
       });
     }
 
-    const settings = await ledgerStore.getSettings();
-    const cleanIdem = String(idempotencyKey || `order_${orderId}_${agreedAmount}`).trim();
-
-    // Prevent duplicate pending checkout with identical idempotency key
     const existingPayments = await ledgerStore.getAllPayments();
-    const existingPending = existingPayments.find(
-      p => p.orderId === String(orderId) && (p.status === 'confirmed' || (p.idempotencyKey === cleanIdem && p.status === 'awaiting_provider_confirmation'))
-    );
-    if (existingPending && existingPending.status === 'confirmed') {
+    const alreadyPaid = existingPayments.find(p => p.orderId === String(orderId) && p.status === 'confirmed');
+    if (alreadyPaid) {
       return res.status(409).json({
         success: false,
         message: 'Payment already confirmed for this order'
       });
     }
 
-    const paymentRef = existingPending?.reference || ledgerStore.generateReference('PAY');
-    const escrowRef = existingPending?.escrowReference || ledgerStore.generateReference('ESC');
+    const clientEmail = await resolveClientEmail(req, commission);
+    if (!clientEmail) {
+      return res.status(400).json({
+        success: false,
+        message: 'A valid customer email address is required for Paystack Checkout'
+      });
+    }
 
-    const providerResult = await escrowProvider.createEscrowHoldIntent({
-      reference: paymentRef,
-      orderId: String(orderId),
-      clientId: req.user.id,
-      clientEmail: req.user.email || commission.client_email || '',
-      artistId: commission.artist_id,
+    const settings = await ledgerStore.getSettings();
+    const paymentRef = ledgerStore.generateReference('PAY');
+    const settlementRef = ledgerStore.generateReference('STL');
+    const origin = getRequestOrigin(req);
+    const callbackUrl = origin ? `${origin}/orders.html?paymentRef=${encodeURIComponent(paymentRef)}` : undefined;
+
+    const paystackRes = await paystackService.initializeTransaction({
+      email: clientEmail,
       amountNgn: agreedAmount,
-      commissionRatePercent: settings.commissionRatePercent,
-      callbackUrl: `${process.env.FRONTEND_URL || ''}/orders.html?paymentRef=${encodeURIComponent(paymentRef)}`
+      reference: paymentRef,
+      callbackUrl,
+      metadata: {
+        orderId: String(orderId),
+        settlementRef,
+        clientId: req.user.id,
+        artistId: commission.artist_id,
+        quotationRef: orderLedger.quotation.reference
+      }
     });
 
-    if (!providerResult.ok) {
+    if (!paystackRes.ok) {
       await ledgerStore.appendAuditLog({
-        action: 'checkout_blocked_provider_unconfigured',
+        action: 'paystack_checkout_failed',
         actorId: req.user.id,
         actorRole: 'client',
         orderId: String(orderId),
@@ -403,521 +690,314 @@ exports.initializeEscrowCheckout = async (req, res) => {
         reference: paymentRef,
         amountNgn: agreedAmount,
         details: {
-          code: providerResult.code,
-          missingEnvVars: providerResult.providerStatus?.missingEnvVars || []
+          code: paystackRes.code,
+          message: paystackRes.message
         }
       });
 
-      return res.status(providerResult.configured ? 502 : 503).json({
+      return res.status(paystackRes.configured ? 502 : 503).json({
         success: false,
-        configured: Boolean(providerResult.configured),
-        code: providerResult.code || 'ESCROW_PROVIDER_ERROR',
-        message: providerResult.message,
-        providerStatus: escrowProvider.getProviderStatus(),
+        configured: Boolean(paystackRes.configured),
+        code: paystackRes.code || 'PAYSTACK_CHECKOUT_ERROR',
+        message: paystackRes.message,
+        providerStatus: paystackService.getProviderStatus(),
         checkoutSummary: {
           orderId: String(orderId),
           agreedAmountNgn: agreedAmount,
           partialPaymentAllowed: false,
-          commissionPercentOnRelease: settings.commissionRatePercent
+          commissionPercentOnCompletion: settings.commissionRatePercent
         }
       });
     }
 
-    if (!existingPending) {
-      await ledgerStore.mutatePayments(async (payments) => {
-        payments.unshift({
-          id: crypto.randomUUID(),
-          reference: paymentRef,
-          escrowReference: escrowRef,
-          idempotencyKey: cleanIdem,
-          orderId: String(orderId),
-          clientId: req.user.id,
-          clientName: commission.client_name,
-          artistId: commission.artist_id,
-          artistUserId: commission.artist_user_id,
-          artistName: commission.artist_name,
-          amountNgn: agreedAmount,
-          currency: 'NGN',
-          paymentType: 'full_upfront',
-          providerName: escrowProvider.getProviderStatus().providerName,
-          providerCheckoutUrl: providerResult.data?.checkout_url || providerResult.data?.authorization_url || null,
-          status: 'awaiting_provider_confirmation',
-          createdAt: new Date().toISOString()
-        });
-      });
+    const checkoutUrl = paystackRes.data.authorizationUrl;
 
-      await ledgerStore.mutateEscrows(async (escrows) => {
-        escrows.unshift({
-          id: crypto.randomUUID(),
-          reference: escrowRef,
-          paymentReference: paymentRef,
-          orderId: String(orderId),
-          clientId: req.user.id,
-          artistId: commission.artist_id,
-          artistUserId: commission.artist_user_id,
-          grossAmountNgn: agreedAmount,
-          commissionRatePercent: null,
-          commissionAmountNgn: 0,
-          artistNetAmountNgn: 0,
-          status: 'awaiting_payment',
-          createdAt: new Date().toISOString()
-        });
-      });
-
-      await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
-        ...prev,
-        paymentReference: paymentRef,
-        escrowReference: escrowRef,
-        paymentStatus: 'pending',
-        orderStage: 'Payment Initiated - Awaiting Escrow Confirmation'
-      }));
-
-      await ledgerStore.appendAuditLog({
-        action: 'escrow_checkout_initialized',
-        actorId: req.user.id,
-        actorRole: 'client',
-        orderId: String(orderId),
-        artistId: commission.artist_id,
-        clientId: req.user.id,
+    await ledgerStore.mutatePayments(async (payments) => {
+      payments.unshift({
+        id: crypto.randomUUID(),
         reference: paymentRef,
-        amountNgn: agreedAmount
+        escrowReference: settlementRef,
+        orderId: String(orderId),
+        clientId: req.user.id,
+        clientName: commission.client_name,
+        artistId: commission.artist_id,
+        artistUserId: commission.artist_user_id,
+        artistName: commission.artist_name,
+        amountNgn: agreedAmount,
+        currency: 'NGN',
+        paymentType: 'full_upfront',
+        paymentStage: 'Checkout initiated',
+        providerName: 'Paystack',
+        providerCheckoutUrl: checkoutUrl,
+        paystackAccessCode: paystackRes.data.accessCode || '',
+        status: 'awaiting_paystack_confirmation',
+        createdAt: new Date().toISOString()
       });
-    }
+    });
+
+    await ledgerStore.mutateEscrows(async (settlements) => {
+      const idx = settlements.findIndex(e => e.orderId === String(orderId) && e.status === 'awaiting_payment');
+      const record = {
+        id: idx !== -1 ? settlements[idx].id : crypto.randomUUID(),
+        reference: settlementRef,
+        paymentReference: paymentRef,
+        orderId: String(orderId),
+        clientId: req.user.id,
+        artistId: commission.artist_id,
+        artistUserId: commission.artist_user_id,
+        grossAmountNgn: agreedAmount,
+        commissionRatePercent: null,
+        commissionAmountNgn: 0,
+        artistNetAmountNgn: 0,
+        status: 'awaiting_payment',
+        createdAt: new Date().toISOString()
+      };
+      if (idx !== -1) settlements[idx] = record;
+      else settlements.unshift(record);
+    });
+
+    await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
+      ...prev,
+      paymentReference: paymentRef,
+      escrowReference: settlementRef,
+      paymentStatus: 'pending',
+      orderStage: 'Paystack Checkout Initiated - Awaiting Confirmation'
+    }));
+
+    await ledgerStore.appendAuditLog({
+      action: 'paystack_checkout_initialized',
+      actorId: req.user.id,
+      actorRole: 'client',
+      orderId: String(orderId),
+      artistId: commission.artist_id,
+      clientId: req.user.id,
+      reference: paymentRef,
+      amountNgn: agreedAmount
+    });
 
     res.status(200).json({
       success: true,
-      message: 'Escrow checkout initialized. Funds will be held by the escrow provider once confirmed.',
+      message: 'Paystack Checkout initialized. Redirecting to Paystack...',
       paymentReference: paymentRef,
-      escrowReference: escrowRef,
       amountNgn: agreedAmount,
-      checkoutUrl: providerResult.data?.checkout_url || providerResult.data?.authorization_url || null,
-      providerData: providerResult.data || {}
+      checkoutUrl,
+      providerData: paystackRes.data
     });
   } catch (error) {
-    console.error('Initialize escrow checkout error:', error);
+    console.error('Initialize Paystack checkout error:', error);
     res.status(500).json({
       success: false,
-      message: 'Unable to initialize escrow payment'
+      message: 'Unable to initialize Paystack checkout'
     });
   }
 };
 
-// ==================== VERIFIED ESCROW PROVIDER WEBHOOK ====================
-
-// @desc    Handle verified server-to-server webhook events from the escrow provider
-// @route   POST /api/payments/webhook
-// @access  Public (Protected strictly by HMAC-SHA256 signature verification)
-exports.handleEscrowWebhook = async (req, res) => {
+// @desc    Verify a Paystack transaction after redirect callback (strictly server-verified & idempotent)
+// @route   GET /api/payments/verify/:reference
+// @access  Private (Customer owning the payment)
+exports.verifyClientPayment = async (req, res) => {
   try {
-    const signature =
-      req.headers['x-escrow-signature'] ||
-      req.headers['x-webhook-signature'] ||
-      req.headers['x-signature'] ||
-      '';
+    const reference = String(req.params.reference || '').trim();
+    if (!reference) {
+      return res.status(400).json({ success: false, message: 'Payment reference is required' });
+    }
 
-    const sigCheck = escrowProvider.verifyWebhookSignature(req.rawBody, signature);
+    const payments = await ledgerStore.getAllPayments();
+    const payment = payments.find(p => p.reference === reference);
+    if (!payment || payment.clientId !== req.user.id) {
+      return res.status(404).json({ success: false, message: 'Payment record not found' });
+    }
+
+    if (payment.status === 'confirmed') {
+      return res.status(200).json({
+        success: true,
+        alreadyConfirmed: true,
+        message: 'Payment already confirmed via Paystack.',
+        payment
+      });
+    }
+
+    const verifyRes = await paystackService.verifyTransaction(reference);
+    if (!verifyRes.ok) {
+      return res.status(verifyRes.configured ? 502 : 503).json({
+        success: false,
+        configured: Boolean(verifyRes.configured),
+        message: verifyRes.message
+      });
+    }
+
+    const txData = verifyRes.data || {};
+    if (String(txData.status || '').toLowerCase() !== 'success') {
+      return res.status(200).json({
+        success: false,
+        pending: String(txData.status || '').toLowerCase() === 'ongoing' || String(txData.status || '').toLowerCase() === 'pending',
+        paystackStatus: txData.status || 'unknown',
+        message: `Paystack reports payment status as "${txData.status || 'not completed'}".`
+      });
+    }
+
+    const confirmed = await confirmPaystackPayment(reference, txData, 'client_verify');
+    if (!confirmed.ok) {
+      return res.status(400).json({
+        success: false,
+        message: confirmed.message
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      duplicate: Boolean(confirmed.duplicate),
+      message: 'Paystack payment confirmed! Funds are credited to the artist\'s Pending Earnings until delivery confirmation.',
+      payment: confirmed.payment
+    });
+  } catch (error) {
+    if (error.message === 'AMOUNT_MISMATCH') {
+      return res.status(400).json({ success: false, message: 'Verified Paystack amount does not match agreed order total.' });
+    }
+    console.error('Verify client payment error:', error);
+    res.status(500).json({ success: false, message: 'Unable to verify payment with Paystack' });
+  }
+};
+
+// ==================== VERIFIED PAYSTACK WEBHOOK ====================
+
+// @desc    Handle verified server-to-server webhook events from Paystack
+// @route   POST /api/payments/webhook
+// @access  Public (Protected strictly by HMAC-SHA512 x-paystack-signature verification)
+exports.handlePaystackWebhook = async (req, res) => {
+  try {
+    const signature = req.headers['x-paystack-signature'] || '';
+    const sigCheck = paystackService.verifyWebhookSignature(req.rawBody, signature);
+
     if (!sigCheck.valid) {
       await ledgerStore.appendAuditLog({
-        action: 'webhook_signature_rejected',
+        action: 'paystack_webhook_signature_rejected',
         actorId: 'webhook',
         actorRole: 'provider',
         details: { reason: sigCheck.reason }
       });
       return res.status(401).json({
         success: false,
-        message: sigCheck.reason || 'Invalid webhook signature'
+        message: sigCheck.reason || 'Invalid Paystack webhook signature'
       });
     }
 
     const payload = req.body || {};
-    const eventType = String(payload.event || payload.type || '').trim().toLowerCase();
-    const eventData = payload.data && typeof payload.data === 'object' ? payload.data : payload;
-    const reference = String(eventData.reference || eventData.payment_reference || '').trim();
-    const escrowReference = String(eventData.escrow_reference || '').trim();
-    const withdrawalReference = String(eventData.withdrawal_reference || eventData.reference || '').trim();
+    const eventType = String(payload.event || '').trim().toLowerCase();
+    const eventData = payload.data && typeof payload.data === 'object' ? payload.data : {};
+    const reference = String(eventData.reference || '').trim();
 
     if (!eventType) {
-      return res.status(400).json({ success: false, message: 'Missing webhook event type' });
+      return res.status(400).json({ success: false, message: 'Missing Paystack webhook event type' });
     }
 
-    // 1. PAYMENT CONFIRMED & HELD IN ESCROW
-    if (eventType === 'payment.confirmed' || eventType === 'escrow.held') {
-      let targetPayment = null;
-      let alreadyConfirmed = false;
-
-      await ledgerStore.mutatePayments(async (payments) => {
-        const idx = payments.findIndex(p => p.reference === reference || (escrowReference && p.escrowReference === escrowReference));
-        if (idx === -1) return;
-        const p = payments[idx];
-        if (p.status === 'confirmed') {
-          alreadyConfirmed = true;
-          targetPayment = p;
-          return;
-        }
-        const paidAmount = Number(eventData.amount ?? eventData.amount_ngn ?? p.amountNgn);
-        if (!Number.isFinite(paidAmount) || Math.round(paidAmount) !== Math.round(p.amountNgn)) {
-          throw new Error('AMOUNT_MISMATCH');
-        }
-        payments[idx] = {
-          ...p,
-          status: 'confirmed',
-          providerTransactionId: eventData.provider_transaction_id || eventData.id || null,
-          confirmedAt: new Date().toISOString()
-        };
-        targetPayment = payments[idx];
-      });
-
-      if (!targetPayment) {
-        return res.status(404).json({ success: false, message: 'Payment record not found' });
+    // 1. CUSTOMER PAYMENT CONFIRMED VIA PAYSTACK
+    if (eventType === 'charge.success') {
+      if (!reference) {
+        return res.status(400).json({ success: false, message: 'Missing transaction reference' });
       }
-      if (alreadyConfirmed) {
-        return res.status(200).json({ success: true, duplicate: true, message: 'Already processed' });
-      }
-
-      await ledgerStore.mutateEscrows(async (escrows) => {
-        const idx = escrows.findIndex(e => e.paymentReference === targetPayment.reference || e.orderId === targetPayment.orderId);
-        if (idx !== -1) {
-          escrows[idx] = {
-            ...escrows[idx],
-            status: 'held',
-            heldAt: new Date().toISOString()
-          };
+      const result = await confirmPaystackPayment(reference, eventData, 'paystack_webhook');
+      if (!result.ok) {
+        if (result.code === 'PAYMENT_NOT_FOUND') {
+          return res.status(200).json({ success: true, ignored: true, message: 'Reference not owned by commission ledger' });
         }
+        return res.status(400).json({ success: false, message: result.message });
+      }
+      return res.status(200).json({
+        success: true,
+        duplicate: Boolean(result.duplicate),
+        message: 'Paystack charge.success processed'
       });
-
-      await ledgerStore.upsertOrderLedger(targetPayment.orderId, (prev) => ({
-        ...prev,
-        paymentStatus: 'confirmed',
-        escrowStatus: 'held',
-        orderStage: 'Payment Confirmed',
-        paymentConfirmedAt: new Date().toISOString()
-      }));
-
-      await syncCommissionRecord(
-        targetPayment.orderId,
-        { status: 'in-progress', payment_status: 'paid' },
-        { status: 'in-progress', payment_status: 'paid' }
-      );
-
-      // Immediately credit Artist Wallet Pending Earnings (never withdrawable until release confirmed)
-      await ledgerStore.mutateArtistWallet(
-        targetPayment.artistId,
-        (wallet) => {
-          const alreadyCredited = wallet.transactions.some(
-            t => t.reference === targetPayment.reference && t.type === 'escrow_pending_credit'
-          );
-          if (alreadyCredited) return wallet;
-          wallet.pendingEarnings += targetPayment.amountNgn;
-          wallet.transactions.unshift({
-            id: crypto.randomUUID(),
-            reference: targetPayment.reference,
-            orderId: targetPayment.orderId,
-            type: 'escrow_pending_credit',
-            label: `Escrow Payment Held (${targetPayment.clientName || 'Customer'})`,
-            grossAmountNgn: targetPayment.amountNgn,
-            commissionAmountNgn: 0,
-            netAmountNgn: targetPayment.amountNgn,
-            status: 'Pending',
-            createdAt: new Date().toISOString()
-          });
-          return wallet;
-        },
-        { artistUserId: targetPayment.artistUserId, artistName: targetPayment.artistName }
-      );
-
-      await ledgerStore.appendAuditLog({
-        action: 'payment_confirmed_in_escrow',
-        actorId: 'escrow_provider',
-        actorRole: 'provider',
-        orderId: targetPayment.orderId,
-        artistId: targetPayment.artistId,
-        clientId: targetPayment.clientId,
-        reference: targetPayment.reference,
-        amountNgn: targetPayment.amountNgn
-      });
-
-      return res.status(200).json({ success: true, message: 'Payment confirmed and artist pending earnings credited' });
     }
 
-    // 2. ESCROW RELEASE CONFIRMED -> DEDUCT COMMISSION -> CREDIT AVAILABLE BALANCE
-    if (eventType === 'escrow.released') {
-      let targetEscrow = null;
-      let alreadyReleased = false;
-      const settings = await ledgerStore.getSettings();
-
-      await ledgerStore.mutateEscrows(async (escrows) => {
-        const idx = escrows.findIndex(
-          e => (escrowReference && e.reference === escrowReference) ||
-               (reference && e.paymentReference === reference) ||
-               (eventData.order_id && e.orderId === String(eventData.order_id))
-        );
-        if (idx === -1) return;
-        const esc = escrows[idx];
-        if (esc.status === 'released') {
-          alreadyReleased = true;
-          targetEscrow = esc;
-          return;
-        }
-        if (esc.status === 'on_hold_dispute') {
-          throw new Error('ESCROW_ON_HOLD_DISPUTE');
-        }
-
-        const gross = Number(esc.grossAmountNgn);
-        const ratePercent = Number(esc.lockedCommissionRatePercent ?? settings.commissionRatePercent);
-        const commissionAmount = Math.round((gross * ratePercent) / 100);
-        const artistNet = gross - commissionAmount;
-
-        escrows[idx] = {
-          ...esc,
-          status: 'released',
-          commissionRatePercent: ratePercent,
-          commissionAmountNgn: commissionAmount,
-          artistNetAmountNgn: artistNet,
-          releasedAt: new Date().toISOString()
-        };
-        targetEscrow = escrows[idx];
-      });
-
-      if (!targetEscrow) {
-        return res.status(404).json({ success: false, message: 'Escrow record not found' });
+    // 2. TRANSFER / WITHDRAWAL STATUS UPDATES FROM PAYSTACK
+    if (eventType === 'transfer.success' || eventType === 'transfer.failed' || eventType === 'transfer.reversed') {
+      if (!reference) {
+        return res.status(400).json({ success: false, message: 'Missing transfer reference' });
       }
-      if (alreadyReleased) {
-        return res.status(200).json({ success: true, duplicate: true, message: 'Escrow already released' });
+      const nextStatus = eventType === 'transfer.success' ? 'Successful' : 'Failed';
+      const settleRes = await settlePaystackTransfer(reference, nextStatus, eventData, 'paystack_webhook');
+      if (!settleRes.ok) {
+        return res.status(200).json({ success: true, ignored: true, message: settleRes.message });
       }
-
-      await ledgerStore.upsertOrderLedger(targetEscrow.orderId, (prev) => ({
-        ...prev,
-        escrowStatus: 'released',
-        orderStage: 'Funds Released & Completed',
-        commissionRatePercent: targetEscrow.commissionRatePercent,
-        commissionAmountNgn: targetEscrow.commissionAmountNgn,
-        artistNetAmountNgn: targetEscrow.artistNetAmountNgn,
-        releasedAt: targetEscrow.releasedAt
-      }));
-
-      await ledgerStore.mutateArtistWallet(
-        targetEscrow.artistId,
-        (wallet) => {
-          const alreadyMoved = wallet.transactions.some(
-            t => t.reference === targetEscrow.reference && t.type === 'escrow_release_credit'
-          );
-          if (alreadyMoved) return wallet;
-
-          wallet.pendingEarnings = Math.max(0, wallet.pendingEarnings - targetEscrow.grossAmountNgn);
-          wallet.availableBalance += targetEscrow.artistNetAmountNgn;
-          wallet.totalEarnings += targetEscrow.artistNetAmountNgn;
-          wallet.transactions.unshift({
-            id: crypto.randomUUID(),
-            reference: targetEscrow.reference,
-            orderId: targetEscrow.orderId,
-            type: 'escrow_release_credit',
-            label: `Escrow Released (${targetEscrow.commissionRatePercent}% Artreva commission deducted)`,
-            grossAmountNgn: targetEscrow.grossAmountNgn,
-            commissionRatePercent: targetEscrow.commissionRatePercent,
-            commissionAmountNgn: targetEscrow.commissionAmountNgn,
-            netAmountNgn: targetEscrow.artistNetAmountNgn,
-            status: 'Available',
-            createdAt: new Date().toISOString()
-          });
-          return wallet;
-        },
-        { artistUserId: targetEscrow.artistUserId }
-      );
-
-      await ledgerStore.appendAuditLog({
-        action: 'escrow_release_confirmed',
-        actorId: 'escrow_provider',
-        actorRole: 'provider',
-        orderId: targetEscrow.orderId,
-        artistId: targetEscrow.artistId,
-        clientId: targetEscrow.clientId,
-        reference: targetEscrow.reference,
-        amountNgn: targetEscrow.artistNetAmountNgn,
-        details: {
-          grossAmountNgn: targetEscrow.grossAmountNgn,
-          commissionRatePercent: targetEscrow.commissionRatePercent,
-          commissionAmountNgn: targetEscrow.commissionAmountNgn
-        }
+      return res.status(200).json({
+        success: true,
+        message: `Transfer ${reference} updated to ${nextStatus}`
       });
-
-      return res.status(200).json({ success: true, message: 'Escrow release confirmed and artist balance updated' });
     }
 
-    // 3. ESCROW REFUND CONFIRMED -> REVERSE PENDING EARNINGS
-    if (eventType === 'escrow.refunded') {
-      let targetEscrow = null;
-      let alreadyRefunded = false;
-
-      await ledgerStore.mutateEscrows(async (escrows) => {
-        const idx = escrows.findIndex(
-          e => (escrowReference && e.reference === escrowReference) ||
-               (reference && e.paymentReference === reference) ||
-               (eventData.order_id && e.orderId === String(eventData.order_id))
-        );
-        if (idx === -1) return;
-        const esc = escrows[idx];
-        if (esc.status === 'refunded') {
-          alreadyRefunded = true;
-          targetEscrow = esc;
-          return;
-        }
-        escrows[idx] = {
-          ...esc,
-          status: 'refunded',
-          refundedAt: new Date().toISOString()
-        };
-        targetEscrow = escrows[idx];
-      });
-
-      if (!targetEscrow) {
-        return res.status(404).json({ success: false, message: 'Escrow record not found' });
-      }
-      if (alreadyRefunded) {
-        return res.status(200).json({ success: true, duplicate: true, message: 'Already refunded' });
-      }
-
-      await ledgerStore.upsertOrderLedger(targetEscrow.orderId, (prev) => ({
-        ...prev,
-        escrowStatus: 'refunded',
-        orderStage: 'Refunded to Customer',
-        refundedAt: targetEscrow.refundedAt
-      }));
-
-      await ledgerStore.mutateArtistWallet(targetEscrow.artistId, (wallet) => {
-        const dup = wallet.transactions.some(t => t.reference === targetEscrow.reference && t.type === 'escrow_refund_reversal');
-        if (dup) return wallet;
-        wallet.pendingEarnings = Math.max(0, wallet.pendingEarnings - targetEscrow.grossAmountNgn);
-        wallet.transactions.unshift({
-          id: crypto.randomUUID(),
-          reference: targetEscrow.reference,
-          orderId: targetEscrow.orderId,
-          type: 'escrow_refund_reversal',
-          label: 'Escrow Refunded to Customer (Dispute Resolution)',
-          grossAmountNgn: targetEscrow.grossAmountNgn,
-          commissionAmountNgn: 0,
-          netAmountNgn: 0,
-          status: 'Refunded',
-          createdAt: new Date().toISOString()
-        });
-        return wallet;
-      });
-
-      await ledgerStore.appendAuditLog({
-        action: 'escrow_refund_confirmed',
-        actorId: 'escrow_provider',
-        actorRole: 'provider',
-        orderId: targetEscrow.orderId,
-        artistId: targetEscrow.artistId,
-        clientId: targetEscrow.clientId,
-        reference: targetEscrow.reference,
-        amountNgn: targetEscrow.grossAmountNgn
-      });
-
-      return res.status(200).json({ success: true, message: 'Escrow refund confirmed' });
-    }
-
-    // 4. PAYOUT / WITHDRAWAL STATUS EVENTS
-    if (eventType === 'payout.processing' || eventType === 'payout.succeeded' || eventType === 'payout.failed') {
-      let updatedWithdrawal = null;
-      let transitionNeeded = false;
-      const nextStatus = eventType === 'payout.succeeded'
-        ? 'Successful'
-        : eventType === 'payout.failed'
-          ? 'Failed'
-          : 'Processing';
-
-      await ledgerStore.mutateWithdrawals(async (withdrawals) => {
-        const idx = withdrawals.findIndex(w => w.reference === withdrawalReference);
-        if (idx === -1) return;
-        const w = withdrawals[idx];
-        if (w.status === 'Successful' || w.status === 'Failed') {
-          updatedWithdrawal = w;
-          return;
-        }
-        if (w.status !== nextStatus) {
-          transitionNeeded = true;
-        }
-        withdrawals[idx] = {
-          ...w,
-          status: nextStatus,
-          providerTransferId: eventData.provider_transfer_id || w.providerTransferId || null,
-          failureReason: eventData.reason || eventData.failure_reason || w.failureReason || '',
-          completedAt: (nextStatus === 'Successful' || nextStatus === 'Failed') ? new Date().toISOString() : null,
-          updatedAt: new Date().toISOString()
-        };
-        updatedWithdrawal = withdrawals[idx];
-      });
-
-      if (!updatedWithdrawal) {
-        return res.status(404).json({ success: false, message: 'Withdrawal record not found' });
-      }
-
-      if (transitionNeeded && (nextStatus === 'Successful' || nextStatus === 'Failed')) {
-        await ledgerStore.mutateArtistWallet(updatedWithdrawal.artistId, (wallet) => {
-          const alreadySettled = wallet.transactions.some(
-            t => t.reference === updatedWithdrawal.reference && (t.type === 'withdrawal_completed' || t.type === 'withdrawal_failed_refund')
-          );
-          if (alreadySettled) return wallet;
-
-          wallet.pendingWithdrawalBalance = Math.max(0, (wallet.pendingWithdrawalBalance || 0) - updatedWithdrawal.amountNgn);
-          if (nextStatus === 'Successful') {
-            wallet.totalWithdrawn += updatedWithdrawal.amountNgn;
-            wallet.transactions.unshift({
-              id: crypto.randomUUID(),
-              reference: updatedWithdrawal.reference,
-              type: 'withdrawal_completed',
-              label: `Withdrawal Completed (${updatedWithdrawal.bankAccount?.bankName || 'Bank'})`,
-              grossAmountNgn: updatedWithdrawal.amountNgn,
-              commissionAmountNgn: 0,
-              netAmountNgn: updatedWithdrawal.amountNgn,
-              status: 'Successful',
-              createdAt: new Date().toISOString()
-            });
-          } else {
-            wallet.availableBalance += updatedWithdrawal.amountNgn;
-            wallet.transactions.unshift({
-              id: crypto.randomUUID(),
-              reference: updatedWithdrawal.reference,
-              type: 'withdrawal_failed_refund',
-              label: `Withdrawal Failed — Funds Returned to Available Balance`,
-              grossAmountNgn: updatedWithdrawal.amountNgn,
-              commissionAmountNgn: 0,
-              netAmountNgn: updatedWithdrawal.amountNgn,
-              status: 'Failed',
-              createdAt: new Date().toISOString()
-            });
+    // 3. REFUND PROCESSED EVENT FROM PAYSTACK
+    if (eventType === 'refund.processed') {
+      const txRef = String(eventData.transaction_reference || eventData.reference || '').trim();
+      if (txRef) {
+        let targetSettlement = null;
+        await ledgerStore.mutateEscrows(async (list) => {
+          const idx = list.findIndex(e => e.paymentReference === txRef);
+          if (idx === -1) return;
+          if (list[idx].status === 'refunded') {
+            targetSettlement = { ...list[idx], alreadyRefunded: true };
+            return;
           }
-          return wallet;
+          list[idx] = { ...list[idx], status: 'refunded', refundedAt: new Date().toISOString() };
+          targetSettlement = list[idx];
         });
 
-        await ledgerStore.appendAuditLog({
-          action: nextStatus === 'Successful' ? 'withdrawal_succeeded' : 'withdrawal_failed',
-          actorId: 'escrow_provider',
-          actorRole: 'provider',
-          artistId: updatedWithdrawal.artistId,
-          reference: updatedWithdrawal.reference,
-          amountNgn: updatedWithdrawal.amountNgn,
-          details: { failureReason: updatedWithdrawal.failureReason || '' }
-        });
+        if (targetSettlement && !targetSettlement.alreadyRefunded) {
+          await ledgerStore.upsertOrderLedger(targetSettlement.orderId, (prev) => ({
+            ...prev,
+            settlementStatus: 'refunded',
+            escrowStatus: 'refunded',
+            orderStage: 'Refunded to Customer via Paystack',
+            refundedAt: targetSettlement.refundedAt
+          }));
+
+          await ledgerStore.mutateArtistWallet(targetSettlement.artistId, (wallet) => {
+            const dup = wallet.transactions.some(
+              t => t.reference === targetSettlement.reference && t.type === 'order_refund_reversal'
+            );
+            if (dup) return wallet;
+            wallet.pendingEarnings = Math.max(0, wallet.pendingEarnings - targetSettlement.grossAmountNgn);
+            wallet.transactions.unshift({
+              id: crypto.randomUUID(),
+              reference: targetSettlement.reference,
+              orderId: targetSettlement.orderId,
+              type: 'order_refund_reversal',
+              label: 'Order Refunded to Customer via Paystack',
+              grossAmountNgn: targetSettlement.grossAmountNgn,
+              commissionAmountNgn: 0,
+              netAmountNgn: 0,
+              status: 'Refunded',
+              createdAt: new Date().toISOString()
+            });
+            return wallet;
+          });
+
+          await ledgerStore.appendAuditLog({
+            action: 'paystack_refund_confirmed',
+            actorId: 'paystack_webhook',
+            actorRole: 'provider',
+            orderId: targetSettlement.orderId,
+            artistId: targetSettlement.artistId,
+            clientId: targetSettlement.clientId,
+            reference: txRef,
+            amountNgn: targetSettlement.grossAmountNgn
+          });
+        }
       }
-
-      return res.status(200).json({ success: true, message: `Withdrawal status updated to ${nextStatus}` });
+      return res.status(200).json({ success: true, message: 'Refund event processed' });
     }
 
-    return res.status(200).json({ success: true, ignored: true, message: `Unhandled event type ${eventType}` });
+    return res.status(200).json({ success: true, ignored: true, message: `Unhandled Paystack event ${eventType}` });
   } catch (error) {
     if (error.message === 'AMOUNT_MISMATCH') {
-      return res.status(400).json({ success: false, message: 'Payment amount does not match agreed escrow amount' });
+      return res.status(400).json({ success: false, message: 'Paystack payment amount mismatch' });
     }
-    if (error.message === 'ESCROW_ON_HOLD_DISPUTE') {
-      return res.status(409).json({ success: false, message: 'Escrow release blocked while dispute is open' });
-    }
-    console.error('Escrow webhook error:', error);
+    console.error('Paystack webhook error:', error);
     return res.status(500).json({ success: false, message: 'Webhook processing error' });
   }
 };
 
-// ==================== DELIVERY, SATISFACTION & DISPUTES ====================
+// ==================== DELIVERY, SATISFACTION, COMMISSION & DISPUTES ====================
 
 // @desc    Artist marks paid order as completed and submits delivery confirmation
 // @route   POST /api/commissions/:id/deliver
@@ -936,7 +1016,7 @@ exports.markOrderDelivered = async (req, res) => {
     if (!orderLedger || orderLedger.paymentStatus !== 'confirmed') {
       return res.status(400).json({
         success: false,
-        message: 'Artwork delivery can only be confirmed after full upfront payment is confirmed in escrow'
+        message: 'Artwork delivery can only be confirmed after full customer payment is confirmed via Paystack'
       });
     }
 
@@ -976,7 +1056,7 @@ exports.markOrderDelivered = async (req, res) => {
     await msgHelpers.appendDirectMessage({
       senderId: req.user.id,
       recipientId: commission.client_id,
-      content: `${commission.artist_name} marked your order as Completed & Delivered. Please inspect the work and confirm satisfaction on your Orders page to initiate escrow release.`,
+      content: `${commission.artist_name} marked your order as Completed & Delivered. Please inspect the work and confirm receipt & satisfaction on your Orders page.`,
       meta: { type: 'commission_delivery', commissionId: orderId }
     }).catch(() => {});
 
@@ -987,14 +1067,14 @@ exports.markOrderDelivered = async (req, res) => {
       sender_name: commission.artist_name,
       type: 'commission_delivery',
       title: 'Artwork Completed & Delivered',
-      body: `${commission.artist_name} marked your order as completed and delivered. Please inspect the work and confirm satisfaction on your Orders page to initiate escrow release.`,
+      body: `${commission.artist_name} marked your order as completed and delivered. Please inspect the work and confirm receipt & satisfaction on your Orders page.`,
       metadata: { commissionId: orderId },
       is_read: false
     });
 
     res.status(200).json({
       success: true,
-      message: 'Delivery confirmation recorded. Waiting for customer satisfaction confirmation.',
+      message: 'Delivery confirmation recorded. Waiting for customer receipt & satisfaction confirmation.',
       orderLedger: updatedLedger
     });
   } catch (error) {
@@ -1003,7 +1083,125 @@ exports.markOrderDelivered = async (req, res) => {
   }
 };
 
-// @desc    Customer confirms receipt and satisfaction -> Artreva initiates escrow release request
+/**
+ * Shared idempotent helper to deduct Artreva commission and move artist net
+ * earnings from Pending Earnings -> Available Balance (Eligible for Payout).
+ */
+async function releaseOrderEarningsToAvailable(orderId, actorId, actorRole) {
+  return ledgerStore.withKeyLock(`settlement_${orderId}`, async () => {
+    const orderLedger = await ledgerStore.getOrderLedger(orderId);
+    if (!orderLedger || orderLedger.paymentStatus !== 'confirmed') {
+      return { ok: false, status: 400, message: 'Order payment must be confirmed via Paystack first' };
+    }
+    if (orderLedger.disputeStatus === 'open') {
+      return { ok: false, status: 409, message: 'Cannot release earnings while an open dispute exists' };
+    }
+    if (
+      orderLedger.settlementStatus === 'eligible_for_payout' ||
+      orderLedger.escrowStatus === 'released' ||
+      orderLedger.settlementStatus === 'refunded' ||
+      orderLedger.escrowStatus === 'refunded'
+    ) {
+      return { ok: true, duplicate: true, orderLedger };
+    }
+
+    const settlements = await ledgerStore.getAllEscrows();
+    const settlement = settlements.find(e => e.orderId === String(orderId));
+    if (!settlement) {
+      return { ok: false, status: 404, message: 'Order settlement record not found' };
+    }
+
+    const settings = await ledgerStore.getSettings();
+    const grossAmountNgn = Number(settlement.grossAmountNgn);
+    const commissionRatePercent = Number(settlement.lockedCommissionRatePercent ?? settings.commissionRatePercent);
+    const commissionAmountNgn = Math.round((grossAmountNgn * commissionRatePercent) / 100);
+    const artistNetAmountNgn = Math.max(0, grossAmountNgn - commissionAmountNgn);
+    const releasedAt = new Date().toISOString();
+
+    await ledgerStore.mutateEscrows(async (list) => {
+      const idx = list.findIndex(e => e.orderId === String(orderId));
+      if (idx !== -1) {
+        list[idx] = {
+          ...list[idx],
+          status: 'eligible_for_payout',
+          commissionRatePercent,
+          commissionAmountNgn,
+          artistNetAmountNgn,
+          releasedAt
+        };
+      }
+    });
+
+    const updatedLedger = await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
+      ...prev,
+      customerConfirmedAt: prev.customerConfirmedAt || releasedAt,
+      settlementStatus: 'eligible_for_payout',
+      escrowStatus: 'released',
+      orderStage: 'Completed - Earnings Eligible for Payout',
+      commissionRatePercent,
+      commissionAmountNgn,
+      artistNetAmountNgn,
+      releasedAt
+    }));
+
+    await ledgerStore.mutateArtistWallet(
+      settlement.artistId,
+      (wallet) => {
+        const alreadyMoved = wallet.transactions.some(
+          t => (t.reference === settlement.reference || t.orderId === String(orderId)) &&
+               (t.type === 'earnings_eligible_credit' || t.type === 'escrow_release_credit')
+        );
+        if (alreadyMoved) return wallet;
+
+        wallet.pendingEarnings = Math.max(0, wallet.pendingEarnings - grossAmountNgn);
+        wallet.availableBalance += artistNetAmountNgn;
+        wallet.totalEarnings += artistNetAmountNgn;
+        wallet.transactions.unshift({
+          id: crypto.randomUUID(),
+          reference: settlement.reference,
+          orderId: String(orderId),
+          type: 'earnings_eligible_credit',
+          label: `Earnings Eligible for Payout (${commissionRatePercent}% Artreva commission deducted)`,
+          grossAmountNgn,
+          commissionRatePercent,
+          commissionAmountNgn,
+          netAmountNgn: artistNetAmountNgn,
+          status: 'Available',
+          createdAt: releasedAt
+        });
+        return wallet;
+      },
+      { artistUserId: settlement.artistUserId }
+    );
+
+    await ledgerStore.appendAuditLog({
+      action: 'earnings_eligible_for_payout',
+      actorId,
+      actorRole,
+      orderId: String(orderId),
+      artistId: settlement.artistId,
+      clientId: settlement.clientId,
+      reference: settlement.reference,
+      amountNgn: artistNetAmountNgn,
+      details: {
+        grossAmountNgn,
+        commissionRatePercent,
+        commissionAmountNgn
+      }
+    });
+
+    return {
+      ok: true,
+      duplicate: false,
+      orderLedger: updatedLedger,
+      commissionRatePercent,
+      commissionAmountNgn,
+      artistNetAmountNgn
+    };
+  });
+}
+
+// @desc    Customer confirms receipt and satisfaction -> deducts Artreva commission & credits Available Balance
 // @route   POST /api/commissions/:id/confirm-delivery
 // @access  Private (Client owning order)
 exports.confirmDeliverySatisfaction = async (req, res) => {
@@ -1016,7 +1214,7 @@ exports.confirmDeliverySatisfaction = async (req, res) => {
 
     const orderLedger = await ledgerStore.getOrderLedger(orderId);
     if (!orderLedger || orderLedger.paymentStatus !== 'confirmed') {
-      return res.status(400).json({ success: false, message: 'Payment must be confirmed in escrow first' });
+      return res.status(400).json({ success: false, message: 'Payment must be confirmed via Paystack first' });
     }
 
     if (!orderLedger.delivery?.deliveredAt) {
@@ -1029,100 +1227,40 @@ exports.confirmDeliverySatisfaction = async (req, res) => {
     if (orderLedger.disputeStatus === 'open') {
       return res.status(409).json({
         success: false,
-        message: 'Cannot release funds while an unresolved dispute is open'
+        message: 'Cannot finalize earnings while an unresolved dispute is open'
       });
     }
 
-    if (orderLedger.escrowStatus === 'released' || orderLedger.escrowStatus === 'refunded') {
+    if (
+      orderLedger.settlementStatus === 'eligible_for_payout' ||
+      orderLedger.escrowStatus === 'released' ||
+      orderLedger.settlementStatus === 'refunded' ||
+      orderLedger.escrowStatus === 'refunded'
+    ) {
       return res.status(400).json({
         success: false,
-        message: `Escrow has already been ${orderLedger.escrowStatus}`
+        message: 'This order payout eligibility has already been finalized'
       });
     }
 
-    const settings = await ledgerStore.getSettings();
-    const escrows = await ledgerStore.getAllEscrows();
-    const esc = escrows.find(e => e.orderId === String(orderId));
-    if (!esc) {
-      return res.status(404).json({ success: false, message: 'Escrow record not found' });
+    const result = await releaseOrderEarningsToAvailable(orderId, req.user.id, 'client');
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ success: false, message: result.message });
     }
 
-    const grossAmountNgn = Number(esc.grossAmountNgn);
-    const commissionRatePercent = Number(settings.commissionRatePercent);
-    const commissionAmountNgn = Math.round((grossAmountNgn * commissionRatePercent) / 100);
-    const artistNetAmountNgn = grossAmountNgn - commissionAmountNgn;
-
-    // Lock commission rate on escrow record & call escrow provider release API
-    await ledgerStore.mutateEscrows(async (list) => {
-      const idx = list.findIndex(e => e.orderId === String(orderId));
-      if (idx !== -1) {
-        list[idx] = {
-          ...list[idx],
-          lockedCommissionRatePercent: commissionRatePercent,
-          expectedCommissionAmountNgn: commissionAmountNgn,
-          expectedArtistNetAmountNgn: artistNetAmountNgn,
-          releaseRequestedAt: new Date().toISOString()
-        };
-      }
+    await pushOrderNotification(commission.artist_user_id, {
+      id: `payout_elig_${orderId}`,
+      type: 'earnings_available',
+      title: `Earnings Available for Withdrawal: ₦${Number(result.artistNetAmountNgn || 0).toLocaleString()}`,
+      body: `${commission.client_name} confirmed receipt & satisfaction. After ${result.commissionRatePercent}% Artreva commission, ₦${Number(result.artistNetAmountNgn || 0).toLocaleString()} moved from Pending Earnings to your Available Balance.`,
+      commissionId: orderId,
+      created_at: new Date().toISOString()
     });
-
-    const releaseRes = await escrowProvider.initiateEscrowRelease({
-      escrowReference: esc.reference,
-      paymentReference: esc.paymentReference,
-      orderId: String(orderId),
-      artistId: commission.artist_id,
-      grossAmountNgn,
-      commissionAmountNgn,
-      artistNetAmountNgn
-    });
-
-    // IMPORTANT: Even after customer confirmation, funds NEVER become Available Balance until provider webhook confirms release
-    const updatedLedger = await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
-      ...prev,
-      customerConfirmedAt: new Date().toISOString(),
-      escrowStatus: releaseRes.ok ? 'release_requested' : prev.escrowStatus,
-      orderStage: releaseRes.ok
-        ? 'Satisfaction Confirmed - Release Initiated (Awaiting Provider Confirmation)'
-        : 'Satisfaction Confirmed - Pending Escrow Provider Release'
-    }));
-
-    if (releaseRes.ok) {
-      await ledgerStore.mutateEscrows(async (list) => {
-        const idx = list.findIndex(e => e.orderId === String(orderId));
-        if (idx !== -1) list[idx].status = 'release_requested';
-      });
-    }
-
-    await ledgerStore.appendAuditLog({
-      action: releaseRes.ok ? 'escrow_release_initiated' : 'escrow_release_waiting_provider',
-      actorId: req.user.id,
-      actorRole: 'client',
-      orderId,
-      artistId: commission.artist_id,
-      clientId: req.user.id,
-      reference: esc.reference,
-      amountNgn: artistNetAmountNgn,
-      details: {
-        providerConfigured: releaseRes.configured,
-        providerOk: releaseRes.ok
-      }
-    });
-
-    if (!releaseRes.ok) {
-      return res.status(releaseRes.configured ? 502 : 202).json({
-        success: releaseRes.configured ? false : true,
-        providerConfigured: Boolean(releaseRes.configured),
-        message: releaseRes.configured
-          ? releaseRes.message
-          : 'Satisfaction recorded. Funds remain in Pending Earnings until the configured escrow provider confirms release via verified webhook.',
-        orderLedger: updatedLedger
-      });
-    }
 
     res.status(200).json({
       success: true,
-      message: 'Receipt & satisfaction confirmed. Escrow release initiated; net earnings will move to Available Balance once the escrow provider confirms release.',
-      orderLedger: updatedLedger
+      message: `Receipt & satisfaction confirmed. After ${result.commissionRatePercent}% Artreva commission, net earnings (₦${Number(result.artistNetAmountNgn || 0).toLocaleString()}) are now in the artist's Available Balance.`,
+      orderLedger: result.orderLedger
     });
   } catch (error) {
     console.error('Confirm delivery error:', error);
@@ -1130,7 +1268,7 @@ exports.confirmDeliverySatisfaction = async (req, res) => {
   }
 };
 
-// @desc    Customer or artist opens a payment dispute -> locks escrow on hold
+// @desc    Customer or artist opens a payment dispute -> pauses payout eligibility on hold
 // @route   POST /api/commissions/:id/dispute
 // @access  Private (Order participant)
 exports.openDispute = async (req, res) => {
@@ -1155,14 +1293,19 @@ exports.openDispute = async (req, res) => {
     if (!orderLedger || orderLedger.paymentStatus !== 'confirmed') {
       return res.status(400).json({
         success: false,
-        message: 'Disputes can only be raised on escrow-funded orders'
+        message: 'Disputes can only be raised on paid orders'
       });
     }
 
-    if (orderLedger.escrowStatus === 'released' || orderLedger.escrowStatus === 'refunded') {
+    if (
+      orderLedger.settlementStatus === 'eligible_for_payout' ||
+      orderLedger.escrowStatus === 'released' ||
+      orderLedger.settlementStatus === 'refunded' ||
+      orderLedger.escrowStatus === 'refunded'
+    ) {
       return res.status(400).json({
         success: false,
-        message: `Cannot raise a dispute after funds have been ${orderLedger.escrowStatus}`
+        message: 'Cannot raise a dispute after earnings have already been cleared or refunded'
       });
     }
 
@@ -1203,8 +1346,9 @@ exports.openDispute = async (req, res) => {
       ...prev,
       disputeStatus: 'open',
       disputeReference: disputeRef,
+      settlementStatus: 'on_hold_dispute',
       escrowStatus: 'on_hold_dispute',
-      orderStage: 'Disputed - Escrow Funds On Hold'
+      orderStage: 'Disputed - Payout Eligibility Paused'
     }));
 
     await ledgerStore.appendAuditLog({
@@ -1221,7 +1365,7 @@ exports.openDispute = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Dispute opened. Escrow funds remain strictly on hold until resolved by Artreva Admin.',
+      message: 'Dispute opened. Pending earnings remain on hold until reviewed and resolved by Artreva Admin.',
       dispute,
       orderLedger: updatedLedger
     });
@@ -1231,7 +1375,7 @@ exports.openDispute = async (req, res) => {
   }
 };
 
-// ==================== ARTIST WALLET & WITHDRAWALS ====================
+// ==================== ARTIST WALLET, PAYSTACK BANKS & WITHDRAWALS ====================
 
 // @desc    Get approved artist's internal earnings wallet, transactions, bank status & withdrawal history
 // @route   GET /api/wallet/me
@@ -1271,10 +1415,10 @@ exports.getMyWallet = async (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
-      wallet,
+      wallet: ledgerStore.sanitizeWalletForResponse(wallet, { includeRecipient: true }),
       withdrawals,
       commissionRatePercent: settings.commissionRatePercent,
-      providerStatus: escrowProvider.getProviderStatus()
+      providerStatus: paystackService.getProviderStatus()
     });
   } catch (error) {
     console.error('Get wallet error:', error);
@@ -1282,62 +1426,45 @@ exports.getMyWallet = async (req, res) => {
   }
 };
 
-// @desc    Add or update artist payout bank account details
-// @route   PUT /api/wallet/bank-account
+// @desc    Get supported Nigerian banks from Paystack List Banks API (cached)
+// @route   GET /api/wallet/banks
 // @access  Private (Artist)
-exports.updateBankAccount = async (req, res) => {
+exports.getNigerianBanks = async (req, res) => {
   try {
     const artist = await getArtistForUser(req.user.id);
     if (!artist || artist.application_status !== 'approved') {
       return res.status(403).json({ success: false, message: 'Approved artist account required' });
     }
 
-    const bankName = String(req.body?.bankName || '').trim();
-    const accountNumber = String(req.body?.accountNumber || '').trim();
-    const accountName = String(req.body?.accountName || '').trim();
-    const bankCode = String(req.body?.bankCode || '').trim();
-
-    if (!bankName || !accountName || !/^\d{10}$/.test(accountNumber)) {
-      return res.status(400).json({
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+    const result = await paystackService.listNigerianBanks({ forceRefresh });
+    if (!result.ok) {
+      return res.status(result.configured ? 502 : 503).json({
         success: false,
-        message: 'Provide a valid bank name, account holder name, and 10-digit account number'
+        configured: Boolean(result.configured),
+        code: result.code,
+        message: result.message
       });
     }
 
-    const wallet = await ledgerStore.mutateArtistWallet(
-      artist.id,
-      (w) => {
-        w.bankAccount = { bankName, bankCode, accountNumber, accountName };
-        w.bankVerificationStatus = 'Unverified';
-        w.bankVerificationNote = 'Bank details saved. Complete verification before requesting withdrawals.';
-        return w;
-      },
-      { artistUserId: req.user.id, artistName: artist.artist_name || artist.account_name }
-    );
-
-    await ledgerStore.appendAuditLog({
-      action: 'artist_bank_account_updated',
-      actorId: req.user.id,
-      actorRole: 'artist',
-      artistId: artist.id,
-      details: { bankName, accountLast4: accountNumber.slice(-4) }
-    });
-
+    res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
-      message: 'Bank account details saved. Verification with the payment provider is required before withdrawal.',
-      wallet
+      cached: Boolean(result.cached),
+      fetchedAt: result.fetchedAt,
+      count: result.banks.length,
+      banks: result.banks
     });
   } catch (error) {
-    console.error('Update bank account error:', error);
-    res.status(500).json({ success: false, message: 'Error updating bank account' });
+    console.error('Get Nigerian banks error:', error);
+    res.status(500).json({ success: false, message: 'Unable to fetch supported Nigerian banks' });
   }
 };
 
-// @desc    Verify artist bank account via configured payout provider
-// @route   POST /api/wallet/bank-account/verify
+// @desc    Resolve Nigerian bank account holder name automatically via Paystack
+// @route   POST /api/wallet/bank-account/resolve (and /verify)
 // @access  Private (Artist)
-exports.verifyBankAccount = async (req, res) => {
+exports.resolveArtistBankAccount = async (req, res) => {
   try {
     const artist = await getArtistForUser(req.user.id);
     if (!artist || artist.application_status !== 'approved') {
@@ -1345,55 +1472,220 @@ exports.verifyBankAccount = async (req, res) => {
     }
 
     const wallet = await ledgerStore.ensureArtistWallet(artist.id, req.user.id);
-    if (!wallet?.bankAccount?.accountNumber) {
+    const bankCode = String(req.body?.bankCode || wallet?.bankAccount?.bankCode || '').trim();
+    const bankName = String(req.body?.bankName || wallet?.bankAccount?.bankName || '').trim();
+    const accountNumber = String(req.body?.accountNumber || wallet?.bankAccount?.accountNumber || '').trim();
+
+    if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
       return res.status(400).json({
         success: false,
-        message: 'Save your bank account details before running verification'
+        message: 'Select a supported Nigerian bank and enter a valid 10-digit account number.'
       });
     }
 
-    const verifyRes = await escrowProvider.verifyBankAccount(wallet.bankAccount);
-    if (!verifyRes.ok) {
-      const codeStatus = !verifyRes.configured ? 503 : (verifyRes.code === 'PROVIDER_NETWORK_ERROR' ? 502 : 400);
-      return res.status(codeStatus).json({
+    const resolveRes = await paystackService.resolveBankAccount({ accountNumber, bankCode });
+    if (!resolveRes.ok) {
+      const status = !resolveRes.configured ? 503 : (resolveRes.code === 'PAYSTACK_NETWORK_ERROR' ? 502 : 400);
+      return res.status(status).json({
         success: false,
-        configured: Boolean(verifyRes.configured),
-        code: verifyRes.code,
-        message: verifyRes.message
+        configured: Boolean(resolveRes.configured),
+        code: resolveRes.code,
+        message: resolveRes.message || 'Could not resolve this account number with Paystack.'
       });
     }
 
-    const updated = await ledgerStore.mutateArtistWallet(artist.id, (w) => {
-      w.bankVerificationStatus = 'Verified';
-      w.bankVerificationNote = `Verified by ${escrowProvider.getProviderStatus().providerName}`;
-      if (verifyRes.data?.account_name) {
-        w.bankAccount.accountName = verifyRes.data.account_name;
-      }
-      return w;
+    const verifiedAccountName = resolveRes.data.accountName;
+    const verificationToken = paystackService.signBankVerificationProof({
+      artistId: artist.id,
+      bankCode,
+      accountNumber,
+      accountName: verifiedAccountName
     });
 
     await ledgerStore.appendAuditLog({
-      action: 'artist_bank_verified',
+      action: 'artist_bank_account_resolved',
       actorId: req.user.id,
       actorRole: 'artist',
-      artistId: artist.id
+      artistId: artist.id,
+      details: {
+        bankCode,
+        bankName,
+        accountLast4: accountNumber.slice(-4)
+      }
     });
 
     res.status(200).json({
       success: true,
-      message: 'Bank account verified successfully',
-      wallet: updated
+      message: 'Account name verified via Paystack.',
+      verification: {
+        bankCode,
+        bankName,
+        accountNumber,
+        accountNumberMasked: ledgerStore.maskAccountNumber(accountNumber),
+        accountName: verifiedAccountName,
+        verificationStatus: 'Verified',
+        verificationToken
+      }
     });
   } catch (error) {
-    console.error('Verify bank account error:', error);
-    res.status(500).json({ success: false, message: 'Error verifying bank account' });
+    console.error('Resolve artist bank account error:', error);
+    res.status(500).json({ success: false, message: 'Error resolving bank account with Paystack' });
   }
 };
 
-// @desc    Artist requests withdrawal strictly from Available Balance (never Pending Earnings)
+// @desc    Confirm and save Paystack-verified bank details + create/reuse Paystack Transfer Recipient
+// @route   PUT /api/wallet/bank-account
+// @access  Private (Artist)
+exports.saveArtistBankAccount = async (req, res) => {
+  try {
+    const artist = await getArtistForUser(req.user.id);
+    if (!artist || artist.application_status !== 'approved') {
+      return res.status(403).json({ success: false, message: 'Approved artist account required' });
+    }
+
+    const bankCode = String(req.body?.bankCode || '').trim();
+    const bankNameInput = String(req.body?.bankName || '').trim();
+    const accountNumber = String(req.body?.accountNumber || '').trim();
+    const clientAccountName = String(req.body?.accountName || '').trim();
+    const verificationToken = String(req.body?.verificationToken || '').trim();
+
+    if (!bankCode || !/^\d{10}$/.test(accountNumber)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Select a valid bank from the Nigerian bank list and enter a 10-digit account number.'
+      });
+    }
+
+    // Look up canonical bank name from Paystack list (so manual bank names cannot be spoofed)
+    let canonicalBankName = bankNameInput;
+    const banksResult = await paystackService.listNigerianBanks();
+    if (banksResult.ok) {
+      const matched = banksResult.banks.find(b => b.code === bankCode);
+      if (!matched) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected bank code is not in Paystack\'s supported Nigerian bank list.'
+        });
+      }
+      canonicalBankName = matched.name;
+    } else if (!banksResult.configured) {
+      return res.status(503).json({
+        success: false,
+        configured: false,
+        message: banksResult.message
+      });
+    }
+
+    // Never trust an unverified client-supplied accountName: verify HMAC proof OR re-resolve directly via Paystack
+    let verifiedAccountName = '';
+    const proofValid = clientAccountName && paystackService.verifyBankVerificationProof({
+      artistId: artist.id,
+      bankCode,
+      accountNumber,
+      accountName: clientAccountName,
+      token: verificationToken
+    });
+
+    if (proofValid) {
+      verifiedAccountName = clientAccountName;
+    } else {
+      const resolveRes = await paystackService.resolveBankAccount({ accountNumber, bankCode });
+      if (!resolveRes.ok) {
+        const status = !resolveRes.configured ? 503 : (resolveRes.code === 'PAYSTACK_NETWORK_ERROR' ? 502 : 400);
+        return res.status(status).json({
+          success: false,
+          configured: Boolean(resolveRes.configured),
+          code: resolveRes.code,
+          message: resolveRes.message || 'Bank account could not be verified with Paystack. Saving blocked.'
+        });
+      }
+      verifiedAccountName = resolveRes.data.accountName;
+    }
+
+    const existingWallet = await ledgerStore.ensureArtistWallet(artist.id, req.user.id);
+    const sameBankDetails = Boolean(
+      existingWallet?.bankAccount &&
+      existingWallet.bankAccount.bankCode === bankCode &&
+      existingWallet.bankAccount.accountNumber === accountNumber &&
+      existingWallet.bankAccount.recipientCode
+    );
+
+    let recipientCode = sameBankDetails ? existingWallet.bankAccount.recipientCode : '';
+    if (!recipientCode) {
+      const recipientRes = await paystackService.createTransferRecipient({
+        name: verifiedAccountName,
+        accountNumber,
+        bankCode
+      });
+      if (!recipientRes.ok) {
+        const status = !recipientRes.configured ? 503 : (recipientRes.code === 'PAYSTACK_NETWORK_ERROR' ? 502 : 400);
+        return res.status(status).json({
+          success: false,
+          configured: Boolean(recipientRes.configured),
+          code: recipientRes.code,
+          message: recipientRes.message || 'Unable to register Paystack transfer recipient for this bank account.'
+        });
+      }
+      recipientCode = recipientRes.data.recipientCode;
+    }
+
+    const verifiedAt = new Date().toISOString();
+    const maskedNumber = ledgerStore.maskAccountNumber(accountNumber);
+
+    const updatedWallet = await ledgerStore.mutateArtistWallet(
+      artist.id,
+      (w) => {
+        w.bankAccount = {
+          bankName: canonicalBankName,
+          bankCode,
+          accountNumber,
+          accountNumberMasked: maskedNumber,
+          accountName: verifiedAccountName,
+          recipientCode,
+          verificationStatus: 'Verified',
+          verifiedAt
+        };
+        w.bankVerificationStatus = 'Verified';
+        w.verifiedAt = verifiedAt;
+        w.bankVerificationNote = `Verified via Paystack on ${new Date(verifiedAt).toLocaleDateString()} · Transfer recipient active.`;
+        return w;
+      },
+      { artistUserId: req.user.id, artistName: artist.artist_name || artist.account_name }
+    );
+
+    await ledgerStore.appendAuditLog({
+      action: 'artist_bank_verified_and_saved',
+      actorId: req.user.id,
+      actorRole: 'artist',
+      artistId: artist.id,
+      details: {
+        bankName: canonicalBankName,
+        bankCode,
+        accountLast4: accountNumber.slice(-4),
+        recipientCode,
+        reusedRecipient: sameBankDetails
+      }
+    });
+
+    res.status(200).json({
+      success: true,
+      message: 'Verified bank details saved and Paystack transfer recipient linked.',
+      wallet: ledgerStore.sanitizeWalletForResponse(updatedWallet, { includeRecipient: true })
+    });
+  } catch (error) {
+    console.error('Save verified bank account error:', error);
+    res.status(500).json({ success: false, message: 'Error saving verified bank account' });
+  }
+};
+
+// @desc    Artist requests withdrawal strictly from Available Balance via Paystack Transfers
 // @route   POST /api/wallet/withdraw
 // @access  Private (Artist)
 exports.requestWithdrawal = async (req, res) => {
+  let reserved = false;
+  let artistIdForRollback = null;
+  let amountForRollback = 0;
+
   try {
     const artist = await getArtistForUser(req.user.id);
     if (!artist || artist.application_status !== 'approved') {
@@ -1409,43 +1701,81 @@ exports.requestWithdrawal = async (req, res) => {
     }
 
     const wallet = await ledgerStore.ensureArtistWallet(artist.id, req.user.id);
-    if (!wallet.bankAccount?.accountNumber) {
+    if (!wallet.bankAccount?.accountNumber || !wallet.bankAccount?.bankCode) {
       return res.status(400).json({
         success: false,
-        message: 'Add your bank account details before requesting a withdrawal'
+        message: 'Register and verify your Nigerian bank account before requesting a withdrawal'
       });
     }
 
-    if (wallet.bankVerificationStatus !== 'Verified') {
+    if (wallet.bankVerificationStatus !== 'Verified' || !wallet.bankAccount.recipientCode) {
       return res.status(400).json({
         success: false,
-        message: 'Complete bank account verification before requesting a withdrawal'
+        message: 'Complete Paystack bank verification and save your details before requesting a withdrawal'
       });
     }
 
     if (amountNgn > wallet.availableBalance) {
       return res.status(400).json({
         success: false,
-        message: `Insufficient Available Balance (₦${wallet.availableBalance.toLocaleString()}). Pending Earnings (₦${wallet.pendingEarnings.toLocaleString()}) cannot be withdrawn until released.`
+        message: `Insufficient Available Balance (₦${wallet.availableBalance.toLocaleString()}). Pending Earnings (₦${wallet.pendingEarnings.toLocaleString()}) cannot be withdrawn until completed and confirmed.`
       });
     }
 
     const withdrawalRef = ledgerStore.generateReference('WDR');
-    const payoutRes = await escrowProvider.initiatePayout({
-      withdrawalReference: withdrawalRef,
-      artistId: artist.id,
+    artistIdForRollback = artist.id;
+    amountForRollback = amountNgn;
+
+    // Atomically reserve funds BEFORE calling Paystack so concurrent requests cannot overspend
+    await ledgerStore.mutateArtistWallet(artist.id, (w) => {
+      if (amountNgn > w.availableBalance) {
+        throw new Error('INSUFFICIENT_AVAILABLE_BALANCE');
+      }
+      w.availableBalance -= amountNgn;
+      w.pendingWithdrawalBalance = (w.pendingWithdrawalBalance || 0) + amountNgn;
+      return w;
+    });
+    reserved = true;
+
+    const transferRes = await paystackService.initiateTransfer({
       amountNgn,
-      bankAccount: wallet.bankAccount
+      recipientCode: wallet.bankAccount.recipientCode,
+      reference: withdrawalRef,
+      reason: `Artreva artist payout (${artist.artist_name || artist.account_name || artist.id})`
     });
 
-    if (!payoutRes.ok) {
-      return res.status(payoutRes.configured ? 502 : 503).json({
+    if (!transferRes.ok) {
+      // Revert reservation cleanly
+      await ledgerStore.mutateArtistWallet(artist.id, (w) => {
+        w.pendingWithdrawalBalance = Math.max(0, (w.pendingWithdrawalBalance || 0) - amountNgn);
+        w.availableBalance += amountNgn;
+        return w;
+      });
+      reserved = false;
+
+      await ledgerStore.appendAuditLog({
+        action: 'withdrawal_transfer_rejected',
+        actorId: req.user.id,
+        actorRole: 'artist',
+        artistId: artist.id,
+        reference: withdrawalRef,
+        amountNgn,
+        details: { code: transferRes.code, message: transferRes.message }
+      });
+
+      return res.status(transferRes.configured ? 502 : 503).json({
         success: false,
-        configured: Boolean(payoutRes.configured),
-        code: payoutRes.code,
-        message: payoutRes.message
+        configured: Boolean(transferRes.configured),
+        code: transferRes.code,
+        message: transferRes.message
       });
     }
+
+    const paystackStatus = String(transferRes.data?.status || 'pending').toLowerCase();
+    // Never mark Successful on initiation — wait for Paystack transfer.success webhook or verifyTransfer confirmation
+    const initialStatus = paystackStatus === 'otp' || paystackStatus === 'pending'
+      ? 'Pending'
+      : 'Processing';
 
     const withdrawalRecord = {
       id: crypto.randomUUID(),
@@ -1455,32 +1785,31 @@ exports.requestWithdrawal = async (req, res) => {
       artistName: artist.artist_name || artist.account_name || 'Artist',
       amountNgn,
       currency: 'NGN',
+      recipientCode: wallet.bankAccount.recipientCode,
+      transferCode: transferRes.data?.transferCode || '',
+      paystackTransferId: transferRes.data?.id || null,
+      paystackRawStatus: paystackStatus,
       bankAccount: {
         bankName: wallet.bankAccount.bankName,
-        accountNumberMasked: `******${wallet.bankAccount.accountNumber.slice(-4)}`,
+        bankCode: wallet.bankAccount.bankCode,
+        accountNumberMasked: wallet.bankAccount.accountNumberMasked || ledgerStore.maskAccountNumber(wallet.bankAccount.accountNumber),
         accountName: wallet.bankAccount.accountName
       },
-      status: payoutRes.data?.status === 'processing' ? 'Processing' : 'Pending',
-      providerTransferId: payoutRes.data?.transfer_id || payoutRes.data?.id || null,
-      createdAt: new Date().toISOString()
+      status: initialStatus,
+      createdAt: new Date().toISOString(),
+      completedAt: null
     };
 
-    // Reserve withdrawn funds atomically from availableBalance into pendingWithdrawalBalance
     const updatedWallet = await ledgerStore.mutateArtistWallet(artist.id, (w) => {
-      if (amountNgn > w.availableBalance) {
-        throw new Error('INSUFFICIENT_AVAILABLE_BALANCE');
-      }
-      w.availableBalance -= amountNgn;
-      w.pendingWithdrawalBalance = (w.pendingWithdrawalBalance || 0) + amountNgn;
       w.transactions.unshift({
         id: crypto.randomUUID(),
         reference: withdrawalRef,
         type: 'withdrawal_requested',
-        label: `Withdrawal Requested (${w.bankAccount.bankName})`,
+        label: `Withdrawal Initiated (${w.bankAccount.bankName})`,
         grossAmountNgn: amountNgn,
         commissionAmountNgn: 0,
         netAmountNgn: amountNgn,
-        status: withdrawalRecord.status,
+        status: initialStatus,
         createdAt: new Date().toISOString()
       });
       return w;
@@ -1491,21 +1820,35 @@ exports.requestWithdrawal = async (req, res) => {
     });
 
     await ledgerStore.appendAuditLog({
-      action: 'withdrawal_requested',
+      action: 'withdrawal_initiated',
       actorId: req.user.id,
       actorRole: 'artist',
       artistId: artist.id,
       reference: withdrawalRef,
-      amountNgn
+      amountNgn,
+      details: {
+        recipientCode: wallet.bankAccount.recipientCode,
+        transferCode: withdrawalRecord.transferCode,
+        paystackStatus
+      }
     });
 
     res.status(201).json({
       success: true,
-      message: 'Withdrawal request submitted to payout provider.',
+      message: paystackStatus === 'otp'
+        ? 'Withdrawal created on Paystack and awaiting Paystack transfer OTP/approval.'
+        : 'Withdrawal initiated via Paystack. Status will update to Successful once Paystack confirms the transfer.',
       withdrawal: withdrawalRecord,
-      wallet: updatedWallet
+      wallet: ledgerStore.sanitizeWalletForResponse(updatedWallet, { includeRecipient: true })
     });
   } catch (error) {
+    if (reserved && artistIdForRollback && amountForRollback > 0) {
+      await ledgerStore.mutateArtistWallet(artistIdForRollback, (w) => {
+        w.pendingWithdrawalBalance = Math.max(0, (w.pendingWithdrawalBalance || 0) - amountForRollback);
+        w.availableBalance += amountForRollback;
+        return w;
+      }).catch(() => {});
+    }
     if (error.message === 'INSUFFICIENT_AVAILABLE_BALANCE') {
       return res.status(400).json({
         success: false,
@@ -1517,17 +1860,80 @@ exports.requestWithdrawal = async (req, res) => {
   }
 };
 
+// @desc    Artist checks live Paystack transfer status for a pending/processing withdrawal
+// @route   POST /api/wallet/withdrawals/:reference/verify
+// @access  Private (Artist owning withdrawal)
+exports.verifyArtistWithdrawal = async (req, res) => {
+  try {
+    const artist = await getArtistForUser(req.user.id);
+    if (!artist || artist.application_status !== 'approved') {
+      return res.status(403).json({ success: false, message: 'Approved artist account required' });
+    }
+
+    const reference = String(req.params.reference || '').trim();
+    const withdrawals = await ledgerStore.getAllWithdrawals();
+    const target = withdrawals.find(w => w.reference === reference && w.artistId === String(artist.id));
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Withdrawal record not found' });
+    }
+
+    if (target.status === 'Successful' || target.status === 'Failed') {
+      return res.status(200).json({
+        success: true,
+        message: `Withdrawal is already ${target.status}.`,
+        withdrawal: target
+      });
+    }
+
+    const verifyRes = await paystackService.verifyTransfer(target.reference);
+    if (!verifyRes.ok) {
+      return res.status(verifyRes.configured ? 502 : 503).json({
+        success: false,
+        configured: Boolean(verifyRes.configured),
+        message: verifyRes.message
+      });
+    }
+
+    const psStatus = String(verifyRes.data?.status || '').toLowerCase();
+    if (psStatus === 'success') {
+      const settled = await settlePaystackTransfer(target.reference, 'Successful', verifyRes.data, `artist:${req.user.id}`);
+      return res.status(200).json({
+        success: true,
+        message: 'Paystack confirmed transfer completion.',
+        withdrawal: settled.withdrawal
+      });
+    }
+    if (psStatus === 'failed' || psStatus === 'reversed') {
+      const settled = await settlePaystackTransfer(target.reference, 'Failed', verifyRes.data, `artist:${req.user.id}`);
+      return res.status(200).json({
+        success: true,
+        message: 'Transfer failed on Paystack. Funds were returned to Available Balance.',
+        withdrawal: settled.withdrawal
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: `Paystack transfer status is currently "${psStatus || 'pending'}".`,
+      withdrawal: target
+    });
+  } catch (error) {
+    console.error('Verify artist withdrawal error:', error);
+    res.status(500).json({ success: false, message: 'Unable to check transfer status with Paystack' });
+  }
+};
+
 // ==================== ADMIN FINANCIAL CONTROLS ====================
 
-// @desc    Admin financial overview across all payments, escrows, wallets, commissions, withdrawals, disputes
+// @desc    Admin financial overview across payments, settlements, wallets, withdrawals, disputes
 // @route   GET /api/admin/finances/overview
 // @access  Private (Admin)
-exports.getAdminFinancialOverview = async (req, res) => {
+exports.getAdminFinancialOverview = async (_req, res) => {
   try {
     const [
       settings,
       payments,
-      escrows,
+      settlements,
       walletsMap,
       withdrawals,
       disputes,
@@ -1548,7 +1954,9 @@ exports.getAdminFinancialOverview = async (req, res) => {
       supabaseAdmin.from('commissions').select('*').order('created_at', { ascending: false })
     ]);
 
-    const wallets = Object.values(walletsMap || {});
+    const rawWallets = Object.values(walletsMap || {});
+    const sanitizedWallets = rawWallets.map(w => ledgerStore.sanitizeWalletForResponse(w, { includeRecipient: true }));
+
     const mergedOrderMap = new Map();
     for (const c of (dbCommissions || [])) mergedOrderMap.set(String(c.id), c);
     for (const c of (Array.isArray(storeCommissions?.items) ? storeCommissions.items : [])) {
@@ -1558,22 +1966,30 @@ exports.getAdminFinancialOverview = async (req, res) => {
       (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
     );
 
+    const isPendingSettlement = (s) =>
+      s.status === 'pending_earnings' || s.status === 'held' || s.status === 'release_requested' || s.status === 'on_hold_dispute';
+    const isClearedSettlement = (s) =>
+      s.status === 'eligible_for_payout' || s.status === 'released';
+
     const summary = {
       totalGrossPaymentsNgn: payments
         .filter(p => p.status === 'confirmed')
         .reduce((sum, p) => sum + Number(p.amountNgn || 0), 0),
-      totalHeldInEscrowNgn: escrows
-        .filter(e => e.status === 'held' || e.status === 'release_requested' || e.status === 'on_hold_dispute')
+      totalPendingSettlementsNgn: settlements
+        .filter(isPendingSettlement)
         .reduce((sum, e) => sum + Number(e.grossAmountNgn || 0), 0),
-      totalReleasedNetToArtistsNgn: escrows
-        .filter(e => e.status === 'released')
+      totalHeldInEscrowNgn: settlements
+        .filter(isPendingSettlement)
+        .reduce((sum, e) => sum + Number(e.grossAmountNgn || 0), 0),
+      totalReleasedNetToArtistsNgn: settlements
+        .filter(isClearedSettlement)
         .reduce((sum, e) => sum + Number(e.artistNetAmountNgn || 0), 0),
-      totalArtrevaCommissionsNgn: escrows
-        .filter(e => e.status === 'released')
+      totalArtrevaCommissionsNgn: settlements
+        .filter(isClearedSettlement)
         .reduce((sum, e) => sum + Number(e.commissionAmountNgn || 0), 0),
-      totalPendingArtistEarningsNgn: wallets.reduce((sum, w) => sum + Number(w.pendingEarnings || 0), 0),
-      totalAvailableArtistBalancesNgn: wallets.reduce((sum, w) => sum + Number(w.availableBalance || 0), 0),
-      totalWithdrawnNgn: wallets.reduce((sum, w) => sum + Number(w.totalWithdrawn || 0), 0),
+      totalPendingArtistEarningsNgn: rawWallets.reduce((sum, w) => sum + Number(w.pendingEarnings || 0), 0),
+      totalAvailableArtistBalancesNgn: rawWallets.reduce((sum, w) => sum + Number(w.availableBalance || 0), 0),
+      totalWithdrawnNgn: rawWallets.reduce((sum, w) => sum + Number(w.totalWithdrawn || 0), 0),
       openDisputesCount: disputes.filter(d => d.status === 'open').length,
       pendingWithdrawalsCount: withdrawals.filter(w => w.status === 'Pending' || w.status === 'Processing').length
     };
@@ -1588,10 +2004,11 @@ exports.getAdminFinancialOverview = async (req, res) => {
       success: true,
       summary,
       settings,
-      providerStatus: escrowProvider.getProviderStatus(),
+      providerStatus: paystackService.getProviderStatus(),
       payments,
-      escrows,
-      wallets,
+      settlements,
+      escrows: settlements,
+      wallets: sanitizedWallets,
       withdrawals,
       disputes,
       auditLogs,
@@ -1640,7 +2057,7 @@ exports.updateCommissionRate = async (req, res) => {
   }
 };
 
-// @desc    Admin resolves a payment dispute (release to artist or refund to customer via provider)
+// @desc    Admin resolves a payment dispute (make earnings eligible for artist, refund via Paystack, or dismiss)
 // @route   POST /api/admin/finances/disputes/:id/resolve
 // @access  Private (Admin)
 exports.resolveDispute = async (req, res) => {
@@ -1665,69 +2082,59 @@ exports.resolveDispute = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Dispute is already resolved' });
     }
 
-    const escrows = await ledgerStore.getAllEscrows();
-    const esc = escrows.find(e => e.orderId === targetDispute.orderId);
-    const settings = await ledgerStore.getSettings();
-    let providerAction = null;
+    const settlements = await ledgerStore.getAllEscrows();
+    const settlement = settlements.find(e => e.orderId === targetDispute.orderId);
+    const adminActorId = req.admin?.id || req.user?.id || 'admin';
 
-    if (resolution === 'release_to_artist' && esc) {
-      const rate = Number(esc.lockedCommissionRatePercent ?? settings.commissionRatePercent);
-      const commissionAmt = Math.round((esc.grossAmountNgn * rate) / 100);
-      const netAmt = esc.grossAmountNgn - commissionAmt;
-
-      providerAction = await escrowProvider.initiateEscrowRelease({
-        escrowReference: esc.reference,
-        paymentReference: esc.paymentReference,
-        orderId: targetDispute.orderId,
-        artistId: targetDispute.artistId,
-        grossAmountNgn: esc.grossAmountNgn,
-        commissionAmountNgn: commissionAmt,
-        artistNetAmountNgn: netAmt
+    if (resolution === 'refund_to_customer' && settlement) {
+      const refundRes = await paystackService.refundTransaction({
+        transactionReference: settlement.paymentReference,
+        amountNgn: settlement.grossAmountNgn,
+        merchantNote: String(resolutionNotes || targetDispute.reason).slice(0, 240)
       });
 
-      if (!providerAction.ok) {
-        return res.status(providerAction.configured ? 502 : 503).json({
+      if (!refundRes.ok) {
+        return res.status(refundRes.configured ? 502 : 503).json({
           success: false,
-          configured: Boolean(providerAction.configured),
-          code: providerAction.code,
-          message: providerAction.message
+          configured: Boolean(refundRes.configured),
+          code: refundRes.code,
+          message: refundRes.message
         });
       }
+
+      const refundStatus = String(refundRes.data?.status || '').toLowerCase();
+      const immediateRefunded = refundStatus === 'processed';
 
       await ledgerStore.mutateEscrows(async (list) => {
         const idx = list.findIndex(e => e.orderId === targetDispute.orderId);
         if (idx !== -1) {
-          list[idx].status = 'release_requested';
-          list[idx].lockedCommissionRatePercent = rate;
+          list[idx].status = immediateRefunded ? 'refunded' : 'refund_requested';
+          if (immediateRefunded) list[idx].refundedAt = new Date().toISOString();
         }
       });
-    } else if (resolution === 'refund_to_customer' && esc) {
-      providerAction = await escrowProvider.initiateRefund({
-        escrowReference: esc.reference,
-        paymentReference: esc.paymentReference,
-        orderId: targetDispute.orderId,
-        amountNgn: esc.grossAmountNgn,
-        reason: String(resolutionNotes || targetDispute.reason).slice(0, 300)
-      });
 
-      if (!providerAction.ok) {
-        return res.status(providerAction.configured ? 502 : 503).json({
-          success: false,
-          configured: Boolean(providerAction.configured),
-          code: providerAction.code,
-          message: providerAction.message
+      if (immediateRefunded) {
+        await ledgerStore.mutateArtistWallet(settlement.artistId, (wallet) => {
+          const dup = wallet.transactions.some(
+            t => t.reference === settlement.reference && t.type === 'order_refund_reversal'
+          );
+          if (dup) return wallet;
+          wallet.pendingEarnings = Math.max(0, wallet.pendingEarnings - settlement.grossAmountNgn);
+          wallet.transactions.unshift({
+            id: crypto.randomUUID(),
+            reference: settlement.reference,
+            orderId: settlement.orderId,
+            type: 'order_refund_reversal',
+            label: 'Order Refunded to Customer via Paystack (Dispute Resolution)',
+            grossAmountNgn: settlement.grossAmountNgn,
+            commissionAmountNgn: 0,
+            netAmountNgn: 0,
+            status: 'Refunded',
+            createdAt: new Date().toISOString()
+          });
+          return wallet;
         });
       }
-
-      await ledgerStore.mutateEscrows(async (list) => {
-        const idx = list.findIndex(e => e.orderId === targetDispute.orderId);
-        if (idx !== -1) list[idx].status = 'refund_requested';
-      });
-    } else if (resolution === 'dismiss_continue' && esc) {
-      await ledgerStore.mutateEscrows(async (list) => {
-        const idx = list.findIndex(e => e.orderId === targetDispute.orderId);
-        if (idx !== -1) list[idx].status = 'held';
-      });
     }
 
     let resolvedRecord = null;
@@ -1739,31 +2146,47 @@ exports.resolveDispute = async (req, res) => {
           status: 'resolved',
           resolution,
           resolutionNotes: String(resolutionNotes || '').trim().slice(0, 1000),
-          resolvedByAdminId: req.admin?.id || req.user?.id,
+          resolvedByAdminId: adminActorId,
           resolvedAt: new Date().toISOString()
         };
         resolvedRecord = list[idx];
       }
     });
 
-    await ledgerStore.upsertOrderLedger(targetDispute.orderId, (prev) => ({
-      ...prev,
-      disputeStatus: 'resolved',
-      escrowStatus: resolution === 'release_to_artist'
-        ? 'release_requested'
-        : resolution === 'refund_to_customer'
-          ? 'refund_requested'
-          : 'held',
-      orderStage: resolution === 'release_to_artist'
-        ? 'Dispute Resolved - Release Requested'
-        : resolution === 'refund_to_customer'
-          ? 'Dispute Resolved - Refund Requested'
-          : 'Dispute Dismissed - Escrow Held'
-    }));
+    if (resolution === 'release_to_artist') {
+      await ledgerStore.upsertOrderLedger(targetDispute.orderId, (prev) => ({
+        ...prev,
+        disputeStatus: 'resolved'
+      }));
+      const releaseRes = await releaseOrderEarningsToAvailable(targetDispute.orderId, adminActorId, 'admin');
+      if (!releaseRes.ok) {
+        return res.status(releaseRes.status || 400).json({ success: false, message: releaseRes.message });
+      }
+    } else if (resolution === 'refund_to_customer') {
+      await ledgerStore.upsertOrderLedger(targetDispute.orderId, (prev) => ({
+        ...prev,
+        disputeStatus: 'resolved',
+        settlementStatus: 'refunded',
+        escrowStatus: 'refunded',
+        orderStage: 'Dispute Resolved - Paystack Refund Initiated'
+      }));
+    } else {
+      await ledgerStore.mutateEscrows(async (list) => {
+        const idx = list.findIndex(e => e.orderId === targetDispute.orderId);
+        if (idx !== -1) list[idx].status = 'pending_earnings';
+      });
+      await ledgerStore.upsertOrderLedger(targetDispute.orderId, (prev) => ({
+        ...prev,
+        disputeStatus: 'resolved',
+        settlementStatus: 'pending_earnings',
+        escrowStatus: 'held',
+        orderStage: 'Dispute Dismissed - Pending Artist Completion'
+      }));
+    }
 
     await ledgerStore.appendAuditLog({
       action: 'dispute_resolved',
-      actorId: req.admin?.id || req.user?.id,
+      actorId: adminActorId,
       actorRole: 'admin',
       orderId: targetDispute.orderId,
       artistId: targetDispute.artistId,
@@ -1784,96 +2207,120 @@ exports.resolveDispute = async (req, res) => {
   }
 };
 
-// @desc    Admin initiates/retries escrow release for a customer-confirmed order
-// @route   POST /api/admin/finances/escrow/:orderId/release-request
+// @desc    Admin finalizes payout eligibility for a customer-confirmed order
+// @route   POST /api/admin/finances/settlements/:orderId/release (and legacy /escrow/:orderId/release-request)
 // @access  Private (Admin)
-exports.adminInitiateEscrowRelease = async (req, res) => {
+exports.adminReleaseOrderEarnings = async (req, res) => {
   try {
     const orderId = String(req.params.orderId);
     const orderLedger = await ledgerStore.getOrderLedger(orderId);
     if (!orderLedger || orderLedger.paymentStatus !== 'confirmed') {
-      return res.status(400).json({ success: false, message: 'Order does not have a confirmed escrow payment' });
+      return res.status(400).json({ success: false, message: 'Order does not have a confirmed Paystack payment' });
     }
     if (!orderLedger.customerConfirmedAt) {
-      return res.status(400).json({ success: false, message: 'Customer satisfaction confirmation is required before release' });
+      return res.status(400).json({ success: false, message: 'Customer satisfaction confirmation is required before clearing earnings' });
     }
     if (orderLedger.disputeStatus === 'open') {
-      return res.status(409).json({ success: false, message: 'Resolve open dispute before releasing escrow' });
+      return res.status(409).json({ success: false, message: 'Resolve open dispute before clearing earnings' });
     }
 
-    const escrows = await ledgerStore.getAllEscrows();
-    const esc = escrows.find(e => e.orderId === orderId);
-    if (!esc || esc.status === 'released' || esc.status === 'refunded') {
-      return res.status(400).json({ success: false, message: 'Escrow is already finalized' });
+    const adminActorId = req.admin?.id || req.user?.id || 'admin';
+    const result = await releaseOrderEarningsToAvailable(orderId, adminActorId, 'admin');
+    if (!result.ok) {
+      return res.status(result.status || 400).json({ success: false, message: result.message });
     }
-
-    const settings = await ledgerStore.getSettings();
-    const rate = Number(esc.lockedCommissionRatePercent ?? settings.commissionRatePercent);
-    const commissionAmt = Math.round((esc.grossAmountNgn * rate) / 100);
-    const netAmt = esc.grossAmountNgn - commissionAmt;
-
-    const releaseRes = await escrowProvider.initiateEscrowRelease({
-      escrowReference: esc.reference,
-      paymentReference: esc.paymentReference,
-      orderId,
-      artistId: esc.artistId,
-      grossAmountNgn: esc.grossAmountNgn,
-      commissionAmountNgn: commissionAmt,
-      artistNetAmountNgn: netAmt
-    });
-
-    if (!releaseRes.ok) {
-      return res.status(releaseRes.configured ? 502 : 503).json({
-        success: false,
-        configured: Boolean(releaseRes.configured),
-        code: releaseRes.code,
-        message: releaseRes.message
-      });
-    }
-
-    await ledgerStore.mutateEscrows(async (list) => {
-      const idx = list.findIndex(e => e.orderId === orderId);
-      if (idx !== -1) {
-        list[idx].status = 'release_requested';
-        list[idx].lockedCommissionRatePercent = rate;
-      }
-    });
-
-    await ledgerStore.upsertOrderLedger(orderId, (prev) => ({
-      ...prev,
-      escrowStatus: 'release_requested',
-      orderStage: 'Release Requested - Awaiting Escrow Provider Confirmation'
-    }));
-
-    await ledgerStore.appendAuditLog({
-      action: 'admin_escrow_release_requested',
-      actorId: req.admin?.id || req.user?.id,
-      actorRole: 'admin',
-      orderId,
-      artistId: esc.artistId,
-      clientId: esc.clientId,
-      reference: esc.reference,
-      amountNgn: netAmt
-    });
 
     res.status(200).json({
       success: true,
-      message: 'Escrow release initiated with provider. Wallet updates once provider confirms via webhook.'
+      message: result.duplicate
+        ? 'Earnings were already cleared to artist Available Balance.'
+        : 'Net earnings moved to artist Available Balance.'
     });
   } catch (error) {
-    console.error('Admin escrow release error:', error);
-    res.status(500).json({ success: false, message: 'Error initiating escrow release' });
+    console.error('Admin release earnings error:', error);
+    res.status(500).json({ success: false, message: 'Error releasing order earnings' });
   }
 };
 
-// @desc    Public provider integration status check (no secrets exposed)
+// @desc    Admin verifies a pending/processing Paystack withdrawal directly via Paystack API
+// @route   POST /api/admin/finances/withdrawals/:id/verify
+// @access  Private (Admin)
+exports.adminVerifyWithdrawal = async (req, res) => {
+  try {
+    const idOrRef = String(req.params.id || '').trim();
+    const withdrawals = await ledgerStore.getAllWithdrawals();
+    const target = withdrawals.find(w => w.id === idOrRef || w.reference === idOrRef);
+    if (!target) {
+      return res.status(404).json({ success: false, message: 'Withdrawal record not found' });
+    }
+
+    if (target.status === 'Successful' || target.status === 'Failed') {
+      return res.status(200).json({
+        success: true,
+        message: `Withdrawal is already ${target.status}.`,
+        withdrawal: target
+      });
+    }
+
+    const verifyRes = await paystackService.verifyTransfer(target.reference);
+    if (!verifyRes.ok) {
+      return res.status(verifyRes.configured ? 502 : 503).json({
+        success: false,
+        configured: Boolean(verifyRes.configured),
+        message: verifyRes.message
+      });
+    }
+
+    const adminActorId = req.admin?.id || req.user?.id || 'admin';
+    const psStatus = String(verifyRes.data?.status || '').toLowerCase();
+
+    if (psStatus === 'success') {
+      const settled = await settlePaystackTransfer(target.reference, 'Successful', verifyRes.data, `admin:${adminActorId}`);
+      return res.status(200).json({
+        success: true,
+        message: `Paystack confirmed transfer ${target.reference} as Successful.`,
+        withdrawal: settled.withdrawal
+      });
+    }
+
+    if (psStatus === 'failed' || psStatus === 'reversed') {
+      const settled = await settlePaystackTransfer(target.reference, 'Failed', verifyRes.data, `admin:${adminActorId}`);
+      return res.status(200).json({
+        success: true,
+        message: `Paystack reported transfer ${target.reference} as Failed. Funds returned to artist Available Balance.`,
+        withdrawal: settled.withdrawal
+      });
+    }
+
+    await ledgerStore.appendAuditLog({
+      action: 'admin_withdrawal_status_checked',
+      actorId: adminActorId,
+      actorRole: 'admin',
+      artistId: target.artistId,
+      reference: target.reference,
+      amountNgn: target.amountNgn,
+      details: { paystackStatus: psStatus }
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Paystack transfer status is currently "${psStatus || 'pending'}".`,
+      withdrawal: target
+    });
+  } catch (error) {
+    console.error('Admin verify withdrawal error:', error);
+    res.status(500).json({ success: false, message: 'Error verifying Paystack transfer status' });
+  }
+};
+
+// @desc    Paystack provider configuration status check (no secrets exposed)
 // @route   GET /api/payments/provider-status
 // @access  Private
 exports.getProviderStatus = async (_req, res) => {
   const settings = await ledgerStore.getSettings();
   res.status(200).json({
     success: true,
-    providerStatus: escrowProvider.getProviderStatus(),
+    providerStatus: paystackService.getProviderStatus(),
     commissionRatePercent: settings.commissionRatePercent
   });
 };

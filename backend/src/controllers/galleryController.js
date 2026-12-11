@@ -411,7 +411,28 @@ exports.deleteGalleryItem = async (req, res) => {
   }
 };
 
-exports.getGallery = exports.getGalleryImages;
-exports.addGalleryItem = exports.addGalleryImage;
-exports.updateGalleryItem = exports.updateGalleryImage;
-exports.deleteGalleryItem = exports.deleteGalleryImage;
+exports.reorderGalleryImages = async (req, res) => {
+  try {
+    const orderedIds = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds.map(String) : [];
+    const items = await withManifestLock(async () => {
+      const manifest = await loadOrSeedManifest();
+      const orderMap = new Map(orderedIds.map((id, idx) => [id, idx + 1]));
+      manifest.items = (manifest.items || []).map((item, idx) => ({
+        ...item,
+        order: orderMap.has(item.id) ? orderMap.get(item.id) : orderedIds.length + idx + 1
+      }));
+      manifest.updatedAt = new Date().toISOString();
+      await writeJson(GALLERY_MANIFEST_KEY, manifest);
+      return manifest.items;
+    });
+    res.status(200).json({ success: true, items });
+  } catch (error) {
+    console.error('Reorder gallery error:', error);
+    res.status(500).json({ success: false, message: 'Error reordering gallery images' });
+  }
+};
+
+exports.getGalleryImages = exports.getGallery;
+exports.addGalleryImage = exports.addGalleryItem;
+exports.updateGalleryImage = exports.updateGalleryItem;
+exports.deleteGalleryImage = exports.deleteGalleryItem;

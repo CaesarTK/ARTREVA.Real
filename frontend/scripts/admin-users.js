@@ -4,13 +4,34 @@ const API_URL = '/api';
 let allUsers = [];
 let pendingAction = null;
 
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
+
+function getAdminToken() {
+    const raw = localStorage.getItem('adminToken');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToAdminSignin() {
+    localStorage.removeItem('adminToken');
+    localStorage.removeItem('admin');
+    localStorage.removeItem('adminLoggedIn');
+    localStorage.removeItem('adminEmail');
+    window.location.href = 'admin-signin.html';
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
-    const adminToken = localStorage.getItem('adminToken');
-    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+    const adminToken = getAdminToken();
+    const storedAdmin = safeParseJson(localStorage.getItem('admin'), {});
 
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
-        window.location.href = 'admin-signin.html';
+        redirectToAdminSignin();
         return;
     }
 
@@ -78,7 +99,11 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 async function loadUsers() {
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
     const tbody = document.getElementById('users-table-body');
 
     if (tbody) {
@@ -93,17 +118,16 @@ async function loadUsers() {
         const res = await fetch(`${API_URL}/admin/users?limit=200`, {
             headers: {
                 'Authorization': `Bearer ${adminToken}`
-            }
+            },
+            cache: 'no-store'
         });
 
         if (res.status === 401 || res.status === 403) {
-            localStorage.removeItem('adminToken');
-            localStorage.removeItem('adminLoggedIn');
-            window.location.href = 'admin-signin.html';
+            redirectToAdminSignin();
             return;
         }
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
         if (!data.success) {
             showBanner(data.message || 'Unable to load users.', true);
             allUsers = [];
@@ -263,9 +287,13 @@ function promptDeleteUser(userId, name, email) {
 }
 
 async function updateUserStatus(userId, status) {
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
     try {
-        const res = await fetch(`${API_URL}/admin/users/${userId}/status`, {
+        const res = await fetch(`${API_URL}/admin/users/${encodeURIComponent(userId)}/status`, {
             method: 'PUT',
             headers: {
                 'Content-Type': 'application/json',
@@ -273,7 +301,11 @@ async function updateUserStatus(userId, status) {
             },
             body: JSON.stringify({ status })
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             showBanner(data.message || 'Unable to update user status.', true);
             return;
@@ -287,15 +319,23 @@ async function updateUserStatus(userId, status) {
 }
 
 async function deleteUserAccount(userId) {
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+        redirectToAdminSignin();
+        return;
+    }
     try {
-        const res = await fetch(`${API_URL}/admin/users/${userId}`, {
+        const res = await fetch(`${API_URL}/admin/users/${encodeURIComponent(userId)}`, {
             method: 'DELETE',
             headers: {
                 'Authorization': `Bearer ${adminToken}`
             }
         });
-        const data = await res.json();
+        if (res.status === 401 || res.status === 403) {
+            redirectToAdminSignin();
+            return;
+        }
+        const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
             showBanner(data.message || 'Unable to delete user account.', true);
             return;

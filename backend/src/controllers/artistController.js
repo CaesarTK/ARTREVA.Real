@@ -40,6 +40,28 @@ async function deleteWorkMetaEntry(artistId, fileId) {
   }
 }
 
+async function findBestArtistByUserId(userId, selectColumns = '*, portfolio_files(*)') {
+  if (!userId) return { artist: null, error: null };
+  const { data: rows, error } = await supabaseAdmin
+    .from('artists')
+    .select(selectColumns)
+    .eq('user_id', userId)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    return { artist: null, error };
+  }
+  const list = Array.isArray(rows) ? rows : [];
+  if (list.length === 0) {
+    return { artist: null, error: null };
+  }
+  const preferred =
+    list.find(r => r.application_status === 'approved') ||
+    list.find(r => r.application_status === 'pending') ||
+    list[0];
+  return { artist: preferred, error: null };
+}
+
 async function enrichArtists(artists) {
   if (!Array.isArray(artists) || artists.length === 0) return [];
 
@@ -149,11 +171,7 @@ exports.applyAsArtist = async (req, res) => {
 
     // Check if authenticated user already has an application
     if (userId) {
-      const { data: existingApplication } = await supabaseAdmin
-        .from('artists')
-        .select('id')
-        .eq('user_id', userId)
-        .single();
+      const { artist: existingApplication } = await findBestArtistByUserId(userId, 'id, application_status, created_at');
 
       if (existingApplication) {
         return res.status(400).json({
@@ -219,11 +237,7 @@ exports.applyAsArtist = async (req, res) => {
             });
           }
           userId = existingUser.id;
-          const { data: existingApplication } = await supabaseAdmin
-            .from('artists')
-            .select('id')
-            .eq('user_id', userId)
-            .single();
+          const { artist: existingApplication } = await findBestArtistByUserId(userId, 'id, application_status, created_at');
           if (existingApplication) {
             return res.status(400).json({
               success: false,
@@ -383,15 +397,8 @@ exports.applyAsArtist = async (req, res) => {
 // @access  Private
 exports.getApplicationStatus = async (req, res) => {
   try {
-    const [{ data: artist, error }, { data: profile }] = await Promise.all([
-      supabaseAdmin
-        .from('artists')
-        .select(`
-          *,
-          portfolio_files (*)
-        `)
-        .eq('user_id', req.user.id)
-        .single(),
+    const [{ artist, error }, { data: profile }] = await Promise.all([
+      findBestArtistByUserId(req.user.id, '*, portfolio_files (*)'),
       supabaseAdmin
         .from('user_profiles')
         .select('role, full_name')
@@ -435,11 +442,7 @@ exports.getApplicationStatus = async (req, res) => {
 exports.acceptArtistUpgrade = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { data: artist, error } = await supabaseAdmin
-      .from('artists')
-      .select('*')
-      .eq('user_id', userId)
-      .single();
+    const { artist, error } = await findBestArtistByUserId(userId, '*');
 
     if (error || !artist || artist.application_status !== 'approved') {
       return res.status(400).json({
@@ -508,11 +511,7 @@ exports.acceptArtistUpgrade = async (req, res) => {
 exports.rejectArtistUpgrade = async (req, res) => {
   try {
     const userId = req.user.id;
-    const { data: artist } = await supabaseAdmin
-      .from('artists')
-      .select('id, account_name')
-      .eq('user_id', userId)
-      .single();
+    const { artist } = await findBestArtistByUserId(userId, 'id, account_name, application_status, created_at');
 
     const fullName = req.user.user_metadata?.full_name || artist?.account_name || 'User';
     await supabaseAdmin
@@ -598,8 +597,14 @@ exports.getAllArtists = async (req, res) => {
       });
     }
 
+    const stripSensitivePublicFields = (a) => {
+      const { account_number, bank_name, phone_number, address, ...safeArtist } = a;
+      return safeArtist;
+    };
+
     const enrichedArtists = (await enrichArtists(artists || []))
-      .filter(a => a.approval_action_status !== 'pending' && a.approval_action_status !== 'declined');
+      .filter(a => a.approval_action_status !== 'pending' && a.approval_action_status !== 'declined')
+      .map(stripSensitivePublicFields);
 
     res.status(200).json({
       success: true,
@@ -622,14 +627,7 @@ exports.getAllArtists = async (req, res) => {
 // @access  Private
 exports.getMyArtistProfile = async (req, res) => {
   try {
-    const { data: artist, error } = await supabaseAdmin
-      .from('artists')
-      .select(`
-        *,
-        portfolio_files(*)
-      `)
-      .eq('user_id', req.user.id)
-      .single();
+    const { artist, error } = await findBestArtistByUserId(req.user.id, '*, portfolio_files(*)');
 
     if (error || !artist) {
       return res.status(404).json({
@@ -658,14 +656,7 @@ exports.getMyArtistProfile = async (req, res) => {
 // @access  Private (Artist)
 exports.getMyArtistStudio = async (req, res) => {
   try {
-    const { data: artist, error } = await supabaseAdmin
-      .from('artists')
-      .select(`
-        *,
-        portfolio_files(*)
-      `)
-      .eq('user_id', req.user.id)
-      .single();
+    const { artist, error } = await findBestArtistByUserId(req.user.id, '*, portfolio_files(*)');
 
     if (error || !artist) {
       return res.status(404).json({
@@ -735,10 +726,11 @@ exports.getArtistById = async (req, res) => {
     }
 
     const [enriched] = await enrichArtists([artist]);
+    const { account_number, bank_name, phone_number, address, ...safeArtist } = enriched;
 
     res.status(200).json({
       success: true,
-      artist: enriched
+      artist: safeArtist
     });
   } catch (error) {
     console.error('Get artist error:', error);
@@ -754,11 +746,7 @@ exports.getArtistById = async (req, res) => {
 // @access  Private (Artist only)
 exports.updateProfile = async (req, res) => {
   try {
-    const { data: artist } = await supabaseAdmin
-      .from('artists')
-      .select('*')
-      .eq('user_id', req.user.id)
-      .single();
+    const { artist } = await findBestArtistByUserId(req.user.id, '*');
 
     if (!artist) {
       return res.status(404).json({
@@ -933,11 +921,7 @@ exports.uploadArtistWork = async (req, res) => {
       });
     }
 
-    const { data: artist } = await supabaseAdmin
-      .from('artists')
-      .select('id, application_status')
-      .eq('user_id', req.user.id)
-      .single();
+    const { artist } = await findBestArtistByUserId(req.user.id, 'id, application_status, created_at');
 
     if (!artist || artist.application_status !== 'approved') {
       return res.status(403).json({
@@ -1035,11 +1019,7 @@ exports.uploadArtistWork = async (req, res) => {
 exports.deleteArtistWork = async (req, res) => {
   try {
     const fileId = req.params.fileId;
-    const { data: artist } = await supabaseAdmin
-      .from('artists')
-      .select('id')
-      .eq('user_id', req.user.id)
-      .single();
+    const { artist } = await findBestArtistByUserId(req.user.id, 'id, application_status, created_at');
 
     if (!artist) {
       return res.status(404).json({

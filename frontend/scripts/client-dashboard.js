@@ -124,13 +124,24 @@ async function loadArtists() {
     const emptyState = document.getElementById('artists-empty-state');
     try {
         const res = await fetch(`${API_URL}/artists?limit=50&_t=${Date.now()}`, { cache: 'no-store' });
-        const data = await res.json();
-        allArtists = data.success && Array.isArray(data.artists) ? data.artists : [];
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            throw new Error(data.message || 'Unable to load artists');
+        }
+        allArtists = Array.isArray(data.artists) ? data.artists : [];
+        if (emptyState) {
+            const emptyHeading = emptyState.querySelector('h3');
+            if (emptyHeading) emptyHeading.textContent = 'No artists match your search';
+        }
         renderFilteredArtists();
     } catch (error) {
         console.error('Error fetching artists:', error);
         if (container) container.innerHTML = '';
-        if (emptyState) emptyState.style.display = 'block';
+        if (emptyState) {
+            const emptyHeading = emptyState.querySelector('h3');
+            if (emptyHeading) emptyHeading.textContent = 'Unable to load artists right now. Please refresh and try again.';
+            emptyState.style.display = 'flex';
+        }
     }
 }
 
@@ -284,7 +295,8 @@ async function loadClientGallery() {
 
     try {
         const res = await fetch(`${API_URL}/gallery?_t=${Date.now()}`, { cache: 'no-store' });
-        const data = await res.json();
+        if (!res.ok) return;
+        const data = await res.json().catch(() => ({}));
         if (!data.success || !Array.isArray(data.items) || data.items.length === 0) return;
 
         galleryLightboxItems = data.items.filter(item => item.imageUrl);

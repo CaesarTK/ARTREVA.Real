@@ -395,59 +395,100 @@ exports.rejectArtistApplication = async (req, res) => {
 // @access  Private (Admin)
 exports.getDashboardStats = async (req, res) => {
   try {
-    // Get counts using Supabase
-    const { count: totalUsers } = await supabaseAdmin
-      .from('user_profiles')
-      .select('*', { count: 'exact', head: true })
-      .eq('role', 'client');
+    const ledgerStore = require('../utils/ledgerStore');
 
-    const { count: totalArtists } = await supabaseAdmin
-      .from('artists')
-      .select('*', { count: 'exact', head: true })
-      .eq('application_status', 'approved');
+    const [
+      { data: profiles },
+      { data: admins },
+      { data: allArtists },
+      { data: dbCommissions },
+      storeCommissions,
+      payments,
+      settlements,
+      safetyReports,
+      messageIndex
+    ] = await Promise.all([
+      supabaseAdmin.from('user_profiles').select('id, role'),
+      supabaseAdmin.from('admins').select('id'),
+      supabaseAdmin.from('artists').select('*').order('created_at', { ascending: false }),
+      supabaseAdmin.from('commissions').select('*').order('created_at', { ascending: false }),
+      readJson('commissions/all.json', { items: [] }),
+      ledgerStore.getAllPayments(),
+      ledgerStore.getAllEscrows(),
+      ledgerStore.getSafetyReports(),
+      readJson(msgHelpers.INDEX_KEY, { conversations: [] })
+    ]);
 
-    const { count: pendingApplications } = await supabaseAdmin
-      .from('artists')
-      .select('*', { count: 'exact', head: true })
-      .eq('application_status', 'pending');
+    const adminIds = new Set((admins || []).map(a => a.id));
+    let totalUsers = (profiles || []).filter(p => !adminIds.has(p.id)).length;
+    if (supabaseAdmin.auth?.admin?.listUsers) {
+      try {
+        const { data: usersData } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
+        const authNonAdminIds = new Set(
+          (usersData?.users || []).filter(u => !adminIds.has(u.id)).map(u => u.id)
+        );
+        (profiles || []).forEach(p => {
+          if (!adminIds.has(p.id)) authNonAdminIds.add(p.id);
+        });
+        totalUsers = authNonAdminIds.size;
+      } catch (_err) {}
+    }
 
-    const { count: totalCommissions } = await supabaseAdmin
-      .from('commissions')
-      .select('*', { count: 'exact', head: true });
+    const artistsList = Array.isArray(allArtists) ? allArtists : [];
+    const approvedArtists = artistsList.filter(a => a.application_status === 'approved').length;
+    const pendingApplications = artistsList.filter(a => a.application_status === 'pending').length;
+    const rejectedApplications = artistsList.filter(a => a.application_status === 'rejected').length;
+    const totalApplications = artistsList.length;
 
-    const { count: activeCommissions } = await supabaseAdmin
-      .from('commissions')
-      .select('*', { count: 'exact', head: true })
-      .in('status', ['accepted', 'in-progress']);
+    const mergedCommMap = new Map();
+    for (const c of (dbCommissions || [])) mergedCommMap.set(String(c.id), c);
+    for (const c of (Array.isArray(storeCommissions?.items) ? storeCommissions.items : [])) {
+      mergedCommMap.set(String(c.id), { ...(mergedCommMap.get(String(c.id)) || {}), ...c });
+    }
+    const allCommissions = Array.from(mergedCommMap.values()).sort(
+      (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0)
+    );
+    const activeCommissions = allCommissions.filter(c =>
+      ['accepted', 'in-progress', 'paid'].includes(String(c.status || '').toLowerCase())
+    ).length;
 
-    // Get recent applications
-    const { data: recentApplications } = await supabaseAdmin
-      .from('artists')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(10);
+    const confirmedPayments = (payments || []).filter(p => p.status === 'confirmed');
+    const grossPaymentsNgn = confirmedPayments.reduce((sum, p) => sum + Number(p.amountNgn || 0), 0);
+    const totalRevenue = (settlements || [])
+      .filter(s => s.status === 'eligible_for_payout' || s.status === 'released')
+      .reduce((sum, s) => sum + Number(s.commissionAmountNgn || 0), 0);
 
-    const enrichedRecent = await attachProfiles(recentApplications || []);
+    const openReportsCount = (safetyReports || []).filter(
+      r => r.status === 'pending_review' || r.status === 'investigating'
+    ).length;
 
-    // Get recent commissions
-    const { data: recentCommissions } = await supabaseAdmin
-      .from('commissions')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(10);
+    const adminId = req.admin?.id || req.user?.id;
+    const unreadMessages = (messageIndex?.conversations || []).reduce((sum, c) => {
+      if (!Array.isArray(c.participants) || !c.participants.includes(adminId)) return sum;
+      return sum + Number((c.unreadBy && c.unreadBy[adminId]) || 0);
+    }, 0);
 
+    const enrichedRecent = await attachProfiles(artistsList.slice(0, 10));
+
+    res.set('Cache-Control', 'no-store');
     res.status(200).json({
       success: true,
       stats: {
-        totalUsers: totalUsers || 0,
-        totalArtists: totalArtists || 0,
-        pendingApplications: pendingApplications || 0,
-        totalCommissions: totalCommissions || 0,
-        activeCommissions: activeCommissions || 0,
-        totalRevenue: 0 // Placeholder
+        totalUsers,
+        totalArtists: approvedArtists,
+        approvedArtists,
+        pendingApplications,
+        rejectedApplications,
+        totalApplications,
+        totalCommissions: allCommissions.length,
+        activeCommissions,
+        totalRevenue,
+        grossPaymentsNgn,
+        openReportsCount,
+        unreadMessages
       },
       recentApplications: enrichedRecent,
-      recentCommissions: recentCommissions || []
+      recentCommissions: allCommissions.slice(0, 10)
     });
   } catch (error) {
     console.error('Get stats error:', error);

@@ -155,6 +155,13 @@ async function mutateEscrows(mutatorFn) {
   });
 }
 
+function maskAccountNumber(accountNumber) {
+  const digits = String(accountNumber || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length <= 4) return digits;
+  return `${'*'.repeat(Math.max(4, digits.length - 4))}${digits.slice(-4)}`;
+}
+
 function buildEmptyWallet(artistId, artistUserId = null, artistName = '') {
   return {
     artistId: String(artistId),
@@ -167,11 +174,33 @@ function buildEmptyWallet(artistId, artistUserId = null, artistName = '') {
     totalEarnings: 0,
     totalWithdrawn: 0,
     bankAccount: null,
-    bankVerificationStatus: 'Unverified', // Unverified | Pending Provider Verification | Verified
+    bankVerificationStatus: 'Unverified', // Unverified | Verified
     bankVerificationNote: '',
+    verifiedAt: null,
     transactions: [],
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString()
+  };
+}
+
+function sanitizeWalletForResponse(wallet, { includeRecipient = true } = {}) {
+  if (!wallet) return null;
+  const bank = wallet.bankAccount
+    ? {
+        bankName: wallet.bankAccount.bankName || '',
+        bankCode: wallet.bankAccount.bankCode || '',
+        accountNumberMasked: wallet.bankAccount.accountNumberMasked || maskAccountNumber(wallet.bankAccount.accountNumber),
+        accountLast4: String(wallet.bankAccount.accountNumber || '').slice(-4),
+        accountName: wallet.bankAccount.accountName || '',
+        verificationStatus: wallet.bankAccount.verificationStatus || wallet.bankVerificationStatus || 'Unverified',
+        verifiedAt: wallet.bankAccount.verifiedAt || wallet.verifiedAt || null,
+        ...(includeRecipient && wallet.bankAccount.recipientCode ? { recipientCode: wallet.bankAccount.recipientCode } : {})
+      }
+    : null;
+
+  return {
+    ...wallet,
+    bankAccount: bank
   };
 }
 
@@ -208,8 +237,14 @@ async function ensureArtistWallet(artistId, artistUserId = null, artistName = ''
         bankName: fallbackBank.bankName,
         bankCode: fallbackBank.bankCode || '',
         accountNumber: fallbackBank.accountNumber,
-        accountName: fallbackBank.accountName || artistName || ''
+        accountNumberMasked: maskAccountNumber(fallbackBank.accountNumber),
+        accountName: fallbackBank.accountName || artistName || '',
+        recipientCode: '',
+        verificationStatus: 'Unverified',
+        verifiedAt: null
       };
+      wallet.bankVerificationStatus = 'Unverified';
+      wallet.bankVerificationNote = 'Select your Nigerian bank and verify your account number via Paystack before requesting withdrawals.';
       changed = true;
     }
 
@@ -310,6 +345,8 @@ module.exports = {
   STORE_KEYS,
   DEFAULT_SETTINGS,
   generateReference,
+  maskAccountNumber,
+  sanitizeWalletForResponse,
   withKeyLock,
   getSettings,
   updateSettings,

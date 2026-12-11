@@ -85,7 +85,7 @@ async function mirrorCommissionToDb(record, mode = 'insert') {
   }
 }
 
-// @desc    Submit a commission request to an artist (requires safety policy ack; full upfront escrow follows quotation acceptance)
+// @desc    Submit a commission request to an artist (requires safety policy ack; full upfront Paystack payment follows quotation acceptance)
 // @route   POST /api/commissions
 // @access  Private
 exports.createCommission = async (req, res) => {
@@ -240,7 +240,7 @@ exports.createCommission = async (req, res) => {
 
     res.status(201).json({
       success: true,
-      message: 'Commission request sent! Once the artist sends an official quotation, you can accept and pay the full agreed price upfront into escrow.',
+      message: 'Commission request sent! Once the artist sends an official quotation, you can accept and pay the full agreed price through Paystack Checkout.',
       commission: { ...commission, financial: orderLedger },
       ...(safetyCheck.flagged ? { safetyWarning: safetyCheck.reminder } : {})
     });
@@ -352,14 +352,14 @@ exports.updateCommissionStatus = async (req, res) => {
     if (status === 'completed' && orderLedger?.paymentStatus === 'confirmed') {
       return res.status(400).json({
         success: false,
-        message: 'Use Mark Completed & Delivered to submit delivery confirmation for escrow-funded orders.'
+        message: 'Use Mark Completed & Delivered to submit delivery confirmation for paid orders.'
       });
     }
 
     if (status === 'in-progress' && orderLedger?.paymentStatus !== 'confirmed') {
       return res.status(400).json({
         success: false,
-        message: 'Send an official quotation and wait for customer full upfront escrow payment confirmation before starting work.'
+        message: 'Send an official quotation and wait for customer Paystack payment confirmation before starting work.'
       });
     }
 
@@ -428,6 +428,6 @@ exports.payPartPayment = async (_req, res) => {
   return res.status(400).json({
     success: false,
     code: 'PARTIAL_PAYMENT_NOT_ALLOWED',
-    message: 'Partial payments are not allowed on Artreva. Customers must accept the artist quotation and pay the full agreed artwork price upfront into escrow.'
+    message: 'Partial payments are not allowed on Artreva. Customers must accept the artist quotation and pay the full agreed artwork price via Paystack Checkout.'
   });
 };

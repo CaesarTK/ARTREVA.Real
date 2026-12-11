@@ -1,14 +1,34 @@
-// Orders Page JavaScript (Full Upfront Escrow, Quotation Acceptance, Delivery Confirmation & Disputes)
+// Orders Page JavaScript (Paystack Checkout, Quotation Acceptance, Delivery Confirmation & Disputes)
 let currentOrdersList = [];
 let currentFilterStatus = 'all';
 let activeDisputeOrderId = null;
 
-document.addEventListener('DOMContentLoaded', async () => {
-    const rawToken = localStorage.getItem('token');
-    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
-    if (!token) {
+function getCleanToken() {
+    const raw = localStorage.getItem('token');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToSignin(noticeMessage = '') {
+    try {
         localStorage.removeItem('token');
-        window.location.href = 'signin.html';
+        localStorage.removeItem('user');
+        if (noticeMessage) sessionStorage.setItem('authNotice', noticeMessage);
+    } catch (_e) {}
+    window.location.replace('signin.html');
+}
+
+function handleOrderAuthFailure(res, data) {
+    if (res && (res.status === 401 || res.status === 403)) {
+        redirectToSignin(data?.message || 'Your session expired. Please sign in again.');
+        return true;
+    }
+    return false;
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin();
         return;
     }
 
@@ -40,6 +60,17 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     initDisputeModal();
 
+    const params = new URLSearchParams(window.location.search);
+    const payRef = params.get('paymentRef') || params.get('reference') || params.get('trxref');
+    if (payRef) {
+        await verifyReturnedPaystackPayment(payRef, token);
+        const cleanUrl = new URL(window.location.href);
+        cleanUrl.searchParams.delete('paymentRef');
+        cleanUrl.searchParams.delete('reference');
+        cleanUrl.searchParams.delete('trxref');
+        window.history.replaceState({}, '', cleanUrl.pathname + cleanUrl.search);
+    }
+
     const tabButtons = document.querySelectorAll('.tab-btn');
     tabButtons.forEach(btn => {
         btn.addEventListener('click', () => {
@@ -53,34 +84,49 @@ document.addEventListener('DOMContentLoaded', async () => {
     await loadOrders('all');
 });
 
+async function verifyReturnedPaystackPayment(reference, token) {
+    try {
+        showOrdersBanner(`Verifying Paystack payment (${reference})...`, false);
+        const res = await fetch(`/api/payments/verify/${encodeURIComponent(reference)}`, {
+            cache: 'no-store',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            showOrdersBanner(data.message || 'Paystack payment confirmed!', false);
+        } else {
+            showOrdersBanner(data.message || 'Payment verification did not complete.', true);
+        }
+    } catch (_err) {
+        showOrdersBanner('Unable to verify Paystack payment right now. Refresh to check status.', true);
+    }
+}
+
 function formatNaira(amount) {
     return `₦${Math.max(0, Math.round(Number(amount) || 0)).toLocaleString()}`;
 }
 
 function getStageBadge(fin, orderStatus) {
     if (fin?.disputeStatus === 'open') {
-        return { text: 'Disputed — Escrow Funds On Hold', cls: 'disputed' };
+        return { text: 'Disputed — Earnings On Hold', cls: 'disputed' };
     }
-    if (fin?.escrowStatus === 'refunded') {
-        return { text: 'Refunded to Customer', cls: 'released' };
+    if (fin?.settlementStatus === 'refunded' || fin?.escrowStatus === 'refunded') {
+        return { text: 'Refunded via Paystack', cls: 'released' };
     }
-    if (fin?.escrowStatus === 'released') {
-        return { text: 'Funds Released & Completed', cls: 'released' };
-    }
-    if (fin?.escrowStatus === 'release_requested' || fin?.customerConfirmedAt) {
-        return { text: 'Satisfaction Confirmed — Pending Release', cls: 'confirmed' };
+    if (fin?.settlementStatus === 'eligible_for_payout' || fin?.escrowStatus === 'released') {
+        return { text: 'Completed & Earnings Cleared', cls: 'released' };
     }
     if (fin?.delivery?.deliveredAt) {
-        return { text: 'Completed & Delivered — Confirm Satisfaction', cls: 'waiting' };
+        return { text: 'Completed & Delivered — Confirm Receipt', cls: 'waiting' };
     }
     if (fin?.paymentStatus === 'confirmed') {
-        return { text: 'Payment Confirmed (Held in Escrow)', cls: 'confirmed' };
+        return { text: 'Paid via Paystack (Work in Progress)', cls: 'confirmed' };
     }
     if (fin?.paymentStatus === 'pending') {
-        return { text: 'Checkout Initiated — Awaiting Escrow Confirmation', cls: 'waiting' };
+        return { text: 'Paystack Checkout Initiated — Awaiting Confirmation', cls: 'waiting' };
     }
     if (fin?.quotation?.status === 'accepted') {
-        return { text: 'Quotation Accepted — Full Upfront Payment Required', cls: 'waiting' };
+        return { text: 'Quotation Accepted — Full Payment Required', cls: 'waiting' };
     }
     if (fin?.quotation?.status === 'quoted') {
         return { text: 'Official Quotation Received', cls: 'waiting' };
@@ -92,25 +138,22 @@ function getStageBadge(fin, orderStatus) {
 }
 
 async function loadOrders(status = 'all') {
-    const token = localStorage.getItem('token');
+    const token = getCleanToken();
     const ordersContainer = document.getElementById('orders-container');
     const emptyState = document.getElementById('empty-orders');
+    if (!token) {
+        redirectToSignin();
+        return;
+    }
 
     try {
         const res = await fetch(`/api/commissions/my?status=${encodeURIComponent(status)}&_t=${Date.now()}`, {
             cache: 'no-store',
             headers: { 'Authorization': `Bearer ${token}` }
         });
-        if (res.status === 401 || res.status === 403) {
-            const errData = await res.json().catch(() => ({}));
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            if (errData.message) sessionStorage.setItem('authNotice', errData.message);
-            window.location.replace('signin.html');
-            return;
-        }
-        const data = await res.json();
-        const orders = data.success && Array.isArray(data.commissions) ? data.commissions : [];
+        const data = await res.json().catch(() => ({}));
+        if (handleOrderAuthFailure(res, data)) return;
+        const orders = res.ok && data.success && Array.isArray(data.commissions) ? data.commissions : [];
         currentOrdersList = orders;
 
         if (orders.length === 0) {
@@ -125,7 +168,11 @@ async function loadOrders(status = 'all') {
             const stage = getStageBadge(fin, o.status);
             const quotedAmt = Number(fin.agreedPriceNgn || fin.quotation?.amountNgn || 0);
             const isPaid = fin.paymentStatus === 'confirmed';
-            const isReleased = fin.escrowStatus === 'released' || fin.escrowStatus === 'refunded';
+            const isReleased =
+                fin.settlementStatus === 'eligible_for_payout' ||
+                fin.escrowStatus === 'released' ||
+                fin.settlementStatus === 'refunded' ||
+                fin.escrowStatus === 'refunded';
             const isDisputed = fin.disputeStatus === 'open';
             const hasQuote = Boolean(fin.quotation && fin.quotation.amountNgn);
             const quoteAccepted = fin.quotation?.status === 'accepted';
@@ -141,7 +188,7 @@ async function loadOrders(status = 'all') {
                             <span class="escrow-stage-pill">${escapeHtml(stage.text)}</span>
                         </div>
                         <p style="font-size:0.84rem;color:#4B5563;margin:0;">
-                            No payment is due yet. Once ${escapeHtml(o.artist_name || 'the artist')} sends an official quotation, you can accept it and pay the full agreed artwork price upfront into escrow.
+                            No payment is due yet. Once ${escapeHtml(o.artist_name || 'the artist')} sends an official quotation, you can accept it and pay the full agreed artwork price through Paystack Checkout.
                         </p>
                     </div>
                 `;
@@ -149,7 +196,7 @@ async function loadOrders(status = 'all') {
                 escrowDetailsHtml = `
                     <div class="escrow-order-box">
                         <div class="escrow-order-row">
-                            <strong>Escrow &amp; Quotation Details</strong>
+                            <strong>Payment &amp; Quotation Details</strong>
                             <span class="escrow-stage-pill ${stage.cls}">${escapeHtml(stage.text)}</span>
                         </div>
                         <div class="escrow-order-row">
@@ -161,10 +208,9 @@ async function loadOrders(status = 'all') {
                             <span>${escapeHtml(fin.quotation.reference || '—')} · ${escapeHtml(fin.quotation.turnaround || '—')}</span>
                         </div>
                         ${fin.quotation.scopeNotes ? `<div style="font-size:0.84rem;color:#374151;">Scope: ${escapeHtml(fin.quotation.scopeNotes)}</div>` : ''}
-                        ${fin.paymentReference ? `<div class="escrow-order-row"><span>Payment Ref</span><span>${escapeHtml(fin.paymentReference)}</span></div>` : ''}
-                        ${fin.escrowReference ? `<div class="escrow-order-row"><span>Escrow Hold Ref</span><span>${escapeHtml(fin.escrowReference)}</span></div>` : ''}
+                        ${fin.paymentReference ? `<div class="escrow-order-row"><span>Paystack Ref</span><span>${escapeHtml(fin.paymentReference)}</span></div>` : ''}
                         ${isDelivered ? `<div style="font-size:0.84rem;color:#065F46;">Delivery Note: ${escapeHtml(fin.delivery.deliveryNote || 'Completed and delivered')}${fin.delivery.proofUrl ? ` · <a href="${escapeHtml(fin.delivery.proofUrl)}" target="_blank" rel="noopener noreferrer">View Delivery Proof</a>` : ''}</div>` : ''}
-                        ${!isPaid ? `<div style="font-size:0.82rem;color:#92400E;">Full upfront payment required (100% protected by Artreva's escrow provider). Partial payments are not permitted.</div>` : ''}
+                        ${!isPaid ? `<div style="font-size:0.82rem;color:#92400E;">Full upfront payment required via Paystack Checkout. Partial payments are not permitted.</div>` : ''}
                     </div>
                 `;
             }
@@ -174,7 +220,7 @@ async function loadOrders(status = 'all') {
                 actionsHtml += `<button type="button" class="btn-card-primary accept-quote-btn" data-order-id="${escapeHtml(o.id)}">Accept Quotation (${formatNaira(quotedAmt)})</button>`;
             }
             if (hasQuote && quoteAccepted && !isPaid) {
-                actionsHtml += `<button type="button" class="btn-card-primary pay-escrow-btn" data-order-id="${escapeHtml(o.id)}">Pay Full Price into Escrow (${formatNaira(quotedAmt)})</button>`;
+                actionsHtml += `<button type="button" class="btn-card-primary pay-escrow-btn" data-order-id="${escapeHtml(o.id)}">Pay with Paystack (${formatNaira(quotedAmt)})</button>`;
             }
             if (isPaid && isDelivered && !customerConfirmed && !isDisputed && !isReleased) {
                 actionsHtml += `<button type="button" class="btn-card-primary confirm-delivery-btn" style="background:#15803D;" data-order-id="${escapeHtml(o.id)}">Confirm Receipt &amp; Satisfaction</button>`;
@@ -246,7 +292,7 @@ function bindOrderActions() {
                 reportedArtistId: btn.getAttribute('data-artist-id') || '',
                 reportedName: btn.getAttribute('data-artist-name') || 'Artist',
                 orderId: btn.getAttribute('data-order-id') || '',
-                token: localStorage.getItem('token'),
+                token: getCleanToken(),
                 onSubmitted: () => showOrdersBanner('Safety report submitted to Artreva Admin.', false)
             });
         });
@@ -255,7 +301,11 @@ function bindOrderActions() {
 
 async function handleAcceptQuotation(orderId, btn) {
     if (!orderId) return;
-    const token = localStorage.getItem('token');
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin('Please sign in again.');
+        return;
+    }
     const orig = btn.textContent;
     btn.disabled = true;
     btn.textContent = 'Accepting...';
@@ -269,13 +319,14 @@ async function handleAcceptQuotation(orderId, btn) {
             }
         });
         const data = await res.json().catch(() => ({}));
+        if (handleOrderAuthFailure(res, data)) return;
         if (!res.ok || !data.success) {
             showOrdersBanner(data.message || 'Unable to accept quotation.', true);
             btn.disabled = false;
             btn.textContent = orig;
             return;
         }
-        showOrdersBanner(data.message || 'Quotation accepted! Proceed to pay the full agreed price upfront into escrow.', false);
+        showOrdersBanner(data.message || 'Quotation accepted! Proceed to pay the full agreed price via Paystack Checkout.', false);
         await loadOrders(currentFilterStatus);
     } catch (_err) {
         showOrdersBanner('Unable to connect to server.', true);
@@ -288,10 +339,14 @@ async function handleEscrowCheckout(orderId, btn) {
     if (!orderId) return;
     const order = currentOrdersList.find(o => o.id === orderId);
     const amountNgn = Number(order?.financial?.agreedPriceNgn || order?.financial?.quotation?.amountNgn || 0);
-    const token = localStorage.getItem('token');
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin('Please sign in again.');
+        return;
+    }
     const orig = btn.textContent;
     btn.disabled = true;
-    btn.textContent = 'Initializing Escrow...';
+    btn.textContent = 'Redirecting to Paystack...';
 
     try {
         const res = await fetch('/api/payments/checkout', {
@@ -303,8 +358,9 @@ async function handleEscrowCheckout(orderId, btn) {
             body: JSON.stringify({ orderId, amountNgn })
         });
         const data = await res.json().catch(() => ({}));
+        if (handleOrderAuthFailure(res, data)) return;
         if (!res.ok || !data.success) {
-            showOrdersBanner(data.message || 'Escrow payment provider is not yet configured.', true);
+            showOrdersBanner(data.message || 'Paystack Checkout is not configured yet.', true);
             btn.disabled = false;
             btn.textContent = orig;
             return;
@@ -315,7 +371,7 @@ async function handleEscrowCheckout(orderId, btn) {
             return;
         }
 
-        showOrdersBanner(data.message || `Escrow checkout initialized (Ref: ${data.paymentReference}).`, false);
+        showOrdersBanner(data.message || `Paystack checkout initialized (Ref: ${data.paymentReference}).`, false);
         await loadOrders(currentFilterStatus);
     } catch (_err) {
         showOrdersBanner('Unable to connect to server.', true);
@@ -326,7 +382,11 @@ async function handleEscrowCheckout(orderId, btn) {
 
 async function handleConfirmDelivery(orderId, btn) {
     if (!orderId) return;
-    const token = localStorage.getItem('token');
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin('Please sign in again.');
+        return;
+    }
     const orig = btn.textContent;
     btn.disabled = true;
     btn.textContent = 'Confirming...';
@@ -340,13 +400,14 @@ async function handleConfirmDelivery(orderId, btn) {
             }
         });
         const data = await res.json().catch(() => ({}));
+        if (handleOrderAuthFailure(res, data)) return;
         if (!res.ok || (!data.success && res.status !== 202)) {
             showOrdersBanner(data.message || 'Unable to confirm satisfaction.', true);
             btn.disabled = false;
             btn.textContent = orig;
             return;
         }
-        showOrdersBanner(data.message || 'Satisfaction confirmed! Escrow release initiated.', false);
+        showOrdersBanner(data.message || 'Receipt & satisfaction confirmed! Artist net earnings are now eligible for payout.', false);
         await loadOrders(currentFilterStatus);
     } catch (_err) {
         showOrdersBanner('Unable to connect to server.', true);
@@ -378,7 +439,11 @@ function initDisputeModal() {
         if (!activeDisputeOrderId) return;
         const reason = document.getElementById('dispute-reason')?.value.trim() || '';
         const submitBtn = document.getElementById('submit-dispute-btn');
-        const token = localStorage.getItem('token');
+        const token = getCleanToken();
+        if (!token) {
+            redirectToSignin('Please sign in again.');
+            return;
+        }
 
         if (submitBtn) {
             submitBtn.disabled = true;
@@ -395,12 +460,13 @@ function initDisputeModal() {
                 body: JSON.stringify({ reason })
             });
             const data = await res.json().catch(() => ({}));
+            if (handleOrderAuthFailure(res, data)) return;
             if (!res.ok || !data.success) {
                 showOrdersBanner(data.message || 'Unable to open dispute.', true);
                 return;
             }
             closeModal();
-            showOrdersBanner(data.message || 'Dispute opened. Escrow funds remain on hold until admin resolution.', false);
+            showOrdersBanner(data.message || 'Dispute opened. Pending earnings remain on hold until admin resolution.', false);
             await loadOrders(currentFilterStatus);
         } catch (_err) {
             showOrdersBanner('Unable to connect to server.', true);
@@ -423,7 +489,7 @@ function openDisputeModal(orderId) {
     activeDisputeOrderId = order.id;
     const agreedAmt = Number(order.financial?.agreedPriceNgn || order.agreed_price || 0);
     if (summaryEl) {
-        summaryEl.textContent = `Order with ${order.artist_name || 'Artist'} (${order.size}) · Escrow Held: ${formatNaira(agreedAmt)}`;
+        summaryEl.textContent = `Order with ${order.artist_name || 'Artist'} (${order.size}) · Paid Amount: ${formatNaira(agreedAmt)}`;
     }
     if (reasonEl) reasonEl.value = '';
     modal.style.display = 'flex';

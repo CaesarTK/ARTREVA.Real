@@ -124,14 +124,15 @@ function renderOverviewSummary() {
     const provider = financeData?.providerStatus;
     if (providerBox && provider) {
         if (provider.configured) {
+            const modeText = provider.mode === 'test' ? 'Test Mode (sk_test_)' : 'Live Mode (sk_live_)';
             providerBox.className = 'finance-provider-box ready';
-            providerBox.innerHTML = `<strong>Connected:</strong> ${escapeHtml(provider.providerName)} · Webhooks &amp; escrow release API active.`;
+            providerBox.innerHTML = `<strong>Connected:</strong> Paystack (${escapeHtml(modeText)}) · Checkout, Bank Verification, Transfer Recipients, Webhooks &amp; Transfers active.`;
         } else {
             const missing = Array.isArray(provider.missingEnvVars) && provider.missingEnvVars.length
                 ? provider.missingEnvVars.join(', ')
-                : 'ESCROW_PROVIDER_BASE_URL, ESCROW_PROVIDER_SECRET_KEY, ESCROW_WEBHOOK_SECRET';
+                : 'PAYSTACK_SECRET_KEY';
             providerBox.className = 'finance-provider-box';
-            providerBox.innerHTML = `<strong>Not Yet Configured:</strong> Select an escrow provider and set server env vars (<code>${escapeHtml(missing)}</code>). Live money checkout, bank verification, and payouts remain safely paused until configured.`;
+            providerBox.innerHTML = `<strong>Not Yet Configured:</strong> Set server env var (<code>${escapeHtml(missing)}</code>). Live Paystack checkout, bank verification, and transfers stay paused until configured.`;
         }
     }
 }
@@ -160,11 +161,11 @@ function renderPaymentsTab(container) {
             <table class="finance-table">
                 <thead>
                     <tr>
-                        <th>Reference</th>
+                        <th>Paystack Ref</th>
                         <th>Customer</th>
                         <th>Artist</th>
                         <th>Order ID</th>
-                        <th>Amount (Full Upfront)</th>
+                        <th>Amount (Full)</th>
                         <th>Provider</th>
                         <th>Status</th>
                         <th>Date</th>
@@ -173,12 +174,12 @@ function renderPaymentsTab(container) {
                 <tbody>
                     ${payments.map(p => `
                         <tr>
-                            <td><strong>${escapeHtml(p.reference)}</strong></td>
+                            <td><strong>${escapeHtml(p.reference)}</strong>${p.paystackTransactionId ? `<div style="font-size:0.76rem;color:var(--text-gray);">TX #${escapeHtml(String(p.paystackTransactionId))}</div>` : ''}</td>
                             <td>${escapeHtml(p.clientName || p.clientId)}</td>
                             <td>${escapeHtml(p.artistName || p.artistId)}</td>
                             <td><code>${escapeHtml(p.orderId)}</code></td>
                             <td><strong>₦${Number(p.amountNgn || 0).toLocaleString()}</strong></td>
-                            <td>${escapeHtml(p.providerName || 'Escrow')}</td>
+                            <td>${escapeHtml(p.providerName || 'Paystack')}${p.paystackChannel ? ` (${escapeHtml(p.paystackChannel)})` : ''}</td>
                             <td><span class="status-badge ${p.status === 'confirmed' ? 'active' : 'pending'}">${escapeHtml(p.status)}</span></td>
                             <td>${escapeHtml(p.createdAt ? new Date(p.createdAt).toLocaleString() : '')}</td>
                         </tr>
@@ -190,12 +191,12 @@ function renderPaymentsTab(container) {
 }
 
 function renderEscrowsTab(container) {
-    const escrows = financeData?.escrows || [];
+    const settlements = financeData?.settlements || financeData?.escrows || [];
     const orders = financeData?.orders || [];
     const orderById = new Map(orders.map(o => [String(o.id), o]));
 
-    if (escrows.length === 0) {
-        container.innerHTML = `<div class="finance-panel-card"><p style="color:var(--text-gray);">No escrow records yet.</p></div>`;
+    if (settlements.length === 0) {
+        container.innerHTML = `<div class="finance-panel-card"><p style="color:var(--text-gray);">No order settlement records yet.</p></div>`;
         return;
     }
     container.innerHTML = `
@@ -203,9 +204,10 @@ function renderEscrowsTab(container) {
             <table class="finance-table">
                 <thead>
                     <tr>
-                        <th>Escrow Ref</th>
+                        <th>Settlement Ref</th>
+                        <th>Paystack Ref</th>
                         <th>Order</th>
-                        <th>Gross Held</th>
+                        <th>Gross Paid</th>
                         <th>Artreva Commission</th>
                         <th>Artist Net</th>
                         <th>Customer Confirmed</th>
@@ -214,21 +216,23 @@ function renderEscrowsTab(container) {
                     </tr>
                 </thead>
                 <tbody>
-                    ${escrows.map(e => {
+                    ${settlements.map(e => {
                         const ord = orderById.get(String(e.orderId));
                         const customerConfirmed = Boolean(ord?.financial?.customerConfirmedAt);
-                        const canRelease = customerConfirmed && e.status === 'held';
+                        const isFinal = e.status === 'eligible_for_payout' || e.status === 'released' || e.status === 'refunded';
+                        const canRelease = customerConfirmed && !isFinal && e.status !== 'on_hold_dispute';
                         return `
                             <tr>
                                 <td><strong>${escapeHtml(e.reference)}</strong></td>
+                                <td><code>${escapeHtml(e.paymentReference || '—')}</code></td>
                                 <td><code>${escapeHtml(e.orderId)}</code></td>
                                 <td><strong>₦${Number(e.grossAmountNgn || 0).toLocaleString()}</strong></td>
                                 <td>₦${Number(e.commissionAmountNgn || 0).toLocaleString()}${e.commissionRatePercent != null ? ` (${e.commissionRatePercent}%)` : ''}</td>
                                 <td>₦${Number(e.artistNetAmountNgn || 0).toLocaleString()}</td>
                                 <td>${customerConfirmed ? 'Yes' : 'Waiting'}</td>
-                                <td><span class="status-badge ${e.status === 'released' ? 'active' : e.status === 'on_hold_dispute' ? 'suspended' : 'pending'}">${escapeHtml(e.status)}</span></td>
+                                <td><span class="status-badge ${(e.status === 'eligible_for_payout' || e.status === 'released') ? 'active' : e.status === 'on_hold_dispute' ? 'suspended' : 'pending'}">${escapeHtml(e.status)}</span></td>
                                 <td>
-                                    ${canRelease ? `<button type="button" class="btn-view" onclick="adminInitiateRelease('${escapeHtml(e.orderId)}')">Initiate Release</button>` : '—'}
+                                    ${canRelease ? `<button type="button" class="btn-view" onclick="adminInitiateRelease('${escapeHtml(e.orderId)}')">Clear Earnings</button>` : '—'}
                                 </td>
                             </tr>
                         `;
@@ -256,24 +260,34 @@ function renderWalletsTab(container) {
                         <th>In Payout Queue</th>
                         <th>Total Net Earnings</th>
                         <th>Total Withdrawn</th>
-                        <th>Bank Verification</th>
+                        <th>Verified Bank Details</th>
+                        <th>Paystack Recipient</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${wallets.map(w => `
-                        <tr>
-                            <td><strong>${escapeHtml(w.artistName || w.artistId)}</strong></td>
-                            <td>₦${Number(w.pendingEarnings || 0).toLocaleString()}</td>
-                            <td><strong style="color:#059669;">₦${Number(w.availableBalance || 0).toLocaleString()}</strong></td>
-                            <td>₦${Number(w.pendingWithdrawalBalance || 0).toLocaleString()}</td>
-                            <td>₦${Number(w.totalEarnings || 0).toLocaleString()}</td>
-                            <td>₦${Number(w.totalWithdrawn || 0).toLocaleString()}</td>
-                            <td>
-                                <span class="status-badge ${w.bankVerificationStatus === 'Verified' ? 'active' : 'pending'}">${escapeHtml(w.bankVerificationStatus || 'Not Added')}</span>
-                                ${w.bankAccount?.bankName ? `<div style="font-size:0.78rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(w.bankAccount.bankName)} · ****${escapeHtml(String(w.bankAccount.accountNumber || '').slice(-4))}</div>` : ''}
-                            </td>
-                        </tr>
-                    `).join('')}
+                    ${wallets.map(w => {
+                        const b = w.bankAccount || {};
+                        const masked = b.accountNumberMasked || (b.accountLast4 ? `******${b.accountLast4}` : '');
+                        return `
+                            <tr>
+                                <td><strong>${escapeHtml(w.artistName || w.artistId)}</strong></td>
+                                <td>₦${Number(w.pendingEarnings || 0).toLocaleString()}</td>
+                                <td><strong style="color:#059669;">₦${Number(w.availableBalance || 0).toLocaleString()}</strong></td>
+                                <td>₦${Number(w.pendingWithdrawalBalance || 0).toLocaleString()}</td>
+                                <td>₦${Number(w.totalEarnings || 0).toLocaleString()}</td>
+                                <td>₦${Number(w.totalWithdrawn || 0).toLocaleString()}</td>
+                                <td>
+                                    <span class="status-badge ${w.bankVerificationStatus === 'Verified' ? 'active' : 'pending'}">${escapeHtml(w.bankVerificationStatus || 'Unverified')}</span>
+                                    ${b.bankName ? `<div style="font-size:0.78rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(b.bankName)} · ${escapeHtml(masked)}</div>` : ''}
+                                    ${b.accountName ? `<div style="font-size:0.76rem;color:var(--navy);">${escapeHtml(b.accountName)}</div>` : ''}
+                                </td>
+                                <td>
+                                    ${b.recipientCode ? `<code>${escapeHtml(b.recipientCode)}</code>` : '<span style="color:var(--text-gray);font-size:0.8rem;">Not linked</span>'}
+                                    ${b.verifiedAt ? `<div style="font-size:0.74rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(new Date(b.verifiedAt).toLocaleDateString())}</div>` : ''}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -291,25 +305,43 @@ function renderWithdrawalsTab(container) {
             <table class="finance-table">
                 <thead>
                     <tr>
-                        <th>Reference</th>
+                        <th>Withdrawal Ref</th>
                         <th>Artist</th>
                         <th>Bank Destination</th>
+                        <th>Paystack Recipient / Transfer</th>
                         <th>Amount</th>
                         <th>Status</th>
-                        <th>Requested At</th>
+                        <th>Dates</th>
+                        <th>Action</th>
                     </tr>
                 </thead>
                 <tbody>
-                    ${withdrawals.map(w => `
-                        <tr>
-                            <td><strong>${escapeHtml(w.reference)}</strong></td>
-                            <td>${escapeHtml(w.artistName || w.artistId)}</td>
-                            <td>${escapeHtml(w.bankAccount?.bankName || '')} (${escapeHtml(w.bankAccount?.accountNumberMasked || '')})</td>
-                            <td><strong>₦${Number(w.amountNgn || 0).toLocaleString()}</strong></td>
-                            <td><span class="status-badge ${w.status === 'Successful' ? 'active' : w.status === 'Failed' ? 'suspended' : 'pending'}">${escapeHtml(w.status)}</span>${w.failureReason ? `<div style="font-size:0.78rem;color:#991B1B;">${escapeHtml(w.failureReason)}</div>` : ''}</td>
-                            <td>${escapeHtml(w.createdAt ? new Date(w.createdAt).toLocaleString() : '')}</td>
-                        </tr>
-                    `).join('')}
+                    ${withdrawals.map(w => {
+                        const canVerify = w.status === 'Pending' || w.status === 'Processing';
+                        return `
+                            <tr>
+                                <td><strong>${escapeHtml(w.reference)}</strong></td>
+                                <td>${escapeHtml(w.artistName || w.artistId)}</td>
+                                <td>
+                                    ${escapeHtml(w.bankAccount?.bankName || '')}<br>
+                                    <span style="font-size:0.78rem;color:var(--text-gray);">${escapeHtml(w.bankAccount?.accountNumberMasked || '')} · ${escapeHtml(w.bankAccount?.accountName || '')}</span>
+                                </td>
+                                <td>
+                                    ${w.recipientCode ? `<code>${escapeHtml(w.recipientCode)}</code>` : '—'}
+                                    ${w.transferCode ? `<div style="font-size:0.75rem;color:var(--text-gray);margin-top:0.2rem;">${escapeHtml(w.transferCode)}</div>` : ''}
+                                </td>
+                                <td><strong>₦${Number(w.amountNgn || 0).toLocaleString()}</strong></td>
+                                <td><span class="status-badge ${w.status === 'Successful' ? 'active' : w.status === 'Failed' ? 'suspended' : 'pending'}">${escapeHtml(w.status)}</span>${w.failureReason ? `<div style="font-size:0.78rem;color:#991B1B;margin-top:0.2rem;">${escapeHtml(w.failureReason)}</div>` : ''}</td>
+                                <td style="font-size:0.8rem;">
+                                    Req: ${escapeHtml(w.createdAt ? new Date(w.createdAt).toLocaleString() : '—')}
+                                    ${w.completedAt ? `<div style="color:var(--text-gray);">Done: ${escapeHtml(new Date(w.completedAt).toLocaleString())}</div>` : ''}
+                                </td>
+                                <td>
+                                    ${canVerify ? `<button type="button" class="btn-view" onclick="adminVerifyWithdrawalStatus('${escapeHtml(w.reference)}')">Verify Status</button>` : '—'}
+                                </td>
+                            </tr>
+                        `;
+                    }).join('')}
                 </tbody>
             </table>
         </div>
@@ -470,16 +502,38 @@ window.adminInitiateRelease = async function (orderId) {
     const token = getAdminToken();
     if (!token) return redirectToAdminSignin();
     try {
-        const res = await fetch(`${API_URL}/admin/finances/escrow/${encodeURIComponent(orderId)}/release-request`, {
+        const res = await fetch(`${API_URL}/admin/finances/settlements/${encodeURIComponent(orderId)}/release`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` }
         });
+        if (res.status === 401 || res.status === 403) return redirectToAdminSignin();
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.success) {
-            showFinanceBanner(data.message || 'Unable to initiate escrow release.', true);
+            showFinanceBanner(data.message || 'Unable to clear order earnings.', true);
             return;
         }
-        showFinanceBanner(data.message || 'Escrow release initiated.');
+        showFinanceBanner(data.message || 'Order earnings cleared to artist Available Balance.');
+        await loadAllFinanceAndSafety();
+    } catch (_err) {
+        showFinanceBanner('Unable to contact server.', true);
+    }
+};
+
+window.adminVerifyWithdrawalStatus = async function (withdrawalRef) {
+    const token = getAdminToken();
+    if (!token) return redirectToAdminSignin();
+    try {
+        const res = await fetch(`${API_URL}/admin/finances/withdrawals/${encodeURIComponent(withdrawalRef)}/verify`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (res.status === 401 || res.status === 403) return redirectToAdminSignin();
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            showFinanceBanner(data.message || 'Unable to verify Paystack transfer status.', true);
+            return;
+        }
+        showFinanceBanner(data.message || 'Paystack transfer status verified.');
         await loadAllFinanceAndSafety();
     } catch (_err) {
         showFinanceBanner('Unable to contact server.', true);
@@ -492,6 +546,7 @@ function initCommissionForm() {
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const token = getAdminToken();
+        if (!token) return redirectToAdminSignin();
         const rate = Number(document.getElementById('commission-rate-input').value);
         try {
             const res = await fetch(`${API_URL}/admin/finances/commission`, {
@@ -502,6 +557,7 @@ function initCommissionForm() {
                 },
                 body: JSON.stringify({ commissionRatePercent: rate })
             });
+            if (res.status === 401 || res.status === 403) return redirectToAdminSignin();
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
                 showFinanceBanner(data.message || 'Failed to update commission rate.', true);
@@ -520,7 +576,7 @@ window.openDisputeModal = function (id, ref) {
     const modal = document.getElementById('resolveDisputeModal');
     const summary = document.getElementById('resolve-dispute-summary');
     const notes = document.getElementById('resolve-dispute-notes');
-    if (summary) summary.textContent = `Resolving dispute ${ref}. Funds stay locked until resolved and confirmed by the escrow provider.`;
+    if (summary) summary.textContent = `Resolving dispute ${ref}. Earnings stay paused until you approve release to the artist or process a Paystack refund.`;
     if (notes) notes.value = '';
     if (modal) modal.classList.add('open');
 };
@@ -544,6 +600,7 @@ function initDisputeModal() {
         e.preventDefault();
         if (!activeDisputeId) return;
         const token = getAdminToken();
+        if (!token) return redirectToAdminSignin();
         const resolution = document.getElementById('resolve-dispute-action').value;
         const resolutionNotes = document.getElementById('resolve-dispute-notes').value.trim();
         const btn = document.getElementById('submit-resolve-dispute');
@@ -558,6 +615,7 @@ function initDisputeModal() {
                 },
                 body: JSON.stringify({ resolution, resolutionNotes })
             });
+            if (res.status === 401 || res.status === 403) return redirectToAdminSignin();
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
                 showFinanceBanner(data.message || 'Unable to resolve dispute.', true);
@@ -603,6 +661,7 @@ function initSafetyModal() {
         e.preventDefault();
         if (!activeReportId) return;
         const token = getAdminToken();
+        if (!token) return redirectToAdminSignin();
         const status = document.getElementById('review-safety-status').value;
         const actionTaken = document.getElementById('review-safety-action').value;
         const adminNotes = document.getElementById('review-safety-notes').value.trim();
@@ -618,6 +677,7 @@ function initSafetyModal() {
                 },
                 body: JSON.stringify({ status, actionTaken: actionTaken || undefined, adminNotes })
             });
+            if (res.status === 401 || res.status === 403) return redirectToAdminSignin();
             const data = await res.json().catch(() => ({}));
             if (!res.ok || !data.success) {
                 showFinanceBanner(data.message || 'Unable to save report review.', true);

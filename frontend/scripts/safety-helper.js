@@ -41,7 +41,7 @@
                 <div class="safety-banner-title">Stay Protected on Artreva — Keep All Discussions &amp; Payments On-Platform</div>
                 ${compact ? `
                     <p style="margin:0;font-size:0.86rem;line-height:1.5;">
-                        Keep all requests, quotations, escrow payments, delivery confirmations, and disputes inside Artreva. Moving transactions to WhatsApp, Instagram, phone calls, or direct bank transfers removes Artreva payment protection and dispute resolution.
+                        Keep all requests, quotations, Paystack payments, delivery confirmations, and disputes inside Artreva. Moving transactions to WhatsApp, Instagram, phone calls, or direct bank transfers removes Artreva payment protection and dispute resolution.
                     </p>
                 ` : `
                     <ul style="margin:0.4rem 0 0 1.15rem;padding:0;font-size:0.85rem;line-height:1.5;">
@@ -192,7 +192,7 @@
                         <select id="safety-report-reason" class="form-select" required>
                             <option value="external_payment_request">Requested payment outside Artreva</option>
                             <option value="off_platform_move">Pressured to move to WhatsApp / Instagram / external platform</option>
-                            <option value="bypass_escrow">Attempted to avoid Artreva escrow payment process</option>
+                            <option value="bypass_escrow">Attempted to avoid Artreva's Paystack payment process</option>
                             <option value="suspicious_fraudulent_activity">Suspicious or fraudulent activity</option>
                             <option value="other">Other safety concern</option>
                         </select>

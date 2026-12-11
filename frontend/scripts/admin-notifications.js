@@ -3,15 +3,30 @@ let allNotifications = [];
 let currentTab = 'all';
 let currentFilter = 'all';
 
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
+
+function getAdminToken() {
+    const raw = localStorage.getItem('adminToken');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
     const adminLoggedIn = localStorage.getItem('adminLoggedIn');
-    const adminToken = localStorage.getItem('adminToken');
+    const adminToken = getAdminToken();
     if (!adminLoggedIn || adminLoggedIn !== 'true' || !adminToken) {
+        localStorage.removeItem('adminToken');
+        localStorage.removeItem('adminLoggedIn');
         window.location.href = 'admin-signin.html';
         return;
     }
 
-    const storedAdmin = JSON.parse(localStorage.getItem('admin') || '{}');
+    const storedAdmin = safeParseJson(localStorage.getItem('admin'), {});
     const adminProfile = document.querySelector('.admin-profile');
     if (adminProfile) {
         const avatar = adminProfile.querySelector('.admin-avatar');

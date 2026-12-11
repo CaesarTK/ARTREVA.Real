@@ -1,4 +1,4 @@
-// Commission Request JavaScript (Quotation-first + 100% Full Upfront Escrow Protection)
+// Commission Request JavaScript (Quotation-first + 100% Full Upfront Payment via Paystack)
 document.addEventListener('DOMContentLoaded', async () => {
     const rawToken = localStorage.getItem('token');
     const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
@@ -161,7 +161,15 @@ document.addEventListener('DOMContentLoaded', async () => {
                 headers: { 'Authorization': `Bearer ${token}` },
                 body: buildFormData()
             });
-            let data = await res.json();
+            let data = await res.json().catch(() => ({}));
+
+            if (res.status === 401 || (res.status === 403 && data.code !== 'SAFETY_POLICY_ACK_REQUIRED')) {
+                localStorage.removeItem('token');
+                localStorage.removeItem('user');
+                if (data.message) sessionStorage.setItem('authNotice', data.message);
+                window.location.replace(`signin.html?redirect=${encodeURIComponent(window.location.pathname + window.location.search)}`);
+                return;
+            }
 
             if (res.status === 403 && data.code === 'SAFETY_POLICY_ACK_REQUIRED' && window.ArtrevaSafety) {
                 const ackOk = await window.ArtrevaSafety.ensurePolicyAcknowledged(token);
@@ -171,7 +179,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                         headers: { 'Authorization': `Bearer ${token}` },
                         body: buildFormData()
                     });
-                    data = await res.json();
+                    data = await res.json().catch(() => ({}));
                 }
             }
 

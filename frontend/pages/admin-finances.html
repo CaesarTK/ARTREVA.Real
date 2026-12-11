@@ -96,7 +96,7 @@
 
     <main class="main-content">
         <header class="top-bar">
-            <h2 class="page-title">Escrow Finances &amp; Trust Safety</h2>
+            <h2 class="page-title">Paystack Finances &amp; Trust Safety</h2>
             <div class="top-bar-actions">
                 <button type="button" class="btn-view" id="refresh-finances-btn">Refresh Data</button>
                 <button type="button" class="notification-btn">
@@ -117,7 +117,7 @@
             <div class="artists-header">
                 <div>
                     <h1 class="page-main-title">Financial &amp; Safety Operations</h1>
-                    <p class="page-subtitle">Monitor full upfront payments, escrow holds, artist wallets, commissions, withdrawals, disputes, and off-platform safety reports</p>
+                    <p class="page-subtitle">Monitor Paystack customer payments, pending artist earnings, available balances, commissions, withdrawals, disputes, and safety reports</p>
                 </div>
             </div>
 
@@ -128,37 +128,37 @@
                 <div class="finance-stat-card">
                     <div class="stat-label">Gross Customer Payments</div>
                     <div class="stat-value" id="fin-gross-payments">₦0</div>
-                    <div class="finance-stat-sub">Confirmed full upfront payments</div>
+                    <div class="finance-stat-sub">Confirmed via Paystack</div>
                 </div>
                 <div class="finance-stat-card">
-                    <div class="stat-label">Held in Escrow</div>
+                    <div class="stat-label">Pending Order Settlements</div>
                     <div class="stat-value" id="fin-escrow-held">₦0</div>
-                    <div class="finance-stat-sub">Protected by escrow provider</div>
+                    <div class="finance-stat-sub">Awaiting delivery &amp; customer confirmation</div>
                 </div>
                 <div class="finance-stat-card">
                     <div class="stat-label">Pending Artist Earnings</div>
                     <div class="stat-value" id="fin-pending-earnings">₦0</div>
-                    <div class="finance-stat-sub">Awaiting completion &amp; release</div>
+                    <div class="finance-stat-sub">Awaiting completion &amp; confirmation</div>
                 </div>
                 <div class="finance-stat-card">
                     <div class="stat-label">Available Artist Balances</div>
                     <div class="stat-value" id="fin-available-balances">₦0</div>
-                    <div class="finance-stat-sub">Cleared for artist withdrawal</div>
+                    <div class="finance-stat-sub">Eligible for artist Paystack withdrawal</div>
                 </div>
                 <div class="finance-stat-card">
                     <div class="stat-label">Artreva Commissions</div>
                     <div class="stat-value" id="fin-commissions">₦0</div>
-                    <div class="finance-stat-sub">Accounted on confirmed releases</div>
+                    <div class="finance-stat-sub">Deducted on confirmed completion</div>
                 </div>
                 <div class="finance-stat-card">
-                    <div class="stat-label">Released Net to Artists</div>
+                    <div class="stat-label">Cleared Net to Artists</div>
                     <div class="stat-value" id="fin-released-net">₦0</div>
                     <div class="finance-stat-sub" id="fin-withdrawn-sub">Withdrawn: ₦0</div>
                 </div>
                 <div class="finance-stat-card">
                     <div class="stat-label">Open Disputes</div>
                     <div class="stat-value" id="fin-open-disputes">0</div>
-                    <div class="finance-stat-sub">Escrow release paused</div>
+                    <div class="finance-stat-sub">Payout eligibility paused</div>
                 </div>
                 <div class="finance-stat-card">
                     <div class="stat-label">Safety Reports</div>
@@ -167,12 +167,12 @@
                 </div>
             </div>
 
-            <!-- Commission & Escrow Provider Config Panels -->
+            <!-- Commission & Paystack Integration Panels -->
             <div class="finance-controls-grid">
                 <div class="finance-panel-card">
                     <h3>Artreva Commission Rate</h3>
                     <p style="font-size:0.86rem;color:var(--text-gray);margin-bottom:0.85rem;">
-                        Deducted only after escrow release is confirmed by the payment provider. Example: at 10%, a ₦100,000 order yields ₦10,000 to Artreva and ₦90,000 to the artist.
+                        Deducted when the customer confirms artwork delivery and satisfaction. Example: at 10%, a ₦100,000 order yields ₦10,000 to Artreva and ₦90,000 to the artist.
                     </p>
                     <form id="commission-rate-form" style="display:flex;gap:0.65rem;align-items:center;flex-wrap:wrap;">
                         <input type="number" id="commission-rate-input" min="0" max="50" step="0.5" value="10" style="width:120px;padding:0.6rem 0.85rem;border:1px solid #D1D5DB;border-radius:10px;font-size:0.95rem;" required>
@@ -182,12 +182,12 @@
                 </div>
 
                 <div class="finance-panel-card">
-                    <h3>Escrow Payment Provider Integration</h3>
+                    <h3>Paystack Payment &amp; Payout Integration</h3>
                     <p style="font-size:0.86rem;color:var(--text-gray);margin-bottom:0.5rem;">
-                        Customer funds are held by the approved escrow provider (never in Artreva's ordinary bank account). Webhook endpoint: <code>/api/payments/webhook</code>
+                        Customer payments, Nigerian bank verification, transfer recipients, and artist withdrawals run via Paystack. Webhook endpoint: <code>/api/payments/webhook</code>
                     </p>
                     <div id="admin-provider-status-box" class="finance-provider-box">
-                        Checking provider configuration...
+                        Checking Paystack configuration...
                     </div>
                 </div>
             </div>
@@ -195,8 +195,8 @@
             <!-- Tabs -->
             <div class="finance-tabs-bar">
                 <button type="button" class="finance-tab-btn active" data-fin-tab="payments">Customer Payments</button>
-                <button type="button" class="finance-tab-btn" data-fin-tab="escrows">Escrows &amp; Releases</button>
-                <button type="button" class="finance-tab-btn" data-fin-tab="wallets">Artist Wallets</button>
+                <button type="button" class="finance-tab-btn" data-fin-tab="escrows">Order Settlements</button>
+                <button type="button" class="finance-tab-btn" data-fin-tab="wallets">Artist Wallets &amp; Banks</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="withdrawals">Withdrawals</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="disputes">Disputes</button>
                 <button type="button" class="finance-tab-btn" data-fin-tab="safety">Off-Platform Safety</button>
@@ -217,9 +217,9 @@
                 <div style="margin-bottom:0.85rem;">
                     <label for="resolve-dispute-action" style="display:block;font-size:0.86rem;font-weight:600;margin-bottom:0.35rem;">Resolution Decision</label>
                     <select id="resolve-dispute-action" class="filter-select" style="width:100%;" required>
-                        <option value="release_to_artist">Release Funds to Artist (via Escrow Provider)</option>
-                        <option value="refund_to_customer">Refund Full Payment to Customer (via Escrow Provider)</option>
-                        <option value="dismiss_continue">Dismiss Dispute &amp; Keep Escrow Held</option>
+                        <option value="release_to_artist">Make Net Earnings Eligible for Artist Payout</option>
+                        <option value="refund_to_customer">Refund Payment to Customer (via Paystack Refund)</option>
+                        <option value="dismiss_continue">Dismiss Dispute &amp; Resume Order</option>
                     </select>
                 </div>
                 <div style="margin-bottom:1rem;">
@@ -282,6 +282,6 @@
     </div>
 
     <script src="../scripts/admin-notifications-bell.js"></script>
-    <script src="../scripts/admin-finances.js?v=1"></script>
+    <script src="../scripts/admin-finances.js?v=2"></script>
 </body>
 </html>

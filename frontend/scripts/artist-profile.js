@@ -12,6 +12,45 @@ let artistCommissionRatePercent = 10;
 let activeQuoteCommissionId = null;
 let activeDeliverOrderId = null;
 let activeArtistDisputeOrderId = null;
+let paystackBanksList = [];
+let paystackBanksLoaded = false;
+let activeBankCategory = 'all';
+let isEditingBankAccount = false;
+let verifiedBankPayload = null;
+let resolveDebounceTimer = null;
+let resolveRequestSeq = 0;
+
+function safeParseJson(raw, fallback = {}) {
+    try {
+        return raw ? JSON.parse(raw) : fallback;
+    } catch (_err) {
+        return fallback;
+    }
+}
+
+function getCleanToken() {
+    const raw = localStorage.getItem('token');
+    return (raw && raw !== 'undefined' && raw !== 'null') ? raw.trim() : '';
+}
+
+function redirectToSignin(noticeMessage = '') {
+    try {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
+        if (noticeMessage) {
+            sessionStorage.setItem('authNotice', noticeMessage);
+        }
+    } catch (_e) {}
+    window.location.replace('signin.html');
+}
+
+function handleAuthFailure(res, data) {
+    if (res && (res.status === 401 || res.status === 403)) {
+        redirectToSignin(data?.message || 'Your session expired or your account requires sign-in.');
+        return true;
+    }
+    return false;
+}
 
 document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
@@ -41,12 +80,14 @@ async function loadPublicArtistProfile(id) {
 
         if (!res.ok || !data.success || !data.artist) {
             showBanner(data.message || 'Artist profile not found.', true);
-            document.getElementById('artist-name').textContent = 'Artist not found';
-            document.getElementById('portfolio-grid').innerHTML = '';
+            const nameEl = document.getElementById('artist-name');
+            const gridEl = document.getElementById('portfolio-grid');
+            if (nameEl) nameEl.textContent = 'Artist not found';
+            if (gridEl) gridEl.innerHTML = '';
             return;
         }
 
-        const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+        const storedUser = safeParseJson(localStorage.getItem('user'), {});
         isOwnProfile = Boolean(storedUser.id && storedUser.id === data.artist.user_id);
         renderArtist(data.artist);
     } catch (error) {
@@ -56,10 +97,9 @@ async function loadPublicArtistProfile(id) {
 }
 
 async function loadOwnArtistProfile() {
-    const rawToken = localStorage.getItem('token');
-    const token = (rawToken && rawToken !== 'undefined' && rawToken !== 'null') ? rawToken.trim() : '';
+    const token = getCleanToken();
     if (!token) {
-        window.location.href = 'signin.html';
+        redirectToSignin('Please sign in to access your Artist Studio.');
         return;
     }
 
@@ -68,13 +108,8 @@ async function loadOwnArtistProfile() {
             headers: { 'Authorization': `Bearer ${token}` },
             cache: 'no-store'
         });
-        if (res.status === 401 || res.status === 403) {
-            localStorage.removeItem('token');
-            localStorage.removeItem('user');
-            window.location.replace('signin.html');
-            return;
-        }
         const data = await res.json().catch(() => ({}));
+        if (handleAuthFailure(res, data)) return;
 
         if (res.status === 404) {
             window.location.replace('client-dashboard.html?noArtistRedirect=1');
@@ -103,14 +138,22 @@ function renderArtist(artist) {
         : 'Graphite & charcoal';
     const location = artist.state || 'Nigeria';
 
-    document.getElementById('artist-name').textContent = name;
-    document.getElementById('artist-location').textContent = `${location} · ${specialties}`;
-    document.getElementById('stat-experience').textContent = `${artist.years_of_experience ?? 0} yrs`;
-    document.getElementById('stat-status').textContent = artist.application_status === 'approved'
-        ? (artist.is_available === false ? 'Unavailable' : 'Available')
-        : (artist.application_status || 'Pending');
-    document.getElementById('stat-completed').textContent = String(artist.completed_orders ?? 0);
-    document.getElementById('artist-bio').textContent = artist.bio || 'Hand-drawn realistic commissions made to order.';
+    const setElText = (id, txt) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = txt;
+    };
+
+    setElText('artist-name', name);
+    setElText('artist-location', `${location} · ${specialties}`);
+    setElText('stat-experience', `${artist.years_of_experience ?? 0} yrs`);
+    setElText(
+        'stat-status',
+        artist.application_status === 'approved'
+            ? (artist.is_available === false ? 'Unavailable' : 'Available')
+            : (artist.application_status === 'rejected' ? 'Not Approved' : 'Pending Review')
+    );
+    setElText('stat-completed', String(artist.completed_orders ?? 0));
+    setElText('artist-bio', artist.bio || 'Hand-drawn realistic commissions made to order.');
 
     renderAvatarInto(document.getElementById('artist-avatar-display'), avatarUrl, name);
 
@@ -123,25 +166,44 @@ function renderArtist(artist) {
     const studioTopLinks = document.getElementById('studio-top-links');
     const publicTopLinks = document.getElementById('public-top-links');
     const brandLink = document.getElementById('atelier-brand-link');
+    const commissionsSec = document.getElementById('artist-commissions-section');
+    const walletSec = document.getElementById('artist-wallet-section');
+    const walletNavLink = document.getElementById('studio-wallet-nav-link');
+    const isApproved = artist.application_status === 'approved';
 
     if (isOwnProfile) {
-        if (backLink) backLink.style.display = 'none';
-        if (studioTopLinks) studioTopLinks.style.display = 'flex';
-        if (publicTopLinks) publicTopLinks.style.display = 'none';
-        if (brandLink) brandLink.href = 'artist-profile.html';
-        if (editBtn) editBtn.style.display = 'inline-flex';
-        if (addWorkBtn && artist.application_status === 'approved') addWorkBtn.style.display = 'inline-flex';
+        if (studioTopLinks) studioTopLinks.style.display = isApproved ? 'flex' : 'none';
+        if (publicTopLinks) publicTopLinks.style.display = isApproved ? 'none' : 'flex';
+        if (backLink) backLink.style.display = isApproved ? 'none' : 'inline-flex';
+        if (walletNavLink) walletNavLink.style.display = isApproved ? 'inline-flex' : 'none';
+        if (brandLink) brandLink.href = isApproved ? 'artist-profile.html' : 'client-dashboard.html';
+        if (editBtn) editBtn.style.display = isApproved ? 'inline-flex' : 'none';
+        if (addWorkBtn) addWorkBtn.style.display = isApproved ? 'inline-flex' : 'none';
         if (publicActions) publicActions.style.display = 'none';
-        if (bottomNav) bottomNav.style.display = 'flex';
-        if (avatarDisplay && editBtn) {
-            avatarDisplay.style.cursor = 'pointer';
-            avatarDisplay.title = 'Click to add or change your profile image';
-            avatarDisplay.onclick = () => editBtn.click();
-        }
-        if (!avatarUrl && (!Array.isArray(artist.portfolio_files) || artist.portfolio_files.length === 0)) {
-            showBanner('Welcome to your Artist Portal! Add your profile image and upload your works so users can discover and message you.', false);
-        }
-        if (artist.application_status === 'approved') {
+        if (bottomNav) bottomNav.style.display = isApproved ? 'flex' : 'none';
+
+        if (!isApproved) {
+            if (commissionsSec) commissionsSec.style.display = 'none';
+            if (walletSec) walletSec.style.display = 'none';
+            if (avatarDisplay) {
+                avatarDisplay.style.cursor = 'default';
+                avatarDisplay.onclick = null;
+            }
+            if (artist.application_status === 'rejected') {
+                const reasonText = artist.rejection_reason ? ` Reason: ${artist.rejection_reason}` : '';
+                showBanner(`Your artist application was not approved.${reasonText}`, true, 0);
+            } else {
+                showBanner('Your artist application is currently under review. Once approved by Artreva Admin, your studio, portfolio uploads, and wallet will unlock here.', false, 0);
+            }
+        } else {
+            if (avatarDisplay && editBtn) {
+                avatarDisplay.style.cursor = 'pointer';
+                avatarDisplay.title = 'Click to add or change your profile image';
+                avatarDisplay.onclick = () => editBtn.click();
+            }
+            if (!avatarUrl && (!Array.isArray(artist.portfolio_files) || artist.portfolio_files.length === 0)) {
+                showBanner('Welcome to your Artist Portal! Add your profile image and upload your works so users can discover and message you.', false);
+            }
             loadArtistCommissions();
             loadArtistWallet().then(() => {
                 const tab = new URLSearchParams(window.location.search).get('tab');
@@ -158,6 +220,8 @@ function renderArtist(artist) {
         if (brandLink) brandLink.href = 'client-dashboard.html';
         if (editBtn) editBtn.style.display = 'none';
         if (addWorkBtn) addWorkBtn.style.display = 'none';
+        if (commissionsSec) commissionsSec.style.display = 'none';
+        if (walletSec) walletSec.style.display = 'none';
         if (bottomNav) bottomNav.style.display = 'none';
         if (avatarDisplay) {
             avatarDisplay.style.cursor = 'default';
@@ -173,7 +237,7 @@ function renderArtist(artist) {
             if (reportBtn) {
                 reportBtn.onclick = () => {
                     if (!window.ArtrevaSafety) return;
-                    const token = localStorage.getItem('token');
+                    const token = getCleanToken();
                     if (!token) {
                         showBanner('Please sign in to report an account.', true);
                         return;
@@ -190,7 +254,7 @@ function renderArtist(artist) {
         }
     }
 
-    renderPortfolioGrid(artist.portfolio_files || [], name);
+    renderPortfolioGrid(artist.portfolio_files || [], name, isOwnProfile && isApproved);
 }
 
 function renderAvatarInto(container, avatarUrl, name) {
@@ -203,18 +267,18 @@ function renderAvatarInto(container, avatarUrl, name) {
     }
 }
 
-function renderPortfolioGrid(files, artistName) {
+function renderPortfolioGrid(files, artistName, canManageOwnWorks = false) {
     const grid = document.getElementById('portfolio-grid');
     if (!grid) return;
 
     if (!Array.isArray(files) || files.length === 0) {
-        grid.innerHTML = `<div class="portfolio-empty-card">${isOwnProfile ? 'Upload your first artwork using "+ Add artwork" to showcase your work.' : 'No portfolio works uploaded yet.'}</div>`;
+        grid.innerHTML = `<div class="portfolio-empty-card">${canManageOwnWorks ? 'Upload your first artwork using "+ Add artwork" to showcase your work.' : 'No portfolio works uploaded yet.'}</div>`;
         return;
     }
 
     grid.innerHTML = files.map((file, idx) => {
         const isVideo = file.file_type === 'video' || /\.(mp4|mov|avi|mkv)(\?|$)/i.test(file.file_path || '');
-        const deleteBtn = isOwnProfile
+        const deleteBtn = canManageOwnWorks
             ? `<button type="button" class="portfolio-delete-btn" data-file-id="${escapeHtml(file.id)}" title="Remove work">&times;</button>`
             : '';
         const catHtml = file.category ? `<span class="portfolio-work-cat">${escapeHtml(file.category)}</span>` : '';
@@ -449,9 +513,12 @@ function initEditProfileModal() {
     if (form) {
         form.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const token = localStorage.getItem('token');
+            const token = getCleanToken();
             const saveBtn = document.getElementById('save-artist-profile-btn');
-            if (!token) return;
+            if (!token) {
+                redirectToSignin('Please sign in again.');
+                return;
+            }
 
             if (saveBtn) {
                 saveBtn.disabled = true;
@@ -469,7 +536,8 @@ function initEditProfileModal() {
                         headers: { 'Authorization': `Bearer ${token}` },
                         body: fd
                     });
-                    const upData = await upRes.json();
+                    const upData = await upRes.json().catch(() => ({}));
+                    if (handleAuthFailure(upRes, upData)) return;
                     if (!upRes.ok || !upData.success) {
                         throw new Error(upData.message || 'Unable to upload profile image');
                     }
@@ -496,13 +564,14 @@ function initEditProfileModal() {
                         avatarUrl: finalAvatarUrl
                     })
                 });
-                const data = await res.json();
+                const data = await res.json().catch(() => ({}));
+                if (handleAuthFailure(res, data)) return;
                 if (!res.ok || !data.success) {
                     throw new Error(data.message || 'Failed to update profile');
                 }
 
                 // Sync localStorage user
-                const storedUser = JSON.parse(localStorage.getItem('user') || '{}');
+                const storedUser = safeParseJson(localStorage.getItem('user'), {});
                 localStorage.setItem('user', JSON.stringify({
                     ...storedUser,
                     fullName: data.artist?.user_profiles?.full_name || fullName,
@@ -611,8 +680,11 @@ function initAddWorkUpload() {
             return;
         }
 
-        const token = localStorage.getItem('token');
-        if (!token) return;
+        const token = getCleanToken();
+        if (!token) {
+            redirectToSignin('Please sign in again.');
+            return;
+        }
 
         const chosenCategory = categorySelect?.value === 'Custom'
             ? (customCatInput?.value || '').trim()
@@ -642,7 +714,8 @@ function initAddWorkUpload() {
                 headers: { 'Authorization': `Bearer ${token}` },
                 body: fd
             });
-            const data = await res.json();
+            const data = await res.json().catch(() => ({}));
+            if (handleAuthFailure(res, data)) return;
             if (!res.ok || !data.success) {
                 throw new Error(data.message || 'Failed to upload artwork');
             }
@@ -661,15 +734,19 @@ function initAddWorkUpload() {
 }
 
 async function deleteArtistWork(fileId) {
-    const token = localStorage.getItem('token');
-    if (!token) return;
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin('Please sign in again.');
+        return;
+    }
 
     try {
         const res = await fetch(`${API_URL}/artists/works/${encodeURIComponent(fileId)}`, {
             method: 'DELETE',
             headers: { 'Authorization': `Bearer ${token}` }
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (handleAuthFailure(res, data)) return;
         if (!res.ok || !data.success) {
             throw new Error(data.message || 'Unable to remove artwork');
         }
@@ -680,15 +757,17 @@ async function deleteArtistWork(fileId) {
     }
 }
 
-function showBanner(msg, isError) {
+function showBanner(msg, isError, durationMs = 5000) {
     const banner = document.getElementById('artist-profile-banner');
     if (!banner) return;
     banner.textContent = msg;
     banner.className = `inline-banner ${isError ? 'error' : 'success'}`;
     banner.style.display = 'block';
-    setTimeout(() => {
-        banner.style.display = 'none';
-    }, 5000);
+    if (durationMs > 0) {
+        setTimeout(() => {
+            banner.style.display = 'none';
+        }, durationMs);
+    }
 }
 
 function escapeHtml(str) {
@@ -712,12 +791,11 @@ function parseBudgetNumber(rawBudget) {
 
 function getArtistCommissionStage(c) {
     const fin = c.financial || {};
-    if (fin.disputeStatus === 'open') return { text: 'Disputed — Escrow On Hold', cls: 'declined' };
-    if (fin.escrowStatus === 'refunded') return { text: 'Refunded to Customer', cls: 'declined' };
-    if (fin.escrowStatus === 'released') return { text: 'Escrow Released to Wallet', cls: 'completed' };
-    if (fin.customerConfirmedAt || fin.escrowStatus === 'release_requested') return { text: 'Customer Confirmed — Release Pending', cls: 'accepted' };
+    if (fin.disputeStatus === 'open') return { text: 'Disputed — Earnings On Hold', cls: 'declined' };
+    if (fin.settlementStatus === 'refunded' || fin.escrowStatus === 'refunded') return { text: 'Refunded to Customer', cls: 'declined' };
+    if (fin.settlementStatus === 'eligible_for_payout' || fin.escrowStatus === 'released') return { text: 'Eligible for Payout', cls: 'completed' };
     if (fin.delivery?.deliveredAt) return { text: 'Completed & Delivered', cls: 'completed' };
-    if (fin.paymentStatus === 'confirmed') return { text: 'Payment Confirmed (In Escrow)', cls: 'accepted' };
+    if (fin.paymentStatus === 'confirmed') return { text: 'Paid via Paystack (Pending Earnings)', cls: 'accepted' };
     if (fin.quotation?.status === 'accepted') return { text: 'Quotation Accepted — Awaiting Payment', cls: 'pending' };
     if (fin.quotation?.status === 'quoted') return { text: 'Quotation Sent', cls: 'pending' };
     if (c.status === 'declined') return { text: 'Declined', cls: 'declined' };
@@ -729,7 +807,7 @@ async function loadArtistCommissions() {
     const listEl = document.getElementById('artist-commissions-list');
     const countEl = document.getElementById('artist-commissions-count');
     const safetyEl = document.getElementById('studio-commissions-safety-notice');
-    const token = localStorage.getItem('token');
+    const token = getCleanToken();
     if (!section || !listEl || !token) return;
 
     section.style.display = 'block';
@@ -742,8 +820,13 @@ async function loadArtistCommissions() {
             cache: 'no-store',
             headers: { 'Authorization': `Bearer ${token}` }
         });
-        const data = await res.json();
-        artistCommissions = (data.success && Array.isArray(data.commissions)) ? data.commissions : [];
+        const data = await res.json().catch(() => ({}));
+        if (handleAuthFailure(res, data)) return;
+        if (!res.ok || !data.success) {
+            listEl.innerHTML = `<div class="portfolio-empty-card">${escapeHtml(data.message || 'Unable to load commission requests right now.')}</div>`;
+            return;
+        }
+        artistCommissions = Array.isArray(data.commissions) ? data.commissions : [];
         if (typeof data.commissionRatePercent === 'number') {
             artistCommissionRatePercent = data.commissionRatePercent;
         }
@@ -775,24 +858,26 @@ function renderArtistCommissions() {
         const isPaid = fin.paymentStatus === 'confirmed';
         const isDelivered = Boolean(fin.delivery?.deliveredAt);
         const isDisputed = fin.disputeStatus === 'open';
-        const isReleased = fin.escrowStatus === 'released' || fin.escrowStatus === 'refunded';
+        const isReleased =
+            fin.settlementStatus === 'eligible_for_payout' ||
+            fin.escrowStatus === 'released' ||
+            fin.settlementStatus === 'refunded' ||
+            fin.escrowStatus === 'refunded';
 
         let paymentNoticeHtml = '';
         if (!fin.quotation && c.status !== 'declined') {
-            paymentNoticeHtml = `<div class="comm-policy-pill">Inspect the reference photo and send an official Artreva quotation. Customers pay 100% upfront into escrow once they accept.</div>`;
+            paymentNoticeHtml = `<div class="comm-policy-pill">Inspect the reference photo and send an official Artreva quotation. Customers pay 100% upfront through Paystack Checkout once they accept.</div>`;
         } else if (fin.quotation && !isPaid) {
             const accepted = fin.quotation.status === 'accepted';
-            paymentNoticeHtml = `<div class="comm-policy-pill waiting">Quotation: <strong>${formatNaira(totalAmt)}</strong> (${escapeHtml(fin.quotation.turnaround || '1-2 weeks')}) · ${accepted ? 'Customer accepted quotation — waiting for full upfront escrow confirmation before starting work.' : 'Waiting for customer to accept quotation and pay full agreed price into escrow.'}</div>`;
+            paymentNoticeHtml = `<div class="comm-policy-pill waiting">Quotation: <strong>${formatNaira(totalAmt)}</strong> (${escapeHtml(fin.quotation.turnaround || '1-2 weeks')}) · ${accepted ? 'Customer accepted quotation — waiting for Paystack payment confirmation before starting work.' : 'Waiting for customer to accept quotation and pay full agreed price via Paystack.'}</div>`;
         } else if (isPaid && !isDelivered && !isDisputed) {
-            paymentNoticeHtml = `<div class="comm-policy-pill paid">Payment Confirmed in Escrow (<strong>${formatNaira(totalAmt)}</strong> credited to your Pending Earnings). Complete the artwork and submit delivery confirmation.</div>`;
-        } else if (isPaid && isDelivered && !fin.customerConfirmedAt && !isDisputed) {
-            paymentNoticeHtml = `<div class="comm-policy-pill waiting">Marked Completed &amp; Delivered. Waiting for customer satisfaction confirmation to trigger escrow release.</div>`;
-        } else if (fin.customerConfirmedAt && fin.escrowStatus !== 'released' && !isDisputed) {
-            paymentNoticeHtml = `<div class="comm-policy-pill waiting">Customer confirmed satisfaction. Funds move from Pending Earnings to Available Balance once the escrow provider confirms release.</div>`;
-        } else if (fin.escrowStatus === 'released') {
-            paymentNoticeHtml = `<div class="comm-policy-pill paid">Escrow Released! Net earnings (<strong>${formatNaira(fin.artistNetAmountNgn || 0)}</strong> after ${fin.commissionRatePercent ?? artistCommissionRatePercent}% Artreva commission) added to Available Balance.</div>`;
+            paymentNoticeHtml = `<div class="comm-policy-pill paid">Paystack Payment Received (<strong>${formatNaira(totalAmt)}</strong> credited to your Pending Earnings). Complete the artwork and submit delivery confirmation.</div>`;
+        } else if (isPaid && isDelivered && !fin.customerConfirmedAt && !isDisputed && !isReleased) {
+            paymentNoticeHtml = `<div class="comm-policy-pill waiting">Marked Completed &amp; Delivered. Waiting for customer receipt &amp; satisfaction confirmation to move net earnings to Available Balance.</div>`;
+        } else if (fin.settlementStatus === 'eligible_for_payout' || fin.escrowStatus === 'released') {
+            paymentNoticeHtml = `<div class="comm-policy-pill paid">Eligible for Payout! Net earnings (<strong>${formatNaira(fin.artistNetAmountNgn || 0)}</strong> after ${fin.commissionRatePercent ?? artistCommissionRatePercent}% Artreva commission) added to Available Balance.</div>`;
         } else if (isDisputed) {
-            paymentNoticeHtml = `<div class="comm-policy-pill" style="background:#FEF2F2;color:#991B1B;border-color:#FECACA;">Dispute Open (${escapeHtml(fin.disputeReference || '')}). Funds remain on hold until Artreva Admin resolves the dispute.</div>`;
+            paymentNoticeHtml = `<div class="comm-policy-pill" style="background:#FEF2F2;color:#991B1B;border-color:#FECACA;">Dispute Open (${escapeHtml(fin.disputeReference || '')}). Pending earnings remain on hold until Artreva Admin resolves the dispute.</div>`;
         }
 
         let actionsHtml = '';
@@ -880,7 +965,7 @@ function renderArtistCommissions() {
                 reportedUserId: btn.getAttribute('data-client-id') || '',
                 reportedName: btn.getAttribute('data-client-name') || 'Client',
                 orderId: btn.getAttribute('data-comm-id') || '',
-                token: localStorage.getItem('token'),
+                token: getCleanToken(),
                 onSubmitted: () => showBanner('Safety report submitted to Artreva Admin.', false)
             });
         });
@@ -913,7 +998,11 @@ function initQuoteCommissionModal() {
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!activeQuoteCommissionId) return;
-        const token = localStorage.getItem('token');
+        const token = getCleanToken();
+        if (!token) {
+            redirectToSignin('Please sign in again.');
+            return;
+        }
         const amountNgn = Number(priceInput?.value || 0);
         const turnaround = document.getElementById('quote-turnaround')?.value.trim() || '1-2 weeks';
         const scopeNotes = document.getElementById('quote-scope-notes')?.value.trim() || '';
@@ -934,6 +1023,7 @@ function initQuoteCommissionModal() {
                 body: JSON.stringify({ amountNgn, turnaround, scopeNotes })
             });
             const data = await res.json().catch(() => ({}));
+            if (handleAuthFailure(res, data)) return;
             if (!res.ok || !data.success) {
                 showBanner(data.message || 'Unable to send official quotation.', true);
                 return;
@@ -960,8 +1050,8 @@ function updateQuoteEscrowPreview() {
     const commissionAmt = Math.round((total * artistCommissionRatePercent) / 100);
     const netAmt = Math.max(0, total - commissionAmt);
     previewEl.innerHTML = `
-        Customer pays <strong>100% upfront (${formatNaira(total)})</strong> into Artreva's escrow provider (partial payments disabled).<br>
-        Estimated Artreva commission (${artistCommissionRatePercent}% deducted on release): <strong>${formatNaira(commissionAmt)}</strong> · Your Net Earnings: <strong>${formatNaira(netAmt)}</strong>
+        Customer pays <strong>100% upfront (${formatNaira(total)})</strong> via Paystack Checkout (partial payments disabled).<br>
+        Artreva commission (${artistCommissionRatePercent}% deducted on completion): <strong>${formatNaira(commissionAmt)}</strong> · Your Net Earnings: <strong>${formatNaira(netAmt)}</strong>
     `;
 }
 
@@ -1018,7 +1108,11 @@ function initDeliverOrderModal() {
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!activeDeliverOrderId) return;
-        const token = localStorage.getItem('token');
+        const token = getCleanToken();
+        if (!token) {
+            redirectToSignin('Please sign in again.');
+            return;
+        }
         const deliveryNote = document.getElementById('deliver-note')?.value.trim() || '';
         const proofUrl = document.getElementById('deliver-proof-url')?.value.trim() || '';
         const submitBtn = document.getElementById('confirm-deliver-btn');
@@ -1038,6 +1132,7 @@ function initDeliverOrderModal() {
                 body: JSON.stringify({ deliveryNote, proofUrl })
             });
             const data = await res.json().catch(() => ({}));
+            if (handleAuthFailure(res, data)) return;
             if (!res.ok || !data.success) {
                 showBanner(data.message || 'Unable to record delivery confirmation.', true);
                 return;
@@ -1065,7 +1160,7 @@ function openDeliverOrderModal(commId) {
     if (!comm || !modal) return;
 
     activeDeliverOrderId = comm.id;
-    if (summaryEl) summaryEl.textContent = `Order for ${comm.client_name || 'Client'} (${comm.size}) · Escrow Held: ${formatNaira(comm.financial?.agreedPriceNgn || comm.agreed_price || 0)}`;
+    if (summaryEl) summaryEl.textContent = `Order for ${comm.client_name || 'Client'} (${comm.size}) · Paid Amount: ${formatNaira(comm.financial?.agreedPriceNgn || comm.agreed_price || 0)}`;
     if (noteEl) noteEl.value = '';
     if (proofEl) proofEl.value = '';
     modal.style.display = 'flex';
@@ -1092,7 +1187,11 @@ function initArtistDisputeModal() {
     form.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!activeArtistDisputeOrderId) return;
-        const token = localStorage.getItem('token');
+        const token = getCleanToken();
+        if (!token) {
+            redirectToSignin('Please sign in again.');
+            return;
+        }
         const reason = document.getElementById('artist-dispute-reason')?.value.trim() || '';
         const submitBtn = document.getElementById('submit-artist-dispute-btn');
 
@@ -1111,6 +1210,7 @@ function initArtistDisputeModal() {
                 body: JSON.stringify({ reason })
             });
             const data = await res.json().catch(() => ({}));
+            if (handleAuthFailure(res, data)) return;
             if (!res.ok || !data.success) {
                 showBanner(data.message || 'Unable to open dispute.', true);
                 return;
@@ -1143,8 +1243,11 @@ function openArtistDisputeModal(commId) {
 }
 
 async function updateArtistCommissionStatus(commId, payload) {
-    const token = localStorage.getItem('token');
-    if (!token) return false;
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin('Please sign in again.');
+        return false;
+    }
 
     try {
         const res = await fetch(`${API_URL}/commissions/${encodeURIComponent(commId)}/status`, {
@@ -1155,7 +1258,8 @@ async function updateArtistCommissionStatus(commId, payload) {
             },
             body: JSON.stringify(payload)
         });
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
+        if (handleAuthFailure(res, data)) return false;
         if (!res.ok || !data.success) {
             showBanner(data.message || 'Unable to update commission status.', true);
             return false;
@@ -1171,7 +1275,8 @@ async function updateArtistCommissionStatus(commId, payload) {
 
 async function loadArtistWallet() {
     const section = document.getElementById('artist-wallet-section');
-    const token = localStorage.getItem('token');
+    const providerNotice = document.getElementById('wallet-provider-notice');
+    const token = getCleanToken();
     if (!section || !token) return;
 
     section.style.display = 'block';
@@ -1180,15 +1285,256 @@ async function loadArtistWallet() {
             cache: 'no-store',
             headers: { 'Authorization': `Bearer ${token}` }
         });
-        const data = await res.json();
-        if (!res.ok || !data.success || !data.wallet) return;
+        const data = await res.json().catch(() => ({}));
+        if (handleAuthFailure(res, data)) return;
+        if (!res.ok || !data.success || !data.wallet) {
+            if (providerNotice) {
+                providerNotice.innerHTML = `<div class="safety-banner-title">Earnings Wallet Unavailable</div><p style="margin:0;font-size:0.84rem;color:#991B1B;">${escapeHtml(data.message || 'Unable to load your earnings wallet right now.')}</p>`;
+            }
+            return;
+        }
 
         if (typeof data.commissionRatePercent === 'number') {
             artistCommissionRatePercent = data.commissionRatePercent;
         }
         renderArtistWallet(data);
+        if (data.providerStatus?.configured && !paystackBanksLoaded) {
+            loadNigerianBanks(false);
+        }
     } catch (err) {
         console.error('Load wallet error:', err);
+        if (providerNotice) {
+            providerNotice.innerHTML = '<div class="safety-banner-title">Earnings Wallet Unavailable</div><p style="margin:0;font-size:0.84rem;color:#991B1B;">Unable to connect to your earnings wallet right now.</p>';
+        }
+    }
+}
+
+async function loadNigerianBanks(forceRefresh = false) {
+    const token = getCleanToken();
+    const searchInput = document.getElementById('wallet-bank-search');
+    const refreshBtn = document.getElementById('refresh-banks-btn');
+    if (!token) return;
+
+    if (refreshBtn) {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = 'Loading...';
+    }
+    if (searchInput && !paystackBanksLoaded) {
+        searchInput.placeholder = 'Loading supported Nigerian banks from Paystack...';
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/wallet/banks${forceRefresh ? '?refresh=1' : ''}`, {
+            cache: 'no-store',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success || !Array.isArray(data.banks)) {
+            if (searchInput) {
+                searchInput.placeholder = data.message || 'Paystack bank list unavailable';
+            }
+            return;
+        }
+        paystackBanksList = data.banks;
+        paystackBanksLoaded = true;
+        if (searchInput) {
+            searchInput.placeholder = `Search ${paystackBanksList.length} Nigerian banks (e.g. First Bank, GTBank, Kuda)...`;
+        }
+        renderBankDropdown();
+    } catch (_err) {
+        if (searchInput) searchInput.placeholder = 'Unable to load bank list';
+    } finally {
+        if (refreshBtn) {
+            refreshBtn.disabled = false;
+            refreshBtn.textContent = 'Refresh Banks';
+        }
+    }
+}
+
+function getFilteredBanks() {
+    const searchVal = String(document.getElementById('wallet-bank-search')?.value || '').trim().toLowerCase();
+    return paystackBanksList.filter(bank => {
+        if (activeBankCategory !== 'all' && bank.category !== activeBankCategory) {
+            return false;
+        }
+        if (searchVal && !bank.name.toLowerCase().includes(searchVal)) {
+            return false;
+        }
+        return true;
+    });
+}
+
+function renderBankDropdown() {
+    const dropdown = document.getElementById('wallet-bank-dropdown');
+    if (!dropdown) return;
+
+    if (!paystackBanksLoaded) {
+        dropdown.innerHTML = '<div style="padding:0.7rem 0.85rem;font-size:0.84rem;color:#64748B;">Loading supported Nigerian banks...</div>';
+        return;
+    }
+
+    const matches = getFilteredBanks();
+    if (matches.length === 0) {
+        dropdown.innerHTML = '<div style="padding:0.7rem 0.85rem;font-size:0.84rem;color:#64748B;">No matching Nigerian bank found for this filter.</div>';
+        return;
+    }
+
+    const selectedCode = document.getElementById('wallet-bank-code')?.value || '';
+    dropdown.innerHTML = matches.slice(0, 120).map(bank => `
+        <button type="button" class="bank-dropdown-item ${bank.code === selectedCode ? 'selected' : ''}" data-bank-code="${escapeHtml(bank.code)}" data-bank-name="${escapeHtml(bank.name)}">
+            <span>${escapeHtml(bank.name)}</span>
+            <span class="bank-dropdown-cat">${escapeHtml(bank.categoryLabel || 'Bank')}</span>
+        </button>
+    `).join('');
+
+    dropdown.querySelectorAll('.bank-dropdown-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+            selectPaystackBank(btn.getAttribute('data-bank-code') || '', btn.getAttribute('data-bank-name') || '');
+        });
+    });
+}
+
+function selectPaystackBank(bankCode, bankName) {
+    const codeInput = document.getElementById('wallet-bank-code');
+    const nameInput = document.getElementById('wallet-bank-name');
+    const searchInput = document.getElementById('wallet-bank-search');
+    const dropdown = document.getElementById('wallet-bank-dropdown');
+    const chip = document.getElementById('wallet-selected-bank-chip');
+
+    if (codeInput) codeInput.value = bankCode;
+    if (nameInput) nameInput.value = bankName;
+    if (searchInput) searchInput.value = bankName;
+    if (dropdown) dropdown.style.display = 'none';
+
+    if (chip) {
+        if (bankCode && bankName) {
+            chip.innerHTML = `<span>Selected: <strong>${escapeHtml(bankName)}</strong></span><button type="button" id="clear-selected-bank-btn" class="bank-cat-btn" style="padding:0.15rem 0.5rem;">Change</button>`;
+            chip.style.display = 'flex';
+            document.getElementById('clear-selected-bank-btn')?.addEventListener('click', () => {
+                if (codeInput) codeInput.value = '';
+                if (nameInput) nameInput.value = '';
+                if (searchInput) {
+                    searchInput.value = '';
+                    searchInput.focus();
+                }
+                chip.style.display = 'none';
+                resetBankVerificationState();
+                if (dropdown) {
+                    renderBankDropdown();
+                    dropdown.style.display = 'block';
+                }
+            });
+        } else {
+            chip.style.display = 'none';
+        }
+    }
+
+    resetBankVerificationState();
+    maybeAutoResolveBankAccount();
+}
+
+function resetBankVerificationState() {
+    verifiedBankPayload = null;
+    const saveBtn = document.getElementById('save-bank-btn');
+    const retryBtn = document.getElementById('verify-bank-btn');
+    const preview = document.getElementById('wallet-bank-verify-preview');
+    if (saveBtn) saveBtn.disabled = true;
+    if (retryBtn) retryBtn.style.display = 'none';
+    if (preview) {
+        preview.style.display = 'none';
+        preview.className = 'bank-verify-preview';
+        preview.innerHTML = '';
+    }
+}
+
+function maybeAutoResolveBankAccount() {
+    const bankCode = document.getElementById('wallet-bank-code')?.value.trim() || '';
+    const accNum = document.getElementById('wallet-account-number')?.value.trim() || '';
+
+    if (resolveDebounceTimer) clearTimeout(resolveDebounceTimer);
+    if (!bankCode || !/^\d{10}$/.test(accNum)) {
+        return;
+    }
+
+    resolveDebounceTimer = setTimeout(() => {
+        runPaystackAccountResolution();
+    }, 180);
+}
+
+async function runPaystackAccountResolution() {
+    const token = getCleanToken();
+    const bankCode = document.getElementById('wallet-bank-code')?.value.trim() || '';
+    const bankName = document.getElementById('wallet-bank-name')?.value.trim() || '';
+    const accountNumber = document.getElementById('wallet-account-number')?.value.trim() || '';
+    const preview = document.getElementById('wallet-bank-verify-preview');
+    const saveBtn = document.getElementById('save-bank-btn');
+    const retryBtn = document.getElementById('verify-bank-btn');
+
+    if (!token || !bankCode || !/^\d{10}$/.test(accountNumber)) {
+        return;
+    }
+
+    const seq = ++resolveRequestSeq;
+    verifiedBankPayload = null;
+    if (saveBtn) saveBtn.disabled = true;
+    if (retryBtn) retryBtn.style.display = 'none';
+    if (preview) {
+        preview.className = 'bank-verify-preview loading';
+        preview.style.display = 'block';
+        preview.innerHTML = `Verifying account number <strong>${escapeHtml(accountNumber)}</strong> with ${escapeHtml(bankName)} via Paystack...`;
+    }
+
+    try {
+        const res = await fetch(`${API_URL}/wallet/bank-account/resolve`, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({ bankCode, bankName, accountNumber })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (handleAuthFailure(res, data)) return;
+        if (seq !== resolveRequestSeq) return; // Ignore stale response
+
+        if (!res.ok || !data.success || !data.verification?.accountName) {
+            verifiedBankPayload = null;
+            if (saveBtn) saveBtn.disabled = true;
+            if (retryBtn) retryBtn.style.display = 'inline-flex';
+            if (preview) {
+                preview.className = 'bank-verify-preview error';
+                preview.style.display = 'block';
+                preview.innerHTML = `
+                    <strong>Verification Failed</strong><br>
+                    ${escapeHtml(data.message || 'Could not resolve this bank account. Check the selected bank and 10-digit account number.')}
+                `;
+            }
+            return;
+        }
+
+        verifiedBankPayload = data.verification;
+        if (saveBtn) saveBtn.disabled = false;
+        if (retryBtn) retryBtn.style.display = 'none';
+        if (preview) {
+            preview.className = 'bank-verify-preview verified';
+            preview.style.display = 'block';
+            preview.innerHTML = `
+                <div><strong>Bank:</strong> ${escapeHtml(verifiedBankPayload.bankName || bankName)}</div>
+                <div><strong>Account Number:</strong> ${escapeHtml(verifiedBankPayload.accountNumber)}</div>
+                <div><strong>Verified Account Name:</strong> ${escapeHtml(verifiedBankPayload.accountName)}</div>
+                <div><strong>Status:</strong> Verified</div>
+            `;
+        }
+    } catch (_err) {
+        if (seq !== resolveRequestSeq) return;
+        verifiedBankPayload = null;
+        if (saveBtn) saveBtn.disabled = true;
+        if (retryBtn) retryBtn.style.display = 'inline-flex';
+        if (preview) {
+            preview.className = 'bank-verify-preview error';
+            preview.style.display = 'block';
+            preview.innerHTML = '<strong>Network Error</strong><br>Unable to reach Paystack verification right now.';
+        }
     }
 }
 
@@ -1199,15 +1545,20 @@ function renderArtistWallet(data) {
 
     const rateBadge = document.getElementById('wallet-commission-rate-badge');
     if (rateBadge) {
-        rateBadge.textContent = `Artreva Commission: ${data.commissionRatePercent ?? artistCommissionRatePercent}% on confirmed release`;
+        rateBadge.textContent = `Artreva Commission: ${data.commissionRatePercent ?? artistCommissionRatePercent}% on completed order`;
     }
 
     const providerNotice = document.getElementById('wallet-provider-notice');
     if (providerNotice) {
         if (provider.configured) {
-            providerNotice.innerHTML = `<div class="safety-banner-title">Escrow &amp; Payout Provider Connected (${escapeHtml(provider.providerName || 'Escrow Provider')})</div><p style="margin:0;font-size:0.84rem;">Pending Earnings clear to Available Balance automatically when verified release webhooks arrive.</p>`;
+            const modeLabel = provider.mode === 'test' ? 'Test Mode' : 'Live Mode';
+            providerNotice.innerHTML = `<div class="safety-banner-title">Paystack Connected (${modeLabel})</div><p style="margin:0;font-size:0.84rem;">Customer payments credit your Pending Earnings. Once delivered and confirmed by the customer, net earnings (after Artreva commission) become Available Balance for Paystack withdrawal.</p>`;
         } else {
-            providerNotice.innerHTML = `<div class="safety-banner-title">Escrow &amp; Payout Provider Pending Configuration</div><p style="margin:0;font-size:0.84rem;">Your internal earnings wallet is active. Bank verification and live payouts require escrow provider credentials on the server.</p>`;
+            providerNotice.innerHTML = `<div class="safety-banner-title">Paystack Configuration Required</div><p style="margin:0;font-size:0.84rem;">Set <code>PAYSTACK_SECRET_KEY</code> on the server to enable Nigerian bank verification, customer Paystack Checkout, and artist payouts.</p>`;
+            const bankSearchEl = document.getElementById('wallet-bank-search');
+            if (bankSearchEl && !paystackBanksLoaded) {
+                bankSearchEl.placeholder = 'Paystack key required to load Nigerian banks';
+            }
         }
     }
 
@@ -1224,7 +1575,11 @@ function renderArtistWallet(data) {
 
     const bankBadge = document.getElementById('wallet-bank-status-badge');
     const bankNote = document.getElementById('wallet-bank-status-note');
-    const isVerified = w.bankVerificationStatus === 'Verified';
+    const savedCard = document.getElementById('wallet-saved-bank-card');
+    const bankForm = document.getElementById('wallet-bank-form');
+    const cancelEditBtn = document.getElementById('cancel-bank-edit-btn');
+    const isVerified = w.bankVerificationStatus === 'Verified' && w.bankAccount?.accountName;
+
     if (bankBadge) {
         bankBadge.textContent = isVerified ? 'Verified' : (w.bankVerificationStatus || 'Unverified');
         bankBadge.className = `wallet-bank-status ${isVerified ? 'verified' : 'unverified'}`;
@@ -1233,13 +1588,37 @@ function renderArtistWallet(data) {
         bankNote.textContent = w.bankVerificationNote;
     }
 
-    const bankNameInput = document.getElementById('wallet-bank-name');
-    const accNumInput = document.getElementById('wallet-account-number');
-    const accNameInput = document.getElementById('wallet-account-name');
-    if (w.bankAccount) {
-        if (bankNameInput && !bankNameInput.value) bankNameInput.value = w.bankAccount.bankName || '';
-        if (accNumInput && !accNumInput.value) accNumInput.value = w.bankAccount.accountNumber || '';
-        if (accNameInput && !accNameInput.value) accNameInput.value = w.bankAccount.accountName || '';
+    if (savedCard && bankForm) {
+        if (isVerified && !isEditingBankAccount) {
+            const b = w.bankAccount || {};
+            const verifiedDate = b.verifiedAt ? new Date(b.verifiedAt).toLocaleString() : 'Verified';
+            savedCard.innerHTML = `
+                <div class="bank-saved-row"><span>Bank</span><strong>${escapeHtml(b.bankName || '')}</strong></div>
+                <div class="bank-saved-row"><span>Account Number</span><strong>${escapeHtml(b.accountNumberMasked || '')}</strong></div>
+                <div class="bank-saved-row"><span>Verified Account Name</span><strong>${escapeHtml(b.accountName || '')}</strong></div>
+                <div class="bank-saved-row"><span>Date Verified</span><span>${escapeHtml(verifiedDate)}</span></div>
+                ${b.recipientCode ? `<div class="bank-saved-row"><span>Paystack Recipient</span><code>${escapeHtml(b.recipientCode)}</code></div>` : ''}
+                <div style="margin-top:0.75rem;">
+                    <button type="button" id="change-bank-details-btn" class="btn-card-secondary">Change Bank Details</button>
+                </div>
+            `;
+            savedCard.style.display = 'block';
+            bankForm.style.display = 'none';
+            document.getElementById('change-bank-details-btn')?.addEventListener('click', () => {
+                isEditingBankAccount = true;
+                savedCard.style.display = 'none';
+                bankForm.style.display = 'block';
+                if (cancelEditBtn) cancelEditBtn.style.display = 'inline-flex';
+                resetBankVerificationState();
+                const accInput = document.getElementById('wallet-account-number');
+                if (accInput) accInput.value = '';
+                if (!paystackBanksLoaded) loadNigerianBanks(false);
+            });
+        } else {
+            savedCard.style.display = 'none';
+            bankForm.style.display = 'block';
+            if (cancelEditBtn) cancelEditBtn.style.display = isVerified ? 'inline-flex' : 'none';
+        }
     }
 
     const withdrawListEl = document.getElementById('wallet-withdrawals-list');
@@ -1250,21 +1629,33 @@ function renderArtistWallet(data) {
             withdrawListEl.innerHTML = `
                 <table class="wallet-history-table">
                     <thead>
-                        <tr><th>Reference</th><th>Bank</th><th>Amount</th><th>Status</th><th>Date</th></tr>
+                        <tr><th>Reference</th><th>Bank</th><th>Amount</th><th>Status</th><th>Requested</th><th>Completed</th></tr>
                     </thead>
                     <tbody>
-                        ${withdrawals.map(wd => `
-                            <tr>
-                                <td><code>${escapeHtml(wd.reference)}</code></td>
-                                <td>${escapeHtml(wd.bankAccount?.bankName || '')} ${escapeHtml(wd.bankAccount?.accountNumberMasked || '')}</td>
-                                <td><strong>${formatNaira(wd.amountNgn)}</strong></td>
-                                <td><span class="wallet-status-pill ${escapeHtml(String(wd.status || '').toLowerCase())}">${escapeHtml(wd.status)}</span></td>
-                                <td>${wd.createdAt ? new Date(wd.createdAt).toLocaleDateString() : '—'}</td>
-                            </tr>
-                        `).join('')}
+                        ${withdrawals.map(wd => {
+                            const canCheck = wd.status === 'Pending' || wd.status === 'Processing';
+                            return `
+                                <tr>
+                                    <td><code>${escapeHtml(wd.reference)}</code></td>
+                                    <td>${escapeHtml(wd.bankAccount?.bankName || '')} ${escapeHtml(wd.bankAccount?.accountNumberMasked || '')}</td>
+                                    <td><strong>${formatNaira(wd.amountNgn)}</strong></td>
+                                    <td>
+                                        <span class="wallet-status-pill ${escapeHtml(String(wd.status || '').toLowerCase())}">${escapeHtml(wd.status)}</span>
+                                        ${canCheck ? `<button type="button" class="bank-cat-btn verify-withdrawal-status-btn" data-wdr-ref="${escapeHtml(wd.reference)}" style="margin-top:0.3rem;display:block;">Check Status</button>` : ''}
+                                        ${wd.failureReason ? `<div style="font-size:0.75rem;color:#991B1B;margin-top:0.2rem;">${escapeHtml(wd.failureReason)}</div>` : ''}
+                                    </td>
+                                    <td>${wd.createdAt ? new Date(wd.createdAt).toLocaleDateString() : '—'}</td>
+                                    <td>${wd.completedAt ? new Date(wd.completedAt).toLocaleDateString() : '—'}</td>
+                                </tr>
+                            `;
+                        }).join('')}
                     </tbody>
                 </table>
             `;
+
+            withdrawListEl.querySelectorAll('.verify-withdrawal-status-btn').forEach(btn => {
+                btn.addEventListener('click', () => verifyArtistWithdrawalStatus(btn.getAttribute('data-wdr-ref'), btn));
+            });
         }
     }
 
@@ -1298,20 +1689,120 @@ function renderArtistWallet(data) {
     }
 }
 
+async function verifyArtistWithdrawalStatus(reference, btn) {
+    if (!reference) return;
+    const token = getCleanToken();
+    if (!token) {
+        redirectToSignin('Please sign in again.');
+        return;
+    }
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = 'Checking...';
+    try {
+        const res = await fetch(`${API_URL}/wallet/withdrawals/${encodeURIComponent(reference)}/verify`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const data = await res.json().catch(() => ({}));
+        if (handleAuthFailure(res, data)) return;
+        showBanner(data.message || 'Checked Paystack transfer status.', !res.ok || !data.success);
+        await loadArtistWallet();
+    } catch (_err) {
+        showBanner('Unable to check Paystack transfer status right now.', true);
+    } finally {
+        btn.disabled = false;
+        btn.textContent = orig;
+    }
+}
+
 function initWalletForms() {
     const bankForm = document.getElementById('wallet-bank-form');
+    const searchInput = document.getElementById('wallet-bank-search');
+    const dropdown = document.getElementById('wallet-bank-dropdown');
+    const accInput = document.getElementById('wallet-account-number');
     const verifyBtn = document.getElementById('verify-bank-btn');
+    const refreshBtn = document.getElementById('refresh-banks-btn');
+    const cancelEditBtn = document.getElementById('cancel-bank-edit-btn');
     const withdrawForm = document.getElementById('wallet-withdraw-form');
+
+    document.querySelectorAll('[data-bank-cat]').forEach(btn => {
+        btn.addEventListener('click', () => {
+            activeBankCategory = btn.getAttribute('data-bank-cat') || 'all';
+            document.querySelectorAll('[data-bank-cat]').forEach(b => {
+                b.classList.toggle('active', b.getAttribute('data-bank-cat') === activeBankCategory);
+            });
+            renderBankDropdown();
+            if (dropdown) dropdown.style.display = 'block';
+        });
+    });
+
+    if (refreshBtn) {
+        refreshBtn.addEventListener('click', () => loadNigerianBanks(true));
+    }
+
+    if (cancelEditBtn) {
+        cancelEditBtn.addEventListener('click', () => {
+            isEditingBankAccount = false;
+            resetBankVerificationState();
+            loadArtistWallet();
+        });
+    }
+
+    if (searchInput && dropdown) {
+        searchInput.addEventListener('focus', () => {
+            if (!paystackBanksLoaded) loadNigerianBanks(false);
+            renderBankDropdown();
+            dropdown.style.display = 'block';
+        });
+        searchInput.addEventListener('input', () => {
+            const codeInput = document.getElementById('wallet-bank-code');
+            const nameInput = document.getElementById('wallet-bank-name');
+            if (nameInput && searchInput.value.trim() !== nameInput.value.trim()) {
+                if (codeInput) codeInput.value = '';
+                if (nameInput) nameInput.value = '';
+                const chip = document.getElementById('wallet-selected-bank-chip');
+                if (chip) chip.style.display = 'none';
+                resetBankVerificationState();
+            }
+            renderBankDropdown();
+            dropdown.style.display = 'block';
+        });
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.bank-picker-wrap')) {
+                dropdown.style.display = 'none';
+            }
+        });
+    }
+
+    if (accInput) {
+        accInput.addEventListener('input', () => {
+            accInput.value = accInput.value.replace(/\D/g, '').slice(0, 10);
+            resetBankVerificationState();
+            maybeAutoResolveBankAccount();
+        });
+    }
+
+    if (verifyBtn) {
+        verifyBtn.addEventListener('click', () => {
+            runPaystackAccountResolution();
+        });
+    }
 
     if (bankForm) {
         bankForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const token = localStorage.getItem('token');
-            const saveBtn = document.getElementById('save-bank-btn');
-            const bankName = document.getElementById('wallet-bank-name')?.value.trim() || '';
-            const accountNumber = document.getElementById('wallet-account-number')?.value.trim() || '';
-            const accountName = document.getElementById('wallet-account-name')?.value.trim() || '';
+            if (!verifiedBankPayload || !verifiedBankPayload.verificationToken) {
+                showBanner('Verify your Nigerian bank account number with Paystack before saving.', true);
+                return;
+            }
 
+            const token = getCleanToken();
+            if (!token) {
+                redirectToSignin('Please sign in again.');
+                return;
+            }
+            const saveBtn = document.getElementById('save-bank-btn');
             if (saveBtn) {
                 saveBtn.disabled = true;
                 saveBtn.textContent = 'Saving...';
@@ -1324,48 +1815,30 @@ function initWalletForms() {
                         'Content-Type': 'application/json',
                         'Authorization': `Bearer ${token}`
                     },
-                    body: JSON.stringify({ bankName, accountNumber, accountName })
+                    body: JSON.stringify({
+                        bankCode: verifiedBankPayload.bankCode,
+                        bankName: verifiedBankPayload.bankName,
+                        accountNumber: verifiedBankPayload.accountNumber,
+                        accountName: verifiedBankPayload.accountName,
+                        verificationToken: verifiedBankPayload.verificationToken
+                    })
                 });
                 const data = await res.json().catch(() => ({}));
+                if (handleAuthFailure(res, data)) return;
                 if (!res.ok || !data.success) {
-                    showBanner(data.message || 'Unable to save bank details.', true);
+                    showBanner(data.message || 'Unable to save verified bank details.', true);
+                    if (saveBtn) saveBtn.disabled = false;
                     return;
                 }
-                showBanner(data.message || 'Bank account details saved.', false);
+                isEditingBankAccount = false;
+                resetBankVerificationState();
+                showBanner(data.message || 'Verified bank details saved and linked to Paystack.', false);
                 await loadArtistWallet();
             } catch (_err) {
                 showBanner('Unable to connect to server.', true);
+                if (saveBtn) saveBtn.disabled = false;
             } finally {
-                if (saveBtn) {
-                    saveBtn.disabled = false;
-                    saveBtn.textContent = 'Save Bank Details';
-                }
-            }
-        });
-    }
-
-    if (verifyBtn) {
-        verifyBtn.addEventListener('click', async () => {
-            const token = localStorage.getItem('token');
-            verifyBtn.disabled = true;
-            verifyBtn.textContent = 'Verifying...';
-            try {
-                const res = await fetch(`${API_URL}/wallet/bank-account/verify`, {
-                    method: 'POST',
-                    headers: { 'Authorization': `Bearer ${token}` }
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.success) {
-                    showBanner(data.message || 'Unable to verify bank account right now.', true);
-                    return;
-                }
-                showBanner(data.message || 'Bank account verified successfully!', false);
-                await loadArtistWallet();
-            } catch (_err) {
-                showBanner('Unable to connect to server.', true);
-            } finally {
-                verifyBtn.disabled = false;
-                verifyBtn.textContent = 'Verify Bank Account';
+                if (saveBtn) saveBtn.textContent = 'Save Bank Details';
             }
         });
     }
@@ -1373,14 +1846,18 @@ function initWalletForms() {
     if (withdrawForm) {
         withdrawForm.addEventListener('submit', async (e) => {
             e.preventDefault();
-            const token = localStorage.getItem('token');
+            const token = getCleanToken();
+            if (!token) {
+                redirectToSignin('Please sign in again.');
+                return;
+            }
             const amountInput = document.getElementById('wallet-withdraw-amount');
             const submitBtn = document.getElementById('request-withdraw-btn');
             const amountNgn = Number(amountInput?.value || 0);
 
             if (submitBtn) {
                 submitBtn.disabled = true;
-                submitBtn.textContent = 'Submitting Withdrawal...';
+                submitBtn.textContent = 'Initiating Transfer...';
             }
 
             try {
@@ -1393,12 +1870,13 @@ function initWalletForms() {
                     body: JSON.stringify({ amountNgn })
                 });
                 const data = await res.json().catch(() => ({}));
+                if (handleAuthFailure(res, data)) return;
                 if (!res.ok || !data.success) {
                     showBanner(data.message || 'Unable to submit withdrawal request.', true);
                     return;
                 }
                 if (amountInput) amountInput.value = '';
-                showBanner(data.message || 'Withdrawal request submitted!', false);
+                showBanner(data.message || 'Withdrawal initiated via Paystack.', false);
                 await loadArtistWallet();
             } catch (_err) {
                 showBanner('Unable to connect to server.', true);

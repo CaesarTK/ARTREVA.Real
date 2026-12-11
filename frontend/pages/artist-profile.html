@@ -87,10 +87,10 @@
             </div>
         </section>
 
-        <!-- Incoming Commission Requests & Escrow Orders (Artist Studio View Only) -->
+        <!-- Incoming Commission Requests & Orders (Artist Studio View Only) -->
         <section class="portfolio-section" id="artist-commissions-section" style="display: none;">
             <div class="section-row-header">
-                <h2 class="section-heading">Commission Requests &amp; Escrow Orders</h2>
+                <h2 class="section-heading">Commission Requests &amp; Orders</h2>
                 <span class="atelier-section-meta" id="artist-commissions-count">0 requests</span>
             </div>
             <div id="studio-commissions-safety-notice" style="margin-bottom: 1rem;"></div>
@@ -105,19 +105,19 @@
             </div>
 
             <div id="wallet-provider-notice" class="safety-banner-card" style="margin-bottom: 1rem;">
-                Loading escrow &amp; payout provider status...
+                Loading Paystack payment &amp; payout status...
             </div>
 
             <div class="wallet-summary-grid">
                 <div class="wallet-metric-card">
                     <div class="wallet-metric-label">Pending Earnings</div>
                     <div class="wallet-metric-value" id="wallet-pending-val">₦0</div>
-                    <div class="wallet-metric-sub">Held in escrow until delivery &amp; release (not withdrawable)</div>
+                    <div class="wallet-metric-sub">Awaiting artwork delivery &amp; customer confirmation (not withdrawable)</div>
                 </div>
                 <div class="wallet-metric-card">
                     <div class="wallet-metric-label">Available Balance</div>
                     <div class="wallet-metric-value" id="wallet-available-val" style="color: #15803D;">₦0</div>
-                    <div class="wallet-metric-sub">Cleared net earnings ready to withdraw</div>
+                    <div class="wallet-metric-sub">Cleared net earnings ready for withdrawal</div>
                 </div>
                 <div class="wallet-metric-card">
                     <div class="wallet-metric-label">Total Earnings</div>
@@ -132,29 +132,48 @@
             </div>
 
             <div class="wallet-panel-grid">
-                <!-- Bank Account Details & Verification -->
+                <!-- Nigerian Bank Account Registration & Automatic Paystack Verification -->
                 <div class="wallet-panel-card">
-                    <h3>Payout Bank Account</h3>
+                    <h3>Bank Account</h3>
                     <span id="wallet-bank-status-badge" class="wallet-bank-status unverified">Unverified</span>
                     <p id="wallet-bank-status-note" style="font-size:0.84rem;color:var(--text-gray);margin-bottom:0.85rem;">
-                        Save and verify your Nigerian bank account before requesting withdrawals.
+                        Select your Nigerian bank and enter your 10-digit account number. Paystack will verify your registered account name automatically.
                     </p>
+
+                    <div id="wallet-saved-bank-card" class="bank-saved-summary" style="display:none;"></div>
+
                     <form id="wallet-bank-form">
                         <div class="form-group" style="margin-bottom:0.75rem;">
-                            <label for="wallet-bank-name">Bank Name</label>
-                            <input type="text" id="wallet-bank-name" class="form-input" placeholder="e.g. GTBank, Access Bank, Zenith Bank" required>
+                            <div style="display:flex;align-items:center;justify-content:space-between;gap:0.5rem;margin-bottom:0.35rem;">
+                                <label for="wallet-bank-search" style="margin-bottom:0;">Select Nigerian Bank</label>
+                                <button type="button" id="refresh-banks-btn" class="bank-cat-btn" style="font-size:0.74rem;padding:0.2rem 0.55rem;">Refresh Banks</button>
+                            </div>
+                            <div class="bank-category-filters" id="bank-category-filters" role="group" aria-label="Filter Nigerian banks by institution type">
+                                <button type="button" class="bank-cat-btn active" data-bank-cat="all">All Banks</button>
+                                <button type="button" class="bank-cat-btn" data-bank-cat="commercial">Commercial Banks</button>
+                                <button type="button" class="bank-cat-btn" data-bank-cat="microfinance">Microfinance Banks</button>
+                                <button type="button" class="bank-cat-btn" data-bank-cat="other">Other Supported Banks</button>
+                            </div>
+                            <div class="bank-picker-wrap">
+                                <input type="text" id="wallet-bank-search" class="form-input" placeholder="Search bank name (e.g. First Bank, Access, Kuda, OPay)..." autocomplete="off">
+                                <input type="hidden" id="wallet-bank-code">
+                                <input type="hidden" id="wallet-bank-name">
+                                <div id="wallet-bank-dropdown" class="bank-dropdown-list" style="display:none;"></div>
+                            </div>
+                            <div id="wallet-selected-bank-chip" class="bank-selected-chip" style="display:none;"></div>
                         </div>
+
                         <div class="form-group" style="margin-bottom:0.75rem;">
                             <label for="wallet-account-number">10-Digit Account Number</label>
-                            <input type="text" id="wallet-account-number" class="form-input" maxlength="10" pattern="\d{10}" placeholder="0123456789" required>
+                            <input type="text" id="wallet-account-number" class="form-input" inputmode="numeric" maxlength="10" pattern="\d{10}" placeholder="0123456789" required>
                         </div>
-                        <div class="form-group" style="margin-bottom:0.85rem;">
-                            <label for="wallet-account-name">Account Holder Name</label>
-                            <input type="text" id="wallet-account-name" class="form-input" placeholder="Matches bank account name" required>
-                        </div>
-                        <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
-                            <button type="submit" class="btn-card-primary" id="save-bank-btn">Save Bank Details</button>
-                            <button type="button" class="btn-card-secondary" id="verify-bank-btn">Verify Bank Account</button>
+
+                        <div id="wallet-bank-verify-preview" class="bank-verify-preview" style="display:none;"></div>
+
+                        <div style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:center;">
+                            <button type="submit" class="btn-card-primary" id="save-bank-btn" disabled>Save Bank Details</button>
+                            <button type="button" class="btn-card-secondary" id="verify-bank-btn" style="display:none;">Re-verify Account</button>
+                            <button type="button" class="btn-card-secondary" id="cancel-bank-edit-btn" style="display:none;">Cancel</button>
                         </div>
                     </form>
                 </div>
@@ -163,7 +182,7 @@
                 <div class="wallet-panel-card">
                     <h3>Request Withdrawal</h3>
                     <p style="font-size:0.84rem;color:var(--text-gray);margin-bottom:0.85rem;">
-                        Withdrawals come strictly from your <strong>Available Balance</strong>. Pending Earnings cannot be withdrawn until the customer confirms delivery and the escrow provider confirms release.
+                        Withdrawals come strictly from your <strong>Available Balance</strong> to your verified bank account via Paystack Transfers. Pending Earnings cannot be withdrawn until delivery and customer confirmation.
                     </p>
                     <form id="wallet-withdraw-form" style="margin-bottom:1.1rem;">
                         <div class="form-group" style="margin-bottom:0.85rem;">
@@ -442,7 +461,7 @@
         </div>
     </div>
 
-    <script src="../scripts/safety-helper.js?v=1"></script>
-    <script src="../scripts/artist-profile.js?v=6"></script>
+    <script src="../scripts/safety-helper.js?v=2"></script>
+    <script src="../scripts/artist-profile.js?v=7"></script>
 </body>
 </html>

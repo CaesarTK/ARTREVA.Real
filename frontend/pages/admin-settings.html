@@ -45,6 +45,7 @@
             <div id="tab-profile" class="settings-content-layout settings-panel">
                 <div class="settings-form-section">
                     <h3 class="section-title-sm">Profile</h3><p class="section-subtitle-sm">Update your admin details and preferences.</p>
+                    <div id="settings-profile-status" class="admin-status-banner" style="display: none;"></div>
                     <form class="settings-form">
                         <div class="form-group"><label>Admin name</label><input type="text" id="profile-admin-name" value="Artreva Admin" /></div>
                         <div class="form-group"><label>Work email</label><input type="email" id="profile-admin-email" value="admin@artreva.com" /></div>
@@ -92,10 +93,32 @@
                     <div id="admins-list" class="admins-list"></div>
                 </div>
             </div>
+            <div id="tab-platform" class="settings-content-layout settings-panel" style="display: none;">
+                <div class="settings-form-section">
+                    <h3 class="section-title-sm">Platform &amp; Commission Controls</h3>
+                    <p class="section-subtitle-sm">Commission rates, Paystack settlement status, and safety moderation are managed in Finances &amp; Safety.</p>
+                    <div style="margin-top: 1rem;">
+                        <a href="admin-finances.html" class="btn-save-settings" style="display:inline-block;text-decoration:none;">Open Finances &amp; Safety</a>
+                    </div>
+                </div>
+            </div>
             <div class="page-tagline-bottom"><p>More art.<br>More good.</p></div>
         </div>
     </main>
+
+    <!-- Confirmation Modal -->
+    <div id="adminSettingsConfirmModal" style="display:none; position:fixed; inset:0; background:rgba(43,45,66,0.55); z-index:1100; align-items:center; justify-content:center; padding:1rem;">
+        <div style="background:#FFFFFF; border-radius:16px; max-width:420px; width:100%; padding:1.65rem; box-shadow:0 20px 45px rgba(0,0,0,0.2);">
+            <h3 id="settings-confirm-title" style="margin:0 0 0.5rem; font-size:1.2rem; font-weight:600; color:#2B2D42;">Confirm action</h3>
+            <p id="settings-confirm-message" style="margin:0 0 1.4rem; font-size:0.94rem; color:#6B6B7B;"></p>
+            <div style="display:flex; justify-content:flex-end; gap:0.75rem;">
+                <button type="button" class="btn-manage" id="settings-confirm-cancel">Cancel</button>
+                <button type="button" class="btn-save-settings" id="settings-confirm-proceed">Confirm</button>
+            </div>
+        </div>
+    </div>
+
     <script src="../scripts/admin-notifications-bell.js"></script>
-    <script src="../scripts/admin-settings.js"></script>
+    <script src="../scripts/admin-settings.js?v=2"></script>
 </body>
 </html>
